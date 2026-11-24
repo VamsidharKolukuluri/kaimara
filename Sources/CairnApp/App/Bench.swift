@@ -12,6 +12,8 @@ enum Bench {
     static func runIfRequested() {
         let env = ProcessInfo.processInfo.environment
         if env["CAIRN_BENCH"] == "history", let repo = env["CAIRN_REPO"] { history(repo); return }
+        if env["CAIRN_BENCH"] == "flows" { Task { await flows() }; return }
+        if let shots = env["CAIRN_SHOTS"] { Task { await screenshots(to: shots) }; return }
         guard env["CAIRN_BENCH"] == "typing", let file = env["CAIRN_FILE"] else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
             guard let ws = AppModel.shared.workspace else { print("bench: no workspace"); exit(1) }
@@ -21,6 +23,9 @@ enum Bench {
     }
 
     private static func typeKeys(count: Int) {
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.windows.first(where: \.isVisible)?.makeKeyAndOrderFront(nil)
+        AppModel.shared.workspace?.activeDocument?.controller?.focus()
         guard let window = NSApp.keyWindow ?? NSApp.windows.first(where: \.isVisible),
               let tv = window.firstResponder as? CairnTextView else {
             print("bench: editor not focused"); exit(1)
@@ -65,6 +70,141 @@ enum Bench {
             skip += commits.count
             if commits.isEmpty { break }
         }
+        exit(0)
+    }
+
+    // MARK: End-to-end flows
+
+    private static func wait(_ seconds: Double) async { try? await Task.sleep(for: .milliseconds(Int(seconds * 1000))) }
+
+    private static func waitUntil(_ timeout: Double = 10, _ cond: () -> Bool) async -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end { if cond() { return true }; await wait(0.1) }
+        return cond()
+    }
+
+    private static func post(_ text: String, to window: NSWindow) async {
+        for ch in text {
+            let c = ch == "\n" ? "\r" : String(ch)
+            if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                        windowNumber: window.windowNumber, context: nil, characters: c,
+                                        charactersIgnoringModifiers: c, isARepeat: false, keyCode: c == "\r" ? 36 : 0) {
+                NSApp.postEvent(e, atStart: false)
+            }
+            await wait(0.03)
+        }
+        await wait(0.3)
+    }
+
+    /// `CAIRN_BENCH=flows CAIRN_OPEN=<scratch git repo>` drives the main flows
+    /// through the app's own models and real key events, then prints PASS/FAIL
+    /// per step and exits (non-zero on failure). Scripts/check-flows.sh sets up
+    /// a throwaway repository for it.
+    static func flows() async {
+        var failures = 0
+        func check(_ name: String, _ ok: Bool) {
+            print((ok ? "PASS " : "FAIL ") + name)
+            if !ok { failures += 1 }
+        }
+        await wait(1)
+        guard let ws = AppModel.shared.workspace, let git = ws.git, let window = NSApp.windows.first(where: \.isVisible) else {
+            print("FAIL no workspace/window"); exit(2)
+        }
+        let file = ws.root.appendingPathComponent("main.swift")
+        let readme = ws.root.appendingPathComponent("README.md")
+        let originalReadme = try? String(contentsOf: readme, encoding: .utf8)
+
+        // 1. Open, type, save.
+        ws.open(file)
+        await wait(1)
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        ws.activeDocument?.controller?.focus()
+        await wait(0.3)
+        check("editor focused", window.firstResponder is CairnTextView)
+        await post("// typed in Cairn\n", to: window)
+        check("document dirty after typing", ws.activeDocument?.isDirty == true)
+        ws.saveActive()
+        let saved = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        check("save writes typed text", saved.hasPrefix("// typed in Cairn\n"))
+        check("clean after save", ws.activeDocument?.isDirty == false)
+
+        // 2. Status, stage, commit.
+        check("status shows the change", await waitUntil { ws.status.entries.contains { $0.path == "main.swift" } })
+        ws.gitAction { try $0.stage(paths: ["main.swift"]) }
+        check("stage", await waitUntil { ws.status.staged.contains { $0.path == "main.swift" } })
+        ws.gitAction { try $0.commit(message: "Edit from Cairn") }
+        check("commit", await waitUntil { ws.status.entries.isEmpty })
+        check("commit is HEAD", (try? git.trimmed(["log", "-1", "--format=%s"])) == "Edit from Cairn")
+
+        // 3. Offline agent turn: checkpoint, edit, review, then rewind.
+        ws.open(readme)
+        await wait(0.8)
+        let agent = ws.agent
+        agent.selectedID = "demo"
+        agent.send("Add a short note to the README")
+        check("agent turn finishes", await waitUntil(20) { !agent.isRunning && agent.items.count > 1 })
+        let hasReview = agent.items.contains { if case .review = $0.kind { return true }; return false }
+        check("turn produced a review card", hasReview)
+        check("turn created a checkpoint", await waitUntil { !agent.checkpoints.isEmpty })
+        let edited = (try? String(contentsOf: readme, encoding: .utf8)) ?? ""
+        check("agent edited README on disk", edited != originalReadme)
+        check("open README reloaded in the editor", await waitUntil(5) { ws.documents[readme.standardizedFileURL]?.controller?.text == edited })
+        check("user index untouched by checkpoint", ws.status.staged.isEmpty)
+        if let first = agent.checkpoints.min(by: { $0.number < $1.number }) {
+            agent.rewind(to: first)
+            check("rewind restores README", await waitUntil(10) { (try? String(contentsOf: readme, encoding: .utf8)) == originalReadme })
+            check("rewind added a safety checkpoint", await waitUntil { agent.checkpoints.count >= 2 })
+        } else {
+            check("rewind", false)
+        }
+        check("no checkpoint refs in branches", ((try? git.run(["branch", "--list"])) ?? "").contains("cairn") == false)
+        print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
+        for d in ws.documents.values { d.isDirty = false }
+        exit(failures == 0 ? 0 : 1)
+    }
+
+    // MARK: Screenshots
+
+    /// `CAIRN_SHOTS=<dir>`: captures the window in a few states with
+    /// `screencapture -l` (window only, nothing else on screen).
+    static func screenshots(to dir: String) async {
+        let env = ProcessInfo.processInfo.environment
+        let tag = env["CAIRN_SHOT_TAG"] ?? "light"
+        func shot(_ name: String) async {
+            await wait(1.2)
+            guard let w = NSApp.windows.first(where: \.isVisible) else { return }
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            p.arguments = ["-x", "-o", "-l", "\(w.windowNumber)", "\(dir)/\(name)-\(tag).png"]
+            try? p.run(); p.waitUntilExit()
+        }
+        NSApp.windows.first(where: \.isVisible)?.setFrame(NSRect(x: 80, y: 80, width: 1280, height: 800), display: true)
+        guard let ws = AppModel.shared.workspace else { await shot("welcome"); exit(0) }
+        for f in (env["CAIRN_SHOT_FILES"] ?? "").split(separator: ",") { ws.open(ws.root.appendingPathComponent(String(f))) }
+        if let first = ws.tabs.first { ws.activeTab = first.id }
+        ws.rightPanel = .git
+        await shot("editor-git")
+        if let md = ws.tabs.first(where: { if case .document(let u) = $0.content { return u.pathExtension == "md" }; return false }) {
+            ws.activeTab = md.id
+            ws.rightPanel = nil
+            await shot("markdown")
+        }
+        if let pdf = ws.tabs.first(where: { if case .document(let u) = $0.content { return u.pathExtension == "pdf" }; return false }) {
+            ws.activeTab = pdf.id
+            await shot("pdf")
+        }
+        if let code = ws.tabs.first { ws.activeTab = code.id }
+        ws.rightPanel = .agent
+        ws.agent.selectedID = "demo"
+        ws.agent.send("Add a short note to the README")
+        _ = await waitUntil(20) { !ws.agent.isRunning && ws.agent.items.count > 1 }
+        await shot("agent")
+        ws.rightPanel = nil
+        ws.show(.history)
+        await shot("history")
+        AppModel.shared.palette(.all)
+        await shot("palette")
         exit(0)
     }
 

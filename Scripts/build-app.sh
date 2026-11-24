@@ -14,6 +14,7 @@ APP=build/Cairn.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/Cairn" "$APP/Contents/MacOS/Cairn"
+strip -x "$APP/Contents/MacOS/Cairn"   # drop local symbols; keeps the bundle small
 # SwiftPM resource bundles (theme data files) live next to the executable's resources.
 for b in "$BIN"/*.bundle; do [[ -e "$b" ]] && cp -R "$b" "$APP/Contents/Resources/"; done
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"

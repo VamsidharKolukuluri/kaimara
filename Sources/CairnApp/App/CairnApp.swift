@@ -15,6 +15,7 @@ struct CairnApp: App {
                 .frame(minWidth: 640, minHeight: 420)
         }
         .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1180, height: 760)
         .commands { CairnCommands(app: app) }
 
         Settings {
@@ -77,6 +78,7 @@ enum LaunchProbe {
             let ms = (Date().timeIntervalSince1970 - started) * 1000
             let visible = NSApp.windows.contains { $0.isVisible }
             FileHandle.standardError.write(Data(String(format: "launch: first window %@ after %.0f ms\n", visible ? "visible" : "NOT visible", ms).utf8))
+            for w in NSApp.windows where w.isVisible { FileHandle.standardError.write(Data("window: \(w.windowNumber)\n".utf8)) }
         }
     }
 }
