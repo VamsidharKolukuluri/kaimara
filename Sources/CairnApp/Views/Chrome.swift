@@ -191,9 +191,9 @@ struct StatusBar: View {
                 if n > 0 { Text("\(n) changed") }
             }
             Spacer()
-            if let doc = ws.activeDocument {
+            if let doc = ws.activeDocument, doc.kind == .code || doc.kind == .markdown {
                 CaretLabel(caret: ws.caret)
-                Text(doc.language.displayName)
+                Text(doc.kind == .markdown ? "Markdown" : doc.language.displayName)
             }
         }
         .labelStyle(.titleAndIcon)

@@ -26,7 +26,8 @@ final class LineNumberRuler: NSRulerView {
 
         let digits = max(3, String(controller.lineIndex.lineCount).count)
         let font = NSFont.monospacedDigitSystemFont(ofSize: EditorController.fontSize - 2, weight: .regular)
-        let width = CGFloat(digits) * font.maximumAdvancement.width + 24
+        let digitWidth = ("8" as NSString).size(withAttributes: [.font: font]).width
+        let width = ceil(CGFloat(digits) * digitWidth + 26)
         if abs(ruleThickness - width) > 0.5 {
             DispatchQueue.main.async { self.ruleThickness = width }
         }
@@ -49,7 +50,7 @@ final class LineNumberRuler: NSRulerView {
             let size = label.size()
             let yInText = frame.minY + firstLine.minY + (firstLine.height - size.height) / 2
             let p = self.convert(NSPoint(x: 0, y: yInText), from: textView)
-            label.draw(at: NSPoint(x: self.ruleThickness - size.width - 12, y: p.y))
+            label.draw(at: NSPoint(x: self.ruleThickness - size.width - 10, y: p.y))
             return true
         }
     }

@@ -1,5 +1,7 @@
 import AppKit
 import GitKit
+import PDFKit
+import PDFTone
 
 /// Self-driving measurements used by Scripts/measure.sh.
 ///
@@ -13,6 +15,7 @@ enum Bench {
         let env = ProcessInfo.processInfo.environment
         if env["CAIRN_BENCH"] == "history", let repo = env["CAIRN_REPO"] { history(repo); return }
         if env["CAIRN_BENCH"] == "flows" { Task { await flows() }; return }
+        if let spec = env["CAIRN_PDF_RENDER"] { renderPDF(spec); return }
         if let shots = env["CAIRN_SHOTS"] { Task { await screenshots(to: shots) }; return }
         guard env["CAIRN_BENCH"] == "typing", let file = env["CAIRN_FILE"] else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
@@ -70,6 +73,27 @@ enum Bench {
             skip += commits.count
             if commits.isEmpty { break }
         }
+        exit(0)
+    }
+
+    /// `CAIRN_PDF_RENDER=in.pdf,out.png`: draws page 1 through TonedPDFPage
+    /// with the Dusk tone map (no PDFView), to check re-toning in isolation.
+    private static func renderPDF(_ spec: String) {
+        let parts = spec.split(separator: ",").map(String.init)
+        guard parts.count == 2, let doc = PDFDocument(url: URL(fileURLWithPath: parts[0])) else { exit(2) }
+        let delegate = TonedDocumentDelegate()
+        doc.delegate = delegate
+        guard let page = doc.page(at: 0) else { exit(2) }
+        TonedPDFPage.setTone(ToneMap(background: .init(0x1B / 255.0, 0x1F / 255.0, 0x27 / 255.0), text: .init(0.82, 0.84, 0.87)))
+        let b = page.bounds(for: .mediaBox)
+        let scale: CGFloat = 2
+        let ctx = CGContext(data: nil, width: Int(b.width * scale), height: Int(b.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.scaleBy(x: scale, y: scale)
+        print("page class: \(type(of: page))")
+        page.draw(with: .mediaBox, to: ctx)
+        let rep = NSBitmapImageRep(cgImage: ctx.makeImage()!)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: parts[1]))
         exit(0)
     }
 

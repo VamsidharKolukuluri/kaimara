@@ -202,14 +202,16 @@ final class PDFController {
         doc.delegate = delegate
         view.document = doc
         pageCount = doc.pageCount
+        view.goToFirstPage(nil)
     }
 
     func redraw() {
         guard let d = view.document else { return }
-        let page = view.currentPage
+        // Keep the reading position (a destination keeps the point within the page).
+        let dest = view.currentDestination
         view.document = nil
         view.document = d
-        if let page { view.go(to: page) }
+        if let dest { view.go(to: dest) } else { view.goToFirstPage(nil) }
     }
 
     func fitWidth() {

@@ -89,7 +89,9 @@ import Testing
         let s = render()
         #expect(try attrs(of: "quoted text", in: s)[.foregroundColor] as? NSColor == NSColor.secondaryLabelColor)
         #expect(try attrs(of: "Name", in: s)[.cairnBlock] as? String == "th")
-        #expect(s.string.contains("\ta\t1"))
+        #expect(s.string.contains("\na\t1"), "one line per row, cells separated by tabs")
+        let p = try attrs(of: "Name", in: s)[.paragraphStyle] as! NSParagraphStyle
+        #expect(p.tabStops.count == 1 && p.tabStops[0].location > ("Name" as NSString).size().width)
         #expect(s.string.contains("· · ·"))
         #expect(s.string.contains("[image: pic]"), "missing image falls back to its alt text")
     }

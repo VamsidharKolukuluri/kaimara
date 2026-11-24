@@ -198,18 +198,19 @@ public struct MarkdownRenderer {
         // Tab stops at each column's widest cell.
         var stops: [NSTextTab] = []
         var x = ctx.indent
+        // The first column starts at the indent; each later column gets a stop
+        // just past the widest cell before it.
         for c in 0..<columns {
             let w = all.map { c < $0.count ? ($0[c] as NSString).size(withAttributes: [.font: bold]).width : 0 }.max() ?? 0
-            x += (c == 0 ? 0 : 0)
-            stops.append(NSTextTab(textAlignment: .left, location: x))
             x += w + 28
+            if c < columns - 1 { stops.append(NSTextTab(textAlignment: .left, location: x)) }
         }
         for (r, row) in all.enumerated() {
             if r > 0 { out.append(NSAttributedString(string: "\n")) }
             let p = paragraph(ctx, after: r == all.count - 1 ? 10 : 3, lineHeight: 1.3)
             (p as! NSMutableParagraphStyle).tabStops = stops
             let a: [NSAttributedString.Key: Any] = [.font: r == 0 ? bold : font, .foregroundColor: style.text, .paragraphStyle: p, .cairnBlock: r == 0 ? "th" : "td"]
-            out.append(NSAttributedString(string: "\t" + row.joined(separator: "\t"), attributes: a))
+            out.append(NSAttributedString(string: row.joined(separator: "\t"), attributes: a))
         }
     }
 

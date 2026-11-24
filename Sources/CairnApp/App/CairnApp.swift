@@ -30,6 +30,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         // Running the bare executable (swift run) still gets a Dock icon and menu bar.
         NSApp.setActivationPolicy(.regular)
+        // CAIRN_APPEARANCE=light|dark forces an appearance (used for screenshots).
+        switch ProcessInfo.processInfo.environment["CAIRN_APPEARANCE"] {
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: break
+        }
         NSWindow.allowsAutomaticWindowTabbing = false
     }
 
