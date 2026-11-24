@@ -146,11 +146,38 @@ PERF_SECTION
 
 ## Known limitations
 
-LIMITATIONS
+- **Typing fade-in is not implemented.** Newly typed characters appear
+  instantly. A per-glyph fade needs per-frame redraws of text fragments,
+  which conflicts with the zero-input-latency rule; it was skipped rather than
+  shipped janky.
+- **Selection** is AppKit's native rectangle in the theme's selection colour;
+  rounded, fading selection is not implemented.
+- **Soft wrap only**: long lines wrap; there is no horizontal scrolling mode.
+- Syntax highlighting needs a tree-sitter grammar: Swift, Python, JS, TS/TSX,
+  JSON, C, Go and Rust. Other files are plain text. Files over 5 MB are not
+  highlighted.
+- The Markdown preview has no scroll sync, and tables are laid out with tab
+  stops (no cell borders or wrapping).
+- PDF *Match Theme* re-tones vector figures and charts along with the text
+  (only raster images are restored). Text selection and find keep working
+  because PDFKit still owns the page; the selection highlight is drawn by
+  PDFKit on top of the re-toned page.
+- The diff view is unified only (no side-by-side).
+- History search returns a flat list without lanes.
+- The agent's `run_command` runs `/bin/zsh -c` in the workspace (120 s timeout) after you
+  approve it; there is no sandbox beyond that approval.
+- No integrated terminal and no MCP client yet.
+- The app is ad-hoc signed and not notarized.
 
 ## Next
 
-NEXT
+- Integrated terminal (SwiftTerm) and an MCP client over stdio so external
+  tool servers plug into the agent loop.
+- Side-by-side diffs; rounded, fading selection; optional typing fade-in if it
+  can be done without touching input latency.
+- Markdown scroll sync; richer table rendering.
+- Tree-sitter Markdown grammar; more languages.
+- Notarized release build.
 
 ## Licence
 

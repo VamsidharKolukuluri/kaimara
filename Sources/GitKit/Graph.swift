@@ -94,8 +94,10 @@ public struct GraphLayout: Sendable {
 
         var outgoing: [GraphRow.Edge] = []
         if let firstParent = commit.parents.first {
-            if let existing = lanes.firstIndex(where: { $0 == firstParent }), existing != lane {
-                // Another lane already waits for the first parent: join it.
+            if commit.isMerge, let existing = lanes.firstIndex(where: { $0 == firstParent }), existing != lane {
+                // A merge whose first parent already has a lane joins it right
+                // away. A plain commit keeps its lane, so lanes converge at the
+                // shared parent's row (the fork point), as in most graph UIs.
                 outgoing.append(.init(lane: existing, color: colors[existing]))
             } else {
                 lanes[lane] = firstParent
@@ -140,7 +142,12 @@ public extension Git {
         guard headCommit() != nil || query.allBranches else { return [] }
         var args = ["log", "--topo-order", "--no-color", "--format=\(Self.historyFormat)",
                     "--skip=\(skip)", "-n", "\(limit)", "--decorate=full"]
-        if !query.showCheckpoints { args.append("--decorate-refs-exclude=refs/cairn/") }
+        if query.showCheckpoints {
+            // An explicit list replaces git's default decoration filter, which omits refs/cairn/.
+            args += ["refs/heads/", "refs/remotes/", "refs/tags/", "HEAD", "refs/cairn/"].map { "--decorate-refs=\($0)" }
+        } else {
+            args.append("--decorate-refs-exclude=refs/cairn/")
+        }
         if query.allBranches {
             args += ["--branches", "--remotes", "--tags"]
             if headCommit() != nil { args.append("HEAD") }
@@ -182,6 +189,7 @@ public extension Git {
                 out.append(RefLabel(kind: .head, name: "HEAD")); continue
             }
             if item.hasPrefix("tag: ") { item = String(item.dropFirst(5)) }
+            if item.hasSuffix("/HEAD") { continue }   // e.g. refs/remotes/origin/HEAD
             if item.hasPrefix("refs/heads/") { out.append(RefLabel(kind: .branch, name: String(item.dropFirst(11)))) }
             else if item.hasPrefix("refs/remotes/") { out.append(RefLabel(kind: .remote, name: String(item.dropFirst(13)))) }
             else if item.hasPrefix("refs/tags/") { out.append(RefLabel(kind: .tag, name: String(item.dropFirst(10)))) }

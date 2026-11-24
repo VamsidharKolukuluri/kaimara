@@ -36,6 +36,9 @@ final class ScriptedProvider: ChatProvider, @unchecked Sendable {
     private let lock = NSLock()
     private var responses: [[StreamEvent]]
     private(set) var requests: [ChatRequest] = []
+    /// Runs when a stream starts, i.e. after the turn's checkpoint was taken
+    /// (simulates an external agent editing files during the turn).
+    var onStream: (@Sendable () -> Void)?
     init(id: String = "scripted", external: Bool = false, _ responses: [[StreamEvent]]) {
         providerID = id; executesToolsItself = external; self.responses = responses
     }
@@ -44,6 +47,7 @@ final class ScriptedProvider: ChatProvider, @unchecked Sendable {
         requests.append(request)
         let next = responses.isEmpty ? [.textDelta("(no more script)"), .stop(.endTurn)] : responses.removeFirst()
         lock.unlock()
+        onStream?()
         return AsyncThrowingStream { c in
             for e in next { c.yield(e) }
             c.finish()
@@ -279,15 +283,11 @@ func call(_ id: String, _ name: String, _ input: JSONValue) -> StreamEvent { .to
             .usage(Usage(inputTokens: 10, outputTokens: 5, reportedCostUSD: 0.02)),
             .stop(.endTurn),
         ]])
+        let readme = s.url.appendingPathComponent("README.md")
+        provider.onStream = { try? Data("# Project\n\nEdited externally.\n".utf8).write(to: readme) }
         let session = AgentSession(workspace: s.workspace, provider: provider, model: "default", approval: AutoApproval(allow: false))
-        // Simulate the external edit happening during the turn by writing
-        // after the checkpoint: the scripted provider runs after checkpointing.
-        let stream = session.send("edit readme")
         var events: [AgentEvent] = []
-        for await e in stream {
-            if case .toolCall = e { try s.write("README.md", "# Project\n\nEdited externally.\n") }
-            events.append(e)
-        }
+        for await e in session.send("edit readme") { events.append(e) }
         #expect(provider.requests.count == 1, "no local tool loop")
         #expect(provider.requests[0].tools.isEmpty)
         #expect(events.results.first?.content == "updated")
@@ -359,6 +359,8 @@ func call(_ id: String, _ name: String, _ input: JSONValue) -> StreamEvent { .to
     @Test func configsRoundTripWithoutSecrets() throws {
         let data = try JSONEncoder().encode(ProviderConfig.defaults)
         #expect(try JSONDecoder().decode([ProviderConfig].self, from: data) == ProviderConfig.defaults)
-        #expect(!String(decoding: data, as: UTF8.self).lowercased().contains("apikey"))
+        // Only the `usesAPIKey` flag is stored; no key material or key field.
+        let json = String(decoding: data, as: UTF8.self).lowercased()
+        #expect(!json.contains("\"apikey\"") && !json.contains("secret") && !json.contains("sk-"))
     }
 }

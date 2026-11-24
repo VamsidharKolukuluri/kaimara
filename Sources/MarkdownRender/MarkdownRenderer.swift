@@ -281,6 +281,6 @@ public struct MarkdownRenderer {
         if let u = URL(string: dest), u.scheme != nil { return u }
         guard let baseURL else { return URL(string: dest) }
         let path = dest.removingPercentEncoding ?? dest
-        return URL(fileURLWithPath: path, relativeTo: baseURL).standardizedFileURL
+        return path.hasPrefix("/") ? URL(fileURLWithPath: path) : baseURL.appendingPathComponent(path).standardizedFileURL
     }
 }

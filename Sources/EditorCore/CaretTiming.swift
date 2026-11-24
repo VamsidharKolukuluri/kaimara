@@ -29,6 +29,7 @@ public struct CaretTiming: Sendable, Equatable {
     private(set) var glideFrom: CGPoint = .zero
     private(set) var glideTo: CGPoint = .zero
     private(set) var glideStart: Double = -1
+    private var placed = false
 
     public init(style: CaretStyle = .smooth, reduceMotion: Bool = false) {
         self.style = style
@@ -43,7 +44,8 @@ public struct CaretTiming: Sendable, Equatable {
     /// where gliding across the screen would feel like lag).
     public mutating func moved(to point: CGPoint, at time: Double, immediate: Bool = false) {
         lastActivity = time
-        if !glides || immediate || glideStart < 0 {
+        if !glides || immediate || !placed {
+            placed = true
             glideFrom = point; glideTo = point; glideStart = time - glideDuration
             return
         }
@@ -70,7 +72,7 @@ public struct CaretTiming: Sendable, Equatable {
 
     /// Where to draw the caret at `time` (eases out toward the target).
     public func position(at time: Double) -> CGPoint {
-        guard glides, glideStart >= 0 else { return glideTo }
+        guard glides, placed else { return glideTo }
         let t = (time - glideStart) / glideDuration
         if t >= 1 { return glideTo }
         if t <= 0 { return glideFrom }
