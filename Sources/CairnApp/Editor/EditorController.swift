@@ -163,14 +163,37 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         MainActor.assumeIsolated {
             let old = NSRange(location: editedRange.location, length: editedRange.length - delta)
             let ns = textStorage.string as NSString
+            let before = lineIndex
             lineIndex.apply(replacing: old, insertedLength: editedRange.length, in: ns)
-            highlighter?.edit(replacing: old, with: editedRange.length, newText: textStorage.string)
+            highlighter?.edit(replacing: old, with: editedRange.length, newText: textStorage.string,
+                              oldLines: before, newLines: lineIndex, deferParse: deferParsing)
         }
     }
 
+    /// Above 5,000 lines the reparse moves off the keystroke path: the glyph
+    /// is drawn first in the colours already there, and the tree catches up
+    /// right after the frame (consecutive keystrokes share one reparse).
+    var deferParsing: Bool { lineIndex.lineCount > 5_000 }
+    private var catchUpScheduled = false
+
     func textDidChange(_ notification: Notification) {
+        // Typing re-colours only the visible lines (the margin is filled in
+        // lazily on scroll), keeping the per-keystroke work small.
         highlighted = NSRange(location: 0, length: 0)
-        highlightVisible(force: true)
+        if highlighter?.needsParse == true {
+            if !catchUpScheduled {
+                catchUpScheduled = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak self] in
+                    guard let self else { return }
+                    self.catchUpScheduled = false
+                    self.highlighter?.reparseIfNeeded()
+                    self.highlighted = NSRange(location: 0, length: 0)
+                    self.highlightVisible(force: true, margin: 0)
+                }
+            }
+        } else {
+            highlightVisible(force: true, margin: 0)
+        }
         ruler.needsDisplay = true
         onTextChange?()
     }
@@ -237,22 +260,31 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     /// Colours the visible lines plus about two screens of margin. Skips work
     /// when the viewport is still inside the last highlighted range.
-    func highlightVisible(force: Bool) {
+    func highlightVisible(force: Bool, margin: Int = 150) {
         guard (highlighter?.isEnabled ?? false) || (isMarkdown && !isLarge), let visible = visibleCharacterRange(),
               let tlm = textView.textLayoutManager else { return }
         if !force, highlighted.length > 0, NSIntersectionRange(highlighted, visible) == visible { return }
-        let firstLine = max(1, lineIndex.lineNumber(at: visible.location) - 150)
-        let lastLine = min(lineIndex.lineCount, lineIndex.lineNumber(at: NSMaxRange(visible)) + 150)
+        let firstLine = max(1, lineIndex.lineNumber(at: visible.location) - margin)
+        let lastLine = min(lineIndex.lineCount, lineIndex.lineNumber(at: NSMaxRange(visible)) + margin)
         guard let a = lineIndex.range(ofLine: firstLine), let b = lineIndex.range(ofLine: lastLine) else { return }
         let range = NSRange(location: a.location, length: NSMaxRange(b) - a.location)
-        guard let fullRange = textRange(range) else { return }
+        guard let fullRange = textRange(range), let tcm = tlm.textContentManager else { return }
+        // Token locations are computed from the range start, not the document
+        // start, so the cost does not grow with the line number.
+        let base = fullRange.location
+        func local(_ r: NSRange) -> NSTextRange? {
+            guard let s = tcm.location(base, offsetBy: r.location - range.location),
+                  let e = tcm.location(s, offsetBy: r.length) else { return nil }
+            return NSTextRange(location: s, end: e)
+        }
         let tokens = isMarkdown
             ? MarkdownSourceTokens.tokens(in: textView.string).filter { NSIntersectionRange($0.range, range).length > 0 }
             : highlighter?.tokens(in: range) ?? []
         tlm.removeRenderingAttribute(.foregroundColor, for: fullRange)
         tlm.removeRenderingAttribute(.shadow, for: fullRange)
         for t in tokens {
-            guard let r = textRange(NSIntersectionRange(t.range, range)), !r.isEmpty else { continue }
+            let clipped = NSIntersectionRange(t.range, range)
+            guard clipped.length > 0, let r = local(clipped) else { continue }
             var attrs: [NSAttributedString.Key: Any] = [.foregroundColor: palette.syntaxColor(t.kind.rawValue)]
             if glow, t.kind == .keyword || t.kind == .string {
                 let s = NSShadow()
@@ -263,7 +295,8 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
             }
             tlm.setRenderingAttributes(attrs, for: r)
         }
-        highlighted = range
+        // Remember only what was coloured with a margin, so a scroll fills it in.
+        highlighted = margin > 0 ? range : NSRange(location: 0, length: 0)
     }
 
     func textRange(_ r: NSRange) -> NSTextRange? {

@@ -145,26 +145,70 @@ public final class IncrementalHighlighter {
 
     public var isEnabled: Bool { query != nil }
 
+    /// True after a deferred edit until `reparseIfNeeded` runs.
+    public private(set) var needsParse = false
+
+    /// Applies any deferred edits with one incremental reparse.
+    public func reparseIfNeeded() {
+        guard needsParse, let tree else { return }
+        self.tree = parser.parse(tree: tree, readBlock: Self.reader(text as NSString))
+        needsParse = false
+    }
+
     /// Full parse, used when a document is opened or replaced.
     public func reset(text: String) {
         self.text = text
-        tree = query == nil ? nil : parser.parse(text)
+        tree = query == nil ? nil : parser.parse(tree: nil as Tree?, readBlock: Self.reader(text as NSString))
+    }
+
+    /// Feeds the parser UTF-16 chunks straight from the NSString. (The
+    /// String-based reader walks String indices for every chunk, which made
+    /// each keystroke's reparse cost grow with the document.)
+    static func reader(_ ns: NSString) -> Parser.ReadBlock {
+        let length = ns.length
+        return { byteOffset, _ in
+            let start = byteOffset / 2
+            guard start < length else { return nil }
+            let n = min(4096, length - start)
+            var buffer = [unichar](repeating: 0, count: n)
+            ns.getCharacters(&buffer, range: NSRange(location: start, length: n))
+            return buffer.withUnsafeBytes { Data($0) }
+        }
     }
 
     /// Records an edit: `range` is the replaced range in the old text (UTF-16)
     /// and `newText` the full text after the edit.
-    public func edit(replacing range: NSRange, with replacementLength: Int, newText: String) {
+    /// `oldLines` / `newLines` (line indexes before and after the edit) give
+    /// tree-sitter real row/column points, which lets it reuse more of the tree.
+    public func edit(replacing range: NSRange, with replacementLength: Int, newText: String,
+                     oldLines: LineIndex? = nil, newLines: LineIndex? = nil, deferParse: Bool = false) {
         guard query != nil else { return }
         if let tree {
             // Byte offsets are UTF-16 offsets * 2, matching the parser's UTF-16 input.
+            func point(_ offset: Int, _ lines: LineIndex?) -> Point {
+                guard let lines else { return .zero }
+                let line = lines.lineNumber(at: offset)
+                return Point(row: UInt32(line - 1), column: UInt32((offset - lines.lineStarts[line - 1]) * 2))
+            }
+            let newEnd = range.location + replacementLength
             let edit = InputEdit(startByte: range.location * 2,
                                  oldEndByte: NSMaxRange(range) * 2,
-                                 newEndByte: (range.location + replacementLength) * 2,
-                                 startPoint: .zero, oldEndPoint: .zero, newEndPoint: .zero)
+                                 newEndByte: newEnd * 2,
+                                 startPoint: point(range.location, oldLines),
+                                 oldEndPoint: point(NSMaxRange(range), oldLines),
+                                 newEndPoint: point(newEnd, newLines))
             tree.edit(edit)
-            self.tree = parser.parse(tree: tree, string: newText)
+            if deferParse {
+                // The edited (stale) tree stays usable for queries; positions
+                // are shifted. `reparseIfNeeded` brings it up to date later.
+                needsParse = true
+                text = newText
+                return
+            }
+            self.tree = parser.parse(tree: tree, readBlock: Self.reader(newText as NSString))
+            needsParse = false
         } else {
-            self.tree = parser.parse(newText)
+            self.tree = parser.parse(tree: nil as Tree?, readBlock: Self.reader(newText as NSString))
         }
         text = newText
     }

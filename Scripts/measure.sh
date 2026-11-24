@@ -30,13 +30,13 @@ for f in README.md Package.swift; do [[ -f "$WS/$f" ]] && FILES="$FILES,$f"; don
 CAIRN_OPEN="$WS" CAIRN_FILES="$FILES" "$BIN" 2>/dev/null & pid=$!
 sleep 6
 # 30 one-second samples of the process's CPU share (top's first sample is discarded).
-top -l 31 -s 1 -pid $pid -stats cpu | awk '/^[0-9.]+$/ {n++; if (n>1) {s+=$1; c++}} END {printf "idle CPU: %.2f%% average over %d s\n", s/c, c}'
+top -l 31 -s 1 -pid $pid -stats pid,cpu | awk -v p=$pid '$1==p {n++; if (n>1) {s+=$2; c++}} END {if (c) printf "idle CPU: %.2f%% average over %d s\n", s/c, c; else print "idle CPU: no samples"}'
 ps -o rss= -p $pid | awk '{printf "RSS: %.1f MB\n", $1/1024}'
 footprint $pid 2>/dev/null | grep -E "phys_footprint:|Footprint" | head -2 || true
 kill $pid; wait $pid 2>/dev/null || true
 
 echo "== Typing latency (300 synthetic keystrokes at 25/s)"
-CAIRN_LATENCY=1 CAIRN_BENCH=typing CAIRN_OPEN="$WS" CAIRN_FILE="$WS/$FILE" "$BIN" 2>&1 | grep latency | tail -2
+CAIRN_LATENCY=1 CAIRN_BENCH=typing CAIRN_OPEN="$WS" CAIRN_FILE="$WS/$FILE" "$BIN" 2>&1 | grep latency | tail -3
 
 if [[ -n "${CAIRN_HISTORY_REPO:-}" ]]; then
   echo "== History pages on $CAIRN_HISTORY_REPO"

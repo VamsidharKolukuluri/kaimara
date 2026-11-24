@@ -9,6 +9,8 @@ final class CairnTextView: NSTextView {
     weak var controller: EditorController?
     /// Set while a keystroke is being handled, so the caret uses the typing glide.
     private(set) var isTyping = false
+    private var caretUpdateScheduled = false
+    private var caretTyping = false
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -58,8 +60,8 @@ final class CairnTextView: NSTextView {
     override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {}
 
     override func updateInsertionPointStateAndRestartTimer(_ restartFlag: Bool) {
-        // Never start AppKit's blink timer: our caret blinks on Core Animation.
-        super.updateInsertionPointStateAndRestartTimer(false)
+        // AppKit's insertion point is hidden and replaced by CaretOverlay, so
+        // skip its per-keystroke update and blink timer entirely.
         hideSystemIndicator()
     }
 
@@ -87,7 +89,7 @@ final class CairnTextView: NSTextView {
         isTyping = true
         super.keyDown(with: event)
         isTyping = false
-        LatencyProbe.shared.keyHandled(eventTimestamp: event.timestamp, handlerStart: start)
+        LatencyProbe.shared.keyHandled(eventTimestamp: event.timestamp, handlerStart: start, handlerEnd: CACurrentMediaTime())
     }
 
     override func insertNewline(_ sender: Any?) {
@@ -104,7 +106,19 @@ final class CairnTextView: NSTextView {
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
-        controller?.selectionChanged(typing: isTyping)
+        // AppKit sets the selection several times per keystroke; position the
+        // caret once, later in this same run-loop pass (before the frame commits).
+        caretTyping = caretTyping || isTyping
+        if !caretUpdateScheduled {
+            caretUpdateScheduled = true
+            CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { [weak self] in
+                guard let self else { return }
+                self.caretUpdateScheduled = false
+                let typing = self.caretTyping
+                self.caretTyping = false
+                self.controller?.selectionChanged(typing: typing)
+            }
+        }
         let empty = selectedRange().length == 0
         if overlay.active != (empty && window?.isKeyWindow == true && window?.firstResponder === self) {
             windowStateChanged()
@@ -123,6 +137,8 @@ final class LatencyProbe {
     private var pending: (event: TimeInterval, handler: CFTimeInterval)?
     private(set) var eventToCommit: [Double] = []
     private(set) var handlerToCommit: [Double] = []
+    /// Time spent inside keyDown: text insertion, layout invalidation, incremental reparse and re-colouring.
+    private(set) var handlerWork: [Double] = []
     private var observer: CFRunLoopObserver?
     var onReport: (([Double], [Double]) -> Void)?
 
@@ -135,8 +151,9 @@ final class LatencyProbe {
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }
 
-    func keyHandled(eventTimestamp: TimeInterval, handlerStart: CFTimeInterval) {
+    func keyHandled(eventTimestamp: TimeInterval, handlerStart: CFTimeInterval, handlerEnd: CFTimeInterval) {
         guard enabled else { return }
+        handlerWork.append((handlerEnd - handlerStart) * 1000)
         pending = (eventTimestamp, handlerStart)
     }
 
@@ -155,7 +172,7 @@ final class LatencyProbe {
             let p = { (q: Double) in s[min(s.count - 1, Int(Double(s.count) * q))] }
             return String(format: "n=%d median=%.2fms p95=%.2fms max=%.2fms", s.count, p(0.5), p(0.95), s.last!)
         }
-        FileHandle.standardError.write(Data("latency event->commit: \(stats(eventToCommit))\nlatency keyDown->commit: \(stats(handlerToCommit))\n".utf8))
+        FileHandle.standardError.write(Data("latency event->commit: \(stats(eventToCommit))\nlatency keyDown->commit: \(stats(handlerToCommit))\nlatency keyDown work: \(stats(handlerWork))\n".utf8))
         onReport?(eventToCommit, handlerToCommit)
     }
 }

@@ -126,7 +126,7 @@ import Testing
 
 @Suite struct IncrementalHighlighterTests {
     func full(_ text: String, _ lang: SourceLanguage) -> [HighlightToken] {
-        SyntaxHighlighter().highlight(text, language: lang)
+        SyntaxHighlighter.shared.highlight(text, language: lang)
     }
 
     @Test func incrementalEditsMatchFullParse() {
@@ -148,6 +148,44 @@ import Testing
             let r = NSRange(location: 0, length: (text as NSString).length)
             #expect(h.tokens(in: r) == full(text, .swift), "after inserting \(replacement)")
         }
+    }
+
+    /// Random edits with real row/column points still match a full parse.
+    @Test func randomEditsWithPointsMatchFullParse() {
+        var text = (0..<40).map { "let v\($0) = \"s\($0)\" // c\($0)" }.joined(separator: "\n")
+        let h = IncrementalHighlighter(language: .swift)
+        h.reset(text: text)
+        var lines = LineIndex(text)
+        let pieces = ["x", "\n", "\"", "//", " func f() {}\n", "é", ""]
+        var rng = SystemRandomNumberGenerator()
+        for _ in 0..<60 {
+            let ns = text as NSString
+            let loc = Int.random(in: 0...ns.length, using: &rng)
+            let len = Int.random(in: 0...min(6, ns.length - loc), using: &rng)
+            let ins = pieces.randomElement(using: &rng)!
+            let range = NSRange(location: loc, length: len)
+            text = ns.replacingCharacters(in: range, with: ins)
+            let before = lines
+            lines.apply(replacing: range, insertedLength: (ins as NSString).length, in: text as NSString)
+            h.edit(replacing: range, with: (ins as NSString).length, newText: text, oldLines: before, newLines: lines)
+            let all = NSRange(location: 0, length: (text as NSString).length)
+            #expect(h.tokens(in: all) == full(text, .swift))
+        }
+    }
+
+    @Test func deferredEditsCatchUp() {
+        var text = "let a = 1\nlet b = 2\n"
+        let h = IncrementalHighlighter(language: .swift)
+        h.reset(text: text)
+        for (loc, ins) in [(0, "// "), (13, "\"x\" + "), (0, "\n")] {
+            let range = NSRange(location: loc, length: 0)
+            text = (text as NSString).replacingCharacters(in: range, with: ins)
+            h.edit(replacing: range, with: (ins as NSString).length, newText: text, deferParse: true)
+            #expect(h.needsParse)
+        }
+        h.reparseIfNeeded()
+        #expect(!h.needsParse)
+        #expect(h.tokens(in: NSRange(location: 0, length: (text as NSString).length)) == full(text, .swift))
     }
 
     @Test func rangeLimitedQuery() {

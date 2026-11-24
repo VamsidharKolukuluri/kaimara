@@ -32,6 +32,9 @@ public struct Git: Sendable {
         environment["GIT_TERMINAL_PROMPT"] = "0"
         environment["GIT_EDITOR"] = "true"
         environment["LC_ALL"] = "C"
+        // Read-only commands like `status` must not refresh .git/index: that
+        // write fires a file event, which would trigger another status, forever.
+        environment["GIT_OPTIONAL_LOCKS"] = "0"
         for (k, v) in env { environment[k] = v }
         return try ProcessRunner.run(executable, arguments: ["-c", "core.quotepath=off"] + args,
                                      currentDirectory: root, environment: environment, stdin: stdin)

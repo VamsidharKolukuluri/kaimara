@@ -119,3 +119,20 @@ import Testing
         #expect(!files.contains("build/out.o"))
     }
 }
+
+@Suite struct OptionalLockTests {
+    /// `status` must not rewrite .git/index (an FSEvents feedback loop otherwise).
+    @Test func statusDoesNotTouchIndex() throws {
+        let r = try TempRepo()
+        let index = r.url.appendingPathComponent(".git/index")
+        // Make the cached stat info stale so a normal `git status` would refresh the index.
+        try r.write("README.md", "# Demo\n")
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(5)],
+                                              ofItemAtPath: r.url.appendingPathComponent("README.md").path)
+        let before = try Data(contentsOf: index)
+        let date = try FileManager.default.attributesOfItem(atPath: index.path)[.modificationDate] as? Date
+        _ = try r.git.status()
+        #expect(try Data(contentsOf: index) == before)
+        #expect(try FileManager.default.attributesOfItem(atPath: index.path)[.modificationDate] as? Date == date)
+    }
+}
