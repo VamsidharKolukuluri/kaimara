@@ -34,18 +34,21 @@ public enum ProcessRunner {
 
         let group = DispatchGroup()
         let box = OutputBox()
+        // Dedicated threads, not GCD: callers may block a Swift-concurrency or
+        // GCD worker in `group.wait()`, and when every worker is blocked GCD
+        // will not start the readers, which then deadlocks.
         group.enter()
-        DispatchQueue.global().async {
+        Thread.detachNewThread {
             box.setOut(outPipe.fileHandleForReading.readDataToEndOfFile()); group.leave()
         }
         group.enter()
-        DispatchQueue.global().async {
+        Thread.detachNewThread {
             box.setErr(errPipe.fileHandleForReading.readDataToEndOfFile()); group.leave()
         }
 
         try process.run()
         if let inPipe, let stdin {
-            DispatchQueue.global().async {
+            Thread.detachNewThread {
                 try? inPipe.fileHandleForWriting.write(contentsOf: stdin)
                 try? inPipe.fileHandleForWriting.close()
             }
