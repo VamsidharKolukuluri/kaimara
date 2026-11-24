@@ -1,0 +1,239 @@
+import Agent
+import EditorCore
+import SwiftUI
+import Themes
+
+/// One thing the palette can do.
+struct PaletteItem: Identifiable {
+    enum Kind { case file, command, theme, recent, line }
+    let id: String
+    let kind: Kind
+    let title: String
+    var detail: String = ""
+    var shortcut: String = ""
+    var themeID: String?
+    let run: @MainActor () -> Void
+}
+
+/// ⌘K: files, commands, themes, recent folders and go-to-line in one fuzzy list.
+/// Prefixes: `>` commands only, `:` go to line, `theme` themes.
+struct CommandPalette: View {
+    @EnvironmentObject var app: AppModel
+    @EnvironmentObject var theme: ThemeStore
+    @State private var query = ""
+    @State private var selection = 0
+    @State private var files: [String] = []
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let p = theme.palette
+        let results = self.results
+        ZStack(alignment: .top) {
+            Color.black.opacity(0.12).ignoresSafeArea().onTapGesture(perform: dismiss)
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(p.dim)
+                    TextField(placeholder, text: $query)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 15))
+                        .focused($focused)
+                        .onSubmit { run(results) }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 13)
+                if !results.isEmpty {
+                    Rectangle().fill(p.hairline).frame(height: 1)
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            LazyVStack(spacing: 1) {
+                                ForEach(Array(results.enumerated()), id: \.element.id) { i, item in
+                                    PaletteRow(item: item, selected: i == selection)
+                                        .id(i)
+                                        .onTapGesture { selection = i; run(results) }
+                                }
+                            }
+                            .padding(6)
+                        }
+                        .frame(maxHeight: 360)
+                        .onChange(of: selection) { proxy.scrollTo(selection) }
+                    }
+                }
+            }
+            .frame(width: 580)
+            .background(RoundedRectangle(cornerRadius: 12).fill(p.panelBG).shadow(color: .black.opacity(0.18), radius: 24, y: 8))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.hairline))
+            .padding(.top, 72)
+        }
+        .onAppear {
+            focused = true
+            query = app.paletteMode == .commands ? ">" : app.paletteMode == .goToLine ? ":" : app.paletteMode == .themes ? "theme " : ""
+            loadFiles()
+        }
+        .onChange(of: query) { selection = 0; previewSelected() }
+        .onChange(of: selection) { previewSelected() }
+        .onKeyPress(.downArrow) { selection = min(selection + 1, max(0, results.count - 1)); return .handled }
+        .onKeyPress(.upArrow) { selection = max(selection - 1, 0); return .handled }
+        .onKeyPress(.escape) { dismiss(); return .handled }
+    }
+
+    private var placeholder: String {
+        app.workspace == nil ? "Open a recent folder, or type > for commands" : "Open a file, > for commands, : for a line"
+    }
+
+    private func loadFiles() {
+        guard let ws = app.workspace else { return }
+        let root = ws.root
+        Task {
+            files = await Task.detached(priority: .userInitiated) { (try? Workspace(root: root).listFiles(limit: 50_000)) ?? [] }.value
+        }
+    }
+
+    // MARK: Results
+
+    private var results: [PaletteItem] {
+        let q = query
+        if q.hasPrefix(":") {
+            let n = Int(q.dropFirst().trimmingCharacters(in: .whitespaces))
+            guard let n, let c = app.workspace?.activeDocument?.controller else { return [] }
+            return [PaletteItem(id: "line", kind: .line, title: "Go to line \(n)", run: { c.goTo(line: n) })]
+        }
+        if q.lowercased().hasPrefix("theme") {
+            let rest = String(q.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+            return FuzzyMatch.rank(rest, themeItems, limit: 40) { $0.title }.map(\.0)
+        }
+        if q.hasPrefix(">") {
+            return FuzzyMatch.rank(String(q.dropFirst()), commands, limit: 60) { $0.title }.map(\.0)
+        }
+        var pool: [PaletteItem] = []
+        if app.paletteMode != .files { pool += commands }
+        pool += recentItems
+        let fileItems = FuzzyMatch.rank(q, files, limit: 60) { $0 }.map { path, _ in
+            PaletteItem(id: "f:" + path, kind: .file, title: (path as NSString).lastPathComponent,
+                        detail: (path as NSString).deletingLastPathComponent) { [weak ws = app.workspace] in
+                guard let ws else { return }
+                ws.open(ws.root.appendingPathComponent(path))
+            }
+        }
+        if q.isEmpty { return Array((fileItems.prefix(8) + pool).prefix(60)) }
+        let ranked = FuzzyMatch.rank(q, pool, limit: 20) { $0.title }
+        // Files first when the query looks like a file; otherwise interleave by score.
+        let cmds = ranked.filter { $0.1.score > 6 }.map(\.0)
+        return Array((q.contains(".") || q.contains("/") ? fileItems + cmds : cmds.prefix(4) + fileItems + cmds.dropFirst(4)).prefix(60))
+    }
+
+    private var recentItems: [PaletteItem] {
+        app.recentFolders.map { url in
+            PaletteItem(id: "r:" + url.path, kind: .recent, title: "Open Recent: " + url.lastPathComponent,
+                        detail: (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath) { app.open(folder: url) }
+        }
+    }
+
+    private var themeItems: [PaletteItem] {
+        ThemeLibrary.bundled.map { t in
+            PaletteItem(id: "t:" + t.id, kind: .theme, title: "Theme: " + t.name,
+                        detail: (t.appearance == .dark ? "Dark" : "Light") + (t.credit.map { " · " + $0 } ?? ""),
+                        themeID: t.id) { theme.choose(t) }
+        }
+    }
+
+    private var commands: [PaletteItem] {
+        var c: [PaletteItem] = [
+            .init(id: "c:open", kind: .command, title: "Open Folder…", shortcut: "⌘O") { app.chooseFolder() },
+            .init(id: "c:theme", kind: .command, title: "Change Theme…") { query = "theme " },
+            .init(id: "c:glow", kind: .command, title: theme.glow ? "Turn Neon Glow Off" : "Turn Neon Glow On",
+                  detail: "Synthwave '84 only") { theme.glow.toggle() },
+            .init(id: "c:caret", kind: .command, title: "Caret: Smooth / Classic / Solid",
+                  detail: "now " + app.caretStyleRaw) {
+                let order = ["smooth", "classic", "solid"]
+                app.caretStyleRaw = order[((order.firstIndex(of: app.caretStyleRaw) ?? 0) + 1) % order.count]
+            },
+            .init(id: "c:settings", kind: .command, title: "Settings…", shortcut: "⌘,") {
+                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+            },
+        ]
+        guard let ws = app.workspace else { return c }
+        c += [
+            .init(id: "c:save", kind: .command, title: "Save", shortcut: "⌘S") { ws.saveActive() },
+            .init(id: "c:close", kind: .command, title: "Close Tab", shortcut: "⌘W") { ws.closeActive() },
+            .init(id: "c:line", kind: .command, title: "Go to Line…", shortcut: "⌘L") { query = ":" },
+            .init(id: "c:find", kind: .command, title: "Find in File", shortcut: "⌘F") {
+                let item = NSMenuItem(); item.tag = Int(NSFindPanelAction.showFindPanel.rawValue)
+                ws.activeDocument?.controller?.textView.performFindPanelAction(item)
+            },
+            .init(id: "c:files", kind: .command, title: "Toggle Files", shortcut: "⌘B") { withAnimation(Motion.panel) { ws.showSidebar.toggle() } },
+            .init(id: "c:git", kind: .command, title: "Source Control", shortcut: "⇧⌘G") { withAnimation(Motion.panel) { ws.rightPanel = ws.rightPanel == .git ? nil : .git } },
+            .init(id: "c:agent", kind: .command, title: "Agent", shortcut: "⇧⌘A") { withAnimation(Motion.panel) { ws.rightPanel = ws.rightPanel == .agent ? nil : .agent } },
+            .init(id: "c:history", kind: .command, title: "Git History", shortcut: "⇧⌘H") { ws.show(.history) },
+            .init(id: "c:newconv", kind: .command, title: "Agent: New Conversation") { ws.agent.newConversation() },
+            .init(id: "c:closefolder", kind: .command, title: "Close Folder") { app.closeFolder() },
+        ]
+        if ws.activeDocument?.kind == .markdown {
+            for m in WorkspaceModel.MarkdownMode.allCases {
+                c.append(.init(id: "c:md" + m.rawValue, kind: .command, title: "Markdown: " + m.rawValue.capitalized) { ws.markdownMode = m })
+            }
+        }
+        for b in ws.branches where !b.isCurrent {
+            c.append(.init(id: "c:br" + b.name, kind: .command, title: "Switch Branch: " + b.name) { ws.gitAction { try $0.switchBranch(b.name) } })
+        }
+        for cfg in ws.agent.providers {
+            c.append(.init(id: "c:prov" + cfg.id, kind: .command, title: "Agent Provider: " + cfg.name) { ws.agent.selectedID = cfg.id })
+        }
+        return c
+    }
+
+    // MARK: Actions
+
+    private func previewSelected() {
+        let r = results
+        guard selection < r.count, let id = r[selection].themeID else {
+            if theme.previewID != nil { theme.previewID = nil }
+            return
+        }
+        theme.previewID = id
+    }
+
+    private func run(_ results: [PaletteItem]) {
+        guard selection < results.count else { return }
+        let item = results[selection]
+        // Commands that rewrite the query keep the palette open.
+        let keepsOpen = item.id == "c:theme" || item.id == "c:line"
+        if !keepsOpen { theme.previewID = nil; app.showPalette = false }
+        item.run()
+    }
+
+    private func dismiss() {
+        theme.previewID = nil
+        app.showPalette = false
+    }
+}
+
+struct PaletteRow: View {
+    let item: PaletteItem
+    let selected: Bool
+    @EnvironmentObject var theme: ThemeStore
+    @State private var hover = false
+
+    var body: some View {
+        let p = theme.palette
+        HStack(spacing: 10) {
+            Image(systemName: icon).font(.system(size: 11)).foregroundStyle(p.dim).frame(width: 16)
+            Text(item.title).font(.system(size: 13)).lineLimit(1)
+            Text(item.detail).font(.system(size: 11.5)).foregroundStyle(p.dim).lineLimit(1).truncationMode(.head)
+            Spacer(minLength: 8)
+            if !item.shortcut.isEmpty { Text(item.shortcut).font(.system(size: 11)).foregroundStyle(p.dim) }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 7).fill(selected ? p.tint.opacity(0.16) : (hover ? p.fg.opacity(0.04) : .clear)))
+        .contentShape(Rectangle())
+        .onHover { hover = $0 }
+    }
+
+    private var icon: String {
+        switch item.kind {
+        case .file: "doc"
+        case .command: "command"
+        case .theme: "paintpalette"
+        case .recent: "clock"
+        case .line: "arrow.right.to.line"
+        }
+    }
+}

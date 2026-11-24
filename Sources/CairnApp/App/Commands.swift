@@ -1,0 +1,39 @@
+import SwiftUI
+
+/// Menu bar commands. Every one is also reachable from the ⌘K palette.
+struct CairnCommands: Commands {
+    @ObservedObject var app: AppModel
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("Open Folder…") { app.chooseFolder() }.keyboardShortcut("o")
+            Button("Close Folder") { app.closeFolder() }.disabled(app.workspace == nil)
+        }
+        CommandGroup(replacing: .saveItem) {
+            Button("Save") { app.workspace?.saveActive() }.keyboardShortcut("s")
+            Button("Close Tab") { app.workspace?.closeActive() }.keyboardShortcut("w")
+        }
+        CommandMenu("Go") {
+            Button("Command Palette…") { app.palette(.all) }.keyboardShortcut("k")
+            Button("Command Palette ") { app.palette(.commands) }.keyboardShortcut("p", modifiers: [.command, .shift])
+            Button("Open File…") { app.palette(.files) }.keyboardShortcut("p")
+            Button("Go to Line…") { app.palette(.goToLine) }.keyboardShortcut("l")
+            Divider()
+            Button("Next Tab") { app.workspace?.selectTab(offset: 1) }.keyboardShortcut("]", modifiers: [.command, .shift])
+            Button("Previous Tab") { app.workspace?.selectTab(offset: -1) }.keyboardShortcut("[", modifiers: [.command, .shift])
+        }
+        CommandGroup(after: .sidebar) {
+            Button("Toggle Files") { app.workspace.map { ws in withAnimation(Motion.panel) { ws.showSidebar.toggle() } } }
+                .keyboardShortcut("b")
+            Button("Toggle Source Control") { togglePanel(.git) }.keyboardShortcut("g", modifiers: [.command, .shift])
+            Button("Toggle Agent") { togglePanel(.agent) }.keyboardShortcut("a", modifiers: [.command, .shift])
+            Button("Show History") { app.workspace?.show(.history) }.keyboardShortcut("h", modifiers: [.command, .shift])
+            Divider()
+        }
+    }
+
+    private func togglePanel(_ p: WorkspaceModel.RightPanel) {
+        guard let ws = app.workspace else { return }
+        withAnimation(Motion.panel) { ws.rightPanel = ws.rightPanel == p ? nil : p }
+    }
+}

@@ -1,0 +1,354 @@
+import AppKit
+import EditorCore
+import GitKit
+import SwiftUI
+
+/// A lazily loaded node in the file tree: children are read on first expand.
+@MainActor
+final class FileNode: ObservableObject, Identifiable {
+    let url: URL
+    let isDirectory: Bool
+    var id: URL { url }
+    var name: String { url.lastPathComponent }
+    @Published var children: [FileNode]?
+    @Published var isExpanded = false
+
+    init(url: URL, isDirectory: Bool) { self.url = url; self.isDirectory = isDirectory }
+
+    static let hidden: Set<String> = [".git", ".DS_Store", ".build", ".swiftpm", "node_modules", "__pycache__", ".venv"]
+
+    func loadChildren() {
+        let keys: [URLResourceKey] = [.isDirectoryKey]
+        let urls = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys)) ?? []
+        let old = Dictionary((children ?? []).map { ($0.url, $0) }, uniquingKeysWith: { a, _ in a })
+        children = urls.filter { !Self.hidden.contains($0.lastPathComponent) }
+            .map { u in
+                let dir = (try? u.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+                return old[u] ?? FileNode(url: u, isDirectory: dir)
+            }
+            .sorted { ($0.isDirectory ? 0 : 1, $0.name.lowercased()) < ($1.isDirectory ? 0 : 1, $1.name.lowercased()) }
+    }
+
+    /// Re-reads loaded directories whose contents may have changed.
+    func refresh(changed dirs: Set<URL>) {
+        guard isDirectory, children != nil else { return }
+        if dirs.contains(url.standardizedFileURL) { loadChildren() }
+        children?.forEach { $0.refresh(changed: dirs) }
+    }
+}
+
+enum DocumentKind {
+    case code, markdown, pdf, image, binary
+
+    static func detect(_ url: URL) -> DocumentKind {
+        switch url.pathExtension.lowercased() {
+        case "md", "markdown", "mdown": .markdown
+        case "pdf": .pdf
+        case "png", "jpg", "jpeg", "gif", "heic", "tiff", "bmp", "webp", "icns": .image
+        default: .code
+        }
+    }
+}
+
+/// An open file. Text documents own an `EditorController`, created on first display.
+@MainActor
+final class Document: ObservableObject, Identifiable {
+    let url: URL
+    var kind: DocumentKind
+    let language: SourceLanguage
+    @Published var isDirty = false
+    @Published var loadError: String?
+    private(set) var controller: EditorController?
+    private var savedText = ""
+    /// Modification date at last load/save, to tell our own writes from external ones.
+    private var diskDate: Date?
+
+    var id: URL { url }
+    var name: String { url.lastPathComponent }
+
+    init(url: URL) {
+        self.url = url
+        kind = DocumentKind.detect(url)
+        language = SourceLanguage.detect(fileName: url.lastPathComponent)
+    }
+
+    func editor(palette: Palette, glow: Bool) -> EditorController? {
+        if let controller { return controller }
+        guard kind == .code || kind == .markdown else { return nil }
+        guard let data = try? Data(contentsOf: url) else { loadError = "Couldn't read this file."; return nil }
+        if TextSearch.looksBinary(data) { kind = .binary; return nil }
+        guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
+            loadError = "This file isn't UTF-8 text."; return nil
+        }
+        savedText = text
+        diskDate = modificationDate()
+        let c = EditorController(text: text, language: language, markdown: kind == .markdown, palette: palette, glow: glow)
+        c.onTextChange = { [weak self, weak c] in
+            guard let self, let c else { return }
+            // Exact comparison for normal files (so undoing back to the saved
+            // text clears the dot); large files just count as dirty.
+            let ns = c.textView.string as NSString
+            let saved = self.savedText as NSString
+            let dirty = ns.length != saved.length || (ns.length < 300_000 ? !ns.isEqual(to: self.savedText) : true)
+            if dirty != self.isDirty { self.isDirty = dirty }
+            self.textChanged?()
+        }
+        controller = c
+        return c
+    }
+
+    var textChanged: (() -> Void)?
+
+    var text: String? { controller?.text ?? (try? String(contentsOf: url, encoding: .utf8)) }
+
+    func save() throws {
+        guard let controller else { return }
+        let text = controller.text
+        try Data(text.utf8).write(to: url, options: .atomic)
+        savedText = text
+        diskDate = modificationDate()
+        isDirty = false
+    }
+
+    private func modificationDate() -> Date? {
+        (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+    }
+
+    /// Picks up external changes (agent edits, git checkouts). Clean buffers
+    /// reload in place with a brief highlight on the changed lines; dirty
+    /// buffers are left alone so no typing is ever lost.
+    func reloadIfChangedOnDisk() {
+        guard let controller, !isDirty else { return }
+        let date = modificationDate()
+        guard date != diskDate else { return }
+        diskDate = date
+        guard let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8), text != savedText else { return }
+        savedText = text
+        controller.reload(text: text)
+        textChanged?()
+    }
+}
+
+enum TabContent: Equatable {
+    case document(URL)
+    case diff(path: String, staged: Bool)
+    case commitDiff(oid: String, path: String)
+    case history
+
+    var title: String {
+        switch self {
+        case .document(let u): u.lastPathComponent
+        case .diff(let p, let staged): (p as NSString).lastPathComponent + (staged ? " (staged)" : " (changes)")
+        case .commitDiff(let oid, let p): (p as NSString).lastPathComponent + " @ " + oid.prefix(7)
+        case .history: "History"
+        }
+    }
+}
+
+struct Tab: Identifiable, Equatable {
+    let id = UUID()
+    var content: TabContent
+}
+
+/// The open folder: file tree, tabs, documents, git state and panels.
+@MainActor
+final class WorkspaceModel: ObservableObject {
+    let root: URL
+    let rootNode: FileNode
+    let git: Git?
+    @Published var tabs: [Tab] = []
+    @Published var activeTab: UUID?
+    @Published var documents: [URL: Document] = [:]
+    @Published var status = RepoStatus()
+    @Published var branches: [Branch] = []
+    @Published var gitError: String?
+    /// Separate object so caret moves re-render only the status bar.
+    let caret = CaretStatus()
+    @Published var showSidebar = true
+    @Published var rightPanel: RightPanel? = nil
+    @Published var markdownMode: MarkdownMode = .split
+    /// Bumped when refs or HEAD change, so the history view reloads.
+    @Published var refsVersion = 0
+
+    enum RightPanel { case git, agent }
+    enum MarkdownMode: String, CaseIterable { case editor, split, preview }
+
+    private var watcher: FileWatcher?
+    private var statusTask: Task<Void, Never>?
+    private var pendingStatus = false
+
+    lazy var agent = AgentModel(workspace: self)
+
+    init(root: URL) {
+        self.root = root.standardizedFileURL
+        rootNode = FileNode(url: self.root, isDirectory: true)
+        rootNode.loadChildren()
+        rootNode.isExpanded = true
+        git = Git.discoverRoot(from: root).map { Git(root: $0) }
+        watcher = FileWatcher(root: self.root) { [weak self] paths in self?.filesChanged(paths) }
+        refreshGit()
+    }
+
+    var name: String { root.lastPathComponent }
+
+    var activeContent: TabContent? { tabs.first { $0.id == activeTab }?.content }
+
+    var activeDocument: Document? {
+        if case .document(let url) = activeContent { return documents[url] }
+        return nil
+    }
+
+    // MARK: Tabs
+
+    func open(_ url: URL) {
+        let url = url.standardizedFileURL
+        if documents[url] == nil {
+            let d = Document(url: url)
+            documents[url] = d
+        }
+        show(.document(url))
+    }
+
+    func show(_ content: TabContent) {
+        if let t = tabs.first(where: { $0.content == content }) {
+            activeTab = t.id
+        } else {
+            let t = Tab(content: content)
+            if let i = tabs.firstIndex(where: { $0.id == activeTab }) { tabs.insert(t, at: i + 1) } else { tabs.append(t) }
+            activeTab = t.id
+        }
+    }
+
+    func close(_ id: UUID) {
+        guard let i = tabs.firstIndex(where: { $0.id == id }) else { return }
+        let tab = tabs[i]
+        if case .document(let url) = tab.content, let doc = documents[url], doc.isDirty {
+            let alert = NSAlert()
+            alert.messageText = "Save changes to \(doc.name)?"
+            alert.addButton(withTitle: "Save")
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Don't Save")
+            switch alert.runModal() {
+            case .alertFirstButtonReturn: try? doc.save()
+            case .alertSecondButtonReturn: return
+            default: break
+            }
+        }
+        tabs.remove(at: i)
+        if case .document(let url) = tab.content { documents[url] = nil }
+        if activeTab == id { activeTab = tabs.isEmpty ? nil : tabs[min(i, tabs.count - 1)].id }
+    }
+
+    func closeActive() { if let activeTab { close(activeTab) } }
+
+    func selectTab(offset: Int) {
+        guard !tabs.isEmpty, let i = tabs.firstIndex(where: { $0.id == activeTab }) else { return }
+        activeTab = tabs[(i + offset + tabs.count) % tabs.count].id
+    }
+
+    func saveActive() {
+        guard let doc = activeDocument else { return }
+        do { try doc.save() } catch { NSAlert(error: error).runModal() }
+        scheduleStatus()
+    }
+
+    func relativePath(_ url: URL) -> String {
+        let p = url.standardizedFileURL.path, r = root.path
+        return p.hasPrefix(r + "/") ? String(p.dropFirst(r.count + 1)) : url.lastPathComponent
+    }
+
+    // MARK: File events
+
+    private func filesChanged(_ paths: [String]) {
+        var dirs = Set<URL>()
+        var gitChanged = false, refsChanged = false
+        var worktreeChanged = false
+        for p in paths {
+            if p.contains("/.git/") || p.hasSuffix("/.git") {
+                gitChanged = true
+                if p.contains("/refs/") || p.hasSuffix("/HEAD") || p.contains("packed-refs") { refsChanged = true }
+                continue
+            }
+            worktreeChanged = true
+            dirs.insert(URL(fileURLWithPath: p).deletingLastPathComponent().standardizedFileURL)
+        }
+        if worktreeChanged {
+            rootNode.refresh(changed: dirs)
+            for doc in documents.values { doc.reloadIfChangedOnDisk() }
+        }
+        if refsChanged { refsVersion += 1 }
+        if worktreeChanged || gitChanged { scheduleStatus() }
+    }
+
+    // MARK: Git
+
+    /// Debounced (~300 ms) status refresh, computed off the main thread.
+    func scheduleStatus() {
+        pendingStatus = true
+        guard statusTask == nil else { return }
+        statusTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard let self else { return }
+            while self.pendingStatus {
+                self.pendingStatus = false
+                await self.refreshGitNow()
+            }
+            self.statusTask = nil
+        }
+    }
+
+    func refreshGit() { scheduleStatus() }
+
+    private func refreshGitNow() async {
+        guard let git else { return }
+        let result: (RepoStatus, [Branch])? = await Task.detached(priority: .utility) {
+            guard let s = try? git.status() else { return nil }
+            return (s, (try? git.branches()) ?? [])
+        }.value
+        guard let (s, b) = result else { return }
+        if s != status { status = s }
+        if b != branches { branches = b }
+    }
+
+    /// Runs a git operation off the main thread, then refreshes status.
+    func gitAction(_ body: @escaping @Sendable (Git) throws -> Void) {
+        guard let git else { return }
+        Task {
+            let error: String? = await Task.detached(priority: .userInitiated) {
+                do { try body(git); return nil } catch { return "\(error)" }
+            }.value
+            gitError = error
+            await refreshGitNow()
+            refsVersion += 1
+        }
+    }
+
+    func badge(for url: URL) -> String? {
+        guard git != nil else { return nil }
+        let rel = repoRelative(url)
+        if let e = status.entries.first(where: { $0.path == rel }) { return e.badge }
+        return nil
+    }
+
+    func repoRelative(_ url: URL) -> String {
+        guard let git else { return relativePath(url) }
+        let r = git.root.resolvingSymlinksInPath().path
+        let p = url.resolvingSymlinksInPath().path
+        return p.hasPrefix(r + "/") ? String(p.dropFirst(r.count + 1)) : relativePath(url)
+    }
+
+    func directoryHasChanges(_ url: URL) -> Bool {
+        let rel = repoRelative(url) + "/"
+        return status.entries.contains { $0.path.hasPrefix(rel) && $0.kind != .ignored }
+    }
+}
+
+@MainActor
+final class CaretStatus: ObservableObject {
+    @Published private(set) var line = 1
+    @Published private(set) var column = 1
+    func update(line: Int, column: Int) {
+        if line != self.line { self.line = line }
+        if column != self.column { self.column = column }
+    }
+}

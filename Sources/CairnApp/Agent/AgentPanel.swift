@@ -1,0 +1,307 @@
+import Agent
+import GitKit
+import Providers
+import SwiftUI
+
+struct AgentPanel: View {
+    @ObservedObject var agent: AgentModel
+    @EnvironmentObject var theme: ThemeStore
+    @State private var prompt = ""
+    @FocusState private var inputFocused: Bool
+
+    var body: some View {
+        let p = theme.palette
+        VStack(spacing: 0) {
+            PanelHeader(title: "Agent") {
+                if agent.isRunning { BreathingDot(color: p.tint) }
+                Button { agent.newConversation() } label: { Image(systemName: "square.and.pencil") }
+                    .buttonStyle(.plain).foregroundStyle(p.dim).help("New conversation")
+            }
+            providerBar.padding(.horizontal, 16).padding(.bottom, 10)
+            Rectangle().fill(p.hairline).frame(height: 1)
+            HStack(alignment: .top, spacing: 0) {
+                transcript
+                if !agent.checkpoints.isEmpty {
+                    StoneStack(agent: agent).padding(.top, 12).padding(.trailing, 10)
+                }
+            }
+            if let pending = agent.pendingApproval {
+                ApprovalCard(request: pending.0) { ok in agent.pendingApproval = nil; pending.1(ok) }
+                    .padding(12)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            Rectangle().fill(p.hairline).frame(height: 1)
+            input
+        }
+        .animation(Motion.quick, value: agent.pendingApproval?.0.id)
+    }
+
+    private var providerBar: some View {
+        let p = theme.palette
+        return HStack(spacing: 8) {
+            Menu {
+                ForEach(agent.providers) { cfg in
+                    Button(cfg.name) { agent.selectedID = cfg.id }
+                }
+            } label: { Text(agent.config.name).font(.system(size: 12)) }
+                .menuStyle(.borderlessButton).fixedSize()
+            if !agent.config.suggestedModels.isEmpty && agent.config.kind != .demo {
+                Menu {
+                    ForEach(agent.config.suggestedModels, id: \.self) { m in Button(m) { agent.setModel(m) } }
+                } label: { Text(agent.config.model).font(.system(size: 12)).foregroundStyle(p.dim) }
+                    .menuStyle(.borderlessButton).fixedSize()
+            }
+            Spacer()
+            Text(agent.costText).font(.system(size: 11)).foregroundStyle(p.dim).monospacedDigit()
+                .contentTransition(.numericText())
+                .animation(Motion.quick, value: agent.costText)
+        }
+    }
+
+    private var transcript: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    if agent.items.isEmpty {
+                        EmptyState(icon: "sparkle", text: "Ask for a change. Every turn starts with a checkpoint, so you can always rewind.")
+                    }
+                    ForEach(agent.items) { item in
+                        ChatItemView(item: item, agent: agent)
+                            .id(item.id)
+                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    }
+                    Color.clear.frame(height: 1).id("bottom")
+                }
+                .padding(14)
+                .animation(Motion.quick, value: agent.items.count)
+            }
+            .onChange(of: agent.items.count) { proxy.scrollTo("bottom", anchor: .bottom) }
+            .onChange(of: lastTextLength) { proxy.scrollTo("bottom", anchor: .bottom) }
+        }
+    }
+
+    private var lastTextLength: Int {
+        if case .assistant(let s)? = agent.items.last?.kind { return s.count }
+        return 0
+    }
+
+    private var input: some View {
+        let p = theme.palette
+        return HStack(alignment: .bottom, spacing: 8) {
+            TextField("Ask the agent…", text: $prompt, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .lineLimit(1...6)
+                .focused($inputFocused)
+                .onSubmit(send)
+            if agent.isRunning {
+                Button { agent.stop() } label: { Image(systemName: "stop.circle") }
+                    .buttonStyle(.plain).foregroundStyle(p.dim).help("Stop")
+            } else {
+                Button(action: send) { Image(systemName: "arrow.up.circle.fill").font(.system(size: 17)) }
+                    .buttonStyle(.plain).foregroundStyle(prompt.isEmpty ? p.dim.opacity(0.5) : p.tint)
+                    .disabled(prompt.isEmpty)
+            }
+        }
+        .padding(12)
+    }
+
+    private func send() {
+        agent.send(prompt)
+        prompt = ""
+    }
+}
+
+struct BreathingDot: View {
+    let color: Color
+    @State private var on = false
+    var body: some View {
+        Circle().fill(color).frame(width: 7, height: 7)
+            .opacity(on ? 1 : 0.35)
+            .scaleEffect(on ? 1 : 0.8)
+            .onAppear {
+                guard !Motion.reduce else { on = true; return }
+                withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { on = true }
+            }
+    }
+}
+
+struct ChatItemView: View {
+    let item: ChatItem
+    @ObservedObject var agent: AgentModel
+    @EnvironmentObject var theme: ThemeStore
+
+    var body: some View {
+        let p = theme.palette
+        switch item.kind {
+        case .user(let t):
+            Text(t).font(.system(size: 13)).textSelection(.enabled)
+                .padding(.horizontal, 10).padding(.vertical, 7)
+                .background(RoundedRectangle(cornerRadius: 8).fill(p.tint.opacity(0.1)))
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        case .assistant(let t):
+            Text(LocalizedStringKey(t)).font(.system(size: 13)).textSelection(.enabled)
+                .lineSpacing(3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        case .tool(let call, let output):
+            ToolCard(call: call, output: output)
+        case .review(let r):
+            ReviewCard(review: r, agent: agent)
+        case .error(let e):
+            Text(e).font(.system(size: 12)).foregroundStyle(Color(nsColor: p.lane(4))).textSelection(.enabled)
+        }
+    }
+}
+
+struct ToolCard: View {
+    let call: ToolCall
+    let output: ToolOutput?
+    @EnvironmentObject var theme: ThemeStore
+    @State private var expanded = false
+
+    var body: some View {
+        let p = theme.palette
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: icon).font(.system(size: 10)).foregroundStyle(p.tint)
+                Text(call.name).font(.system(size: 11.5, weight: .medium))
+                Text(summary).font(.system(size: 11, design: .monospaced)).foregroundStyle(p.dim).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 0)
+                if output == nil { ProgressView().controlSize(.mini) }
+                else if output?.isError == true { Image(systemName: "exclamationmark.circle").font(.system(size: 10)).foregroundStyle(Color(nsColor: p.lane(4))) }
+            }
+            if expanded, let output {
+                ScrollView { Text(output.content).font(.system(size: 11, design: .monospaced)).foregroundStyle(p.dim).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+                    .frame(maxHeight: 160)
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 8).fill(p.fg.opacity(0.035)))
+        .contentShape(Rectangle())
+        .onTapGesture { withAnimation(Motion.quick) { expanded.toggle() } }
+    }
+
+    private var icon: String {
+        switch call.name {
+        case "read_file": "doc.text"
+        case "list_files": "folder"
+        case "search_text": "magnifyingglass"
+        case "propose_edit": "pencil"
+        case "run_command": "terminal"
+        default: "wrench.and.screwdriver"
+        }
+    }
+
+    private var summary: String {
+        if case .object(let o) = call.input {
+            for k in ["path", "command", "query", "pattern"] { if case .string(let s)? = o[k] { return s } }
+        }
+        return ""
+    }
+}
+
+/// The turn's edits as hunks; each can be kept or reverted.
+struct ReviewCard: View {
+    let review: TurnReview
+    @ObservedObject var agent: AgentModel
+    @EnvironmentObject var theme: ThemeStore
+
+    var body: some View {
+        let p = theme.palette
+        let files = agent.pending[review.turn] ?? []
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(files.isEmpty ? "All changes reviewed" : "Review changes").font(.system(size: 12, weight: .semibold))
+                Spacer()
+                if !files.isEmpty {
+                    HunkButton(title: "Keep All") { agent.acceptAll(review) }
+                }
+            }
+            ForEach(files) { file in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(file.path).font(.system(size: 11.5, weight: .medium)).foregroundStyle(p.dim)
+                    ForEach(file.hunks) { hunk in
+                        VStack(alignment: .leading, spacing: 0) {
+                            HStack {
+                                Text("+\(hunk.addedCount) −\(hunk.removedCount)").font(.system(size: 10.5, design: .monospaced)).foregroundStyle(p.dim)
+                                Spacer()
+                                HunkButton(title: "Revert") { agent.reject(hunk, file: file, review: review) }
+                                HunkButton(title: "Keep") { agent.accept(hunk, file: file, review: review) }
+                            }
+                            .padding(6)
+                            ForEach(Array(hunk.lines.filter { $0.kind != .context }.prefix(24).enumerated()), id: \.offset) { _, l in
+                                DiffLineRow(line: l)
+                            }
+                        }
+                        .background(RoundedRectangle(cornerRadius: 6).fill(p.fg.opacity(0.03)))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                }
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 10).stroke(p.hairline))
+        .animation(Motion.quick, value: files.map(\.hunks.count))
+    }
+}
+
+struct ApprovalCard: View {
+    let request: ApprovalRequest
+    let answer: (Bool) -> Void
+    @EnvironmentObject var theme: ThemeStore
+    var body: some View {
+        let p = theme.palette
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Run this command?").font(.system(size: 12, weight: .semibold))
+            Text(request.summary).font(.system(size: 11.5, design: .monospaced)).textSelection(.enabled)
+                .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 6).fill(p.fg.opacity(0.05)))
+            HStack {
+                Spacer()
+                Button("Deny") { answer(false) }
+                Button("Run") { answer(true) }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 10).fill(p.panelBG).shadow(color: .black.opacity(0.08), radius: 8, y: 2))
+    }
+}
+
+/// Checkpoints drawn as a small cairn: newest stone on top. Click a stone to rewind.
+struct StoneStack: View {
+    @ObservedObject var agent: AgentModel
+    @EnvironmentObject var theme: ThemeStore
+    @State private var selected: Checkpoint?
+
+    var body: some View {
+        let p = theme.palette
+        let stones = Array(agent.checkpoints.sorted { $0.number > $1.number }.prefix(12))
+        VStack(spacing: 2) {
+            ForEach(Array(stones.enumerated()), id: \.element.number) { i, cp in
+                let w = 12 + CGFloat(min(i, 6)) * 1.6
+                Capsule()
+                    .fill(agent.rewoundTo == cp.number ? p.tint : p.dim.opacity(0.35 + 0.05 * Double(min(i, 6))))
+                    .frame(width: w, height: 7)
+                    .help("#\(cp.number) \(cp.label)")
+                    .onTapGesture { selected = cp }
+                    .transition(.asymmetric(insertion: .offset(y: -14).combined(with: .opacity), removal: .opacity))
+            }
+        }
+        .frame(width: 26)
+        .popover(item: $selected) { cp in
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Checkpoint #\(cp.number)").font(.system(size: 12, weight: .semibold))
+                Text(cp.label).font(.system(size: 11.5)).foregroundStyle(.secondary).frame(maxWidth: 260, alignment: .leading)
+                Text(cp.date, style: .relative).font(.system(size: 11)).foregroundStyle(.secondary)
+                HStack {
+                    Spacer()
+                    Button("Rewind Files Here") { agent.rewind(to: cp); selected = nil }
+                        .disabled(agent.isRunning)
+                }
+                Text("Your current files are checkpointed first, so a rewind can be undone.")
+                    .font(.system(size: 10.5)).foregroundStyle(.secondary).frame(maxWidth: 260, alignment: .leading)
+            }
+            .padding(14)
+        }
+    }
+}

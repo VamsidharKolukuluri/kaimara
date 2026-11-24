@@ -1,0 +1,333 @@
+import AppKit
+import EditorCore
+import MarkdownRender
+import Themes
+
+/// Owns one document's text view, its line index and its incremental
+/// tree-sitter highlighter. Highlighting covers only the visible range plus a
+/// margin and runs synchronously after each edit (well under a millisecond for
+/// typical edits), so a typed character is coloured in the same frame it appears.
+@MainActor
+final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
+    let scrollView: NSScrollView
+    let textView: CairnTextView
+    let ruler: LineNumberRuler
+    let language: SourceLanguage
+    private(set) var lineIndex: LineIndex
+    private let highlighter: IncrementalHighlighter?
+    private var palette: Palette
+    private var highlighted = NSRange(location: 0, length: 0)
+    private var highlightScheduled = false
+    private var glow = false
+
+    var onTextChange: (() -> Void)?
+    var onCaretMove: ((Int, Int) -> Void)?
+
+    /// Large documents skip extras (syntax highlighting above 5 MB).
+    let isLarge: Bool
+
+    static var fontSize: CGFloat = 13
+    var font: NSFont { NSFont.monospacedSystemFont(ofSize: Self.fontSize, weight: .regular) }
+
+    /// Markdown source is coloured from the swift-markdown parse instead of tree-sitter.
+    let isMarkdown: Bool
+
+    init(text: String, language: SourceLanguage, markdown: Bool = false, palette: Palette, glow: Bool) {
+        self.language = language
+        self.isMarkdown = markdown
+        self.palette = palette
+        self.glow = glow
+        let ns = text as NSString
+        isLarge = ns.length > 1_000_000
+        lineIndex = LineIndex(ns: ns)
+        highlighter = (ns.length <= 5_000_000 && language != .plainText) ? IncrementalHighlighter(language: language) : nil
+
+        scrollView = NSScrollView()
+        scrollView.hasVerticalScroller = true
+        scrollView.hasHorizontalScroller = false
+        scrollView.autohidesScrollers = true
+        scrollView.scrollerStyle = .overlay
+        scrollView.drawsBackground = true
+        scrollView.borderType = .noBorder
+
+        textView = CairnTextView(usingTextLayoutManager: true)
+        textView.minSize = .zero
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]
+        textView.textContainer?.widthTracksTextView = true
+        textView.textContainerInset = NSSize(width: 12, height: 16)
+        textView.isRichText = false
+        textView.importsGraphics = false
+        textView.allowsUndo = true
+        textView.usesFindBar = true
+        textView.isIncrementalSearchingEnabled = true
+        textView.isAutomaticQuoteSubstitutionEnabled = false
+        textView.isAutomaticDashSubstitutionEnabled = false
+        textView.isAutomaticTextReplacementEnabled = false
+        textView.isAutomaticSpellingCorrectionEnabled = false
+        textView.isContinuousSpellCheckingEnabled = false
+        textView.isGrammarCheckingEnabled = false
+        textView.smartInsertDeleteEnabled = false
+        textView.insertionPointColor = .clear
+        textView.wantsLayer = true
+
+        scrollView.documentView = textView
+        ruler = LineNumberRuler(textView: textView)
+        scrollView.verticalRulerView = ruler
+        scrollView.hasVerticalRuler = true
+        scrollView.rulersVisible = true
+
+        super.init()
+        textView.controller = self
+        ruler.controller = self
+        // Set the text before attaching delegates so opening a file parses once.
+        textView.string = text
+        textView.delegate = self
+        textView.textStorage?.delegate = self
+        applyBaseAttributes()
+        highlighter?.reset(text: text)
+        apply(palette: palette, glow: glow)
+
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+    }
+
+    var text: String { textView.string }
+
+    /// Each document keeps its own undo history (the window's is shared by all tabs).
+    let undo = UndoManager()
+    func undoManager(for view: NSTextView) -> UndoManager? { undo }
+
+    // MARK: Appearance
+
+    private var paragraphStyle: NSParagraphStyle {
+        let p = NSMutableParagraphStyle()
+        let natural = ceil(font.ascender - font.descender + font.leading)
+        let lineHeight = ceil(natural * 1.5)
+        p.minimumLineHeight = lineHeight
+        p.maximumLineHeight = lineHeight
+        p.tabStops = []
+        p.defaultTabInterval = font.advancement(forGlyph: font.glyph(withName: "space")).width * 4
+        return p
+    }
+
+    private var baselineOffset: CGFloat {
+        let natural = ceil(font.ascender - font.descender + font.leading)
+        return (ceil(natural * 1.5) - natural) / 2
+    }
+
+    private var baseAttributes: [NSAttributedString.Key: Any] {
+        [.font: font, .foregroundColor: palette.text, .paragraphStyle: paragraphStyle, .baselineOffset: baselineOffset]
+    }
+
+    private func applyBaseAttributes() {
+        guard let storage = textView.textStorage else { return }
+        storage.beginEditing()
+        storage.setAttributes(baseAttributes, range: NSRange(location: 0, length: storage.length))
+        storage.endEditing()
+        textView.typingAttributes = baseAttributes
+    }
+
+    func apply(palette: Palette, glow: Bool) {
+        self.palette = palette
+        self.glow = glow
+        textView.backgroundColor = palette.background
+        scrollView.backgroundColor = palette.background
+        textView.selectedTextAttributes = [.backgroundColor: palette.selection]
+        textView.textStorage?.addAttribute(.foregroundColor, value: palette.text, range: NSRange(location: 0, length: textView.textStorage?.length ?? 0))
+        textView.typingAttributes = baseAttributes
+        textView.overlay.setColors(caret: palette.caret, line: palette.lineHighlight)
+        ruler.needsDisplay = true
+        highlighted = NSRange(location: 0, length: 0)
+        highlightVisible(force: true)
+    }
+
+    func applyIfChanged(palette: Palette, glow: Bool) {
+        if palette.theme != self.palette.theme || glow != self.glow { apply(palette: palette, glow: glow) }
+    }
+
+    func setCaretStyle(_ style: CaretStyle, reduceMotion: Bool) {
+        guard style != textView.overlay.style || reduceMotion != textView.overlay.reduceMotion else { return }
+        textView.overlay.style = style
+        textView.overlay.reduceMotion = reduceMotion
+        textView.overlay.restartBlink()
+    }
+
+    // MARK: Edits
+
+    nonisolated func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange, changeInLength delta: Int) {
+        guard editedMask.contains(.editedCharacters) else { return }
+        MainActor.assumeIsolated {
+            let old = NSRange(location: editedRange.location, length: editedRange.length - delta)
+            let ns = textStorage.string as NSString
+            lineIndex.apply(replacing: old, insertedLength: editedRange.length, in: ns)
+            highlighter?.edit(replacing: old, with: editedRange.length, newText: textStorage.string)
+        }
+    }
+
+    func textDidChange(_ notification: Notification) {
+        highlighted = NSRange(location: 0, length: 0)
+        highlightVisible(force: true)
+        ruler.needsDisplay = true
+        onTextChange?()
+    }
+
+    /// Replaces the whole text (file changed on disk) and flashes changed lines.
+    func reload(text newText: String) {
+        let old = textView.string
+        guard old != newText else { return }
+        let sel = textView.selectedRange()
+        let changed = changedLineRange(old: old, new: newText)
+        textView.string = newText
+        undo.removeAllActions()
+        applyBaseAttributes()
+        lineIndex = LineIndex(ns: newText as NSString)
+        highlighter?.reset(text: newText)
+        highlighted = NSRange(location: 0, length: 0)
+        highlightVisible(force: true)
+        let len = (newText as NSString).length
+        textView.setSelectedRange(NSRange(location: min(sel.location, len), length: 0))
+        ruler.needsDisplay = true
+        if let changed { flash(lines: changed) }
+    }
+
+    /// The smallest block of lines that differs between two texts (common prefix/suffix).
+    private func changedLineRange(old: String, new: String) -> ClosedRange<Int>? {
+        let a = old.components(separatedBy: "\n"), b = new.components(separatedBy: "\n")
+        var p = 0
+        while p < a.count, p < b.count, a[p] == b[p] { p += 1 }
+        var s = 0
+        while s < a.count - p, s < b.count - p, a[a.count - 1 - s] == b[b.count - 1 - s] { s += 1 }
+        let last = b.count - 1 - s
+        return last >= p ? (p + 1)...(last + 1) : nil
+    }
+
+    func flash(lines: ClosedRange<Int>) {
+        guard let start = lineIndex.range(ofLine: lines.lowerBound), let end = lineIndex.range(ofLine: min(lines.upperBound, lineIndex.lineCount)) else { return }
+        let range = NSRange(location: start.location, length: NSMaxRange(end) - start.location)
+        var rects: [NSRect] = []
+        enumerateSegments(range) { rects.append(NSRect(x: 0, y: $0.minY, width: self.textView.bounds.width, height: $0.height)) }
+        textView.overlay.flash(rects, color: palette.flash)
+    }
+
+    // MARK: Highlighting
+
+    @objc private func scrolled() {
+        guard !highlightScheduled else { return }
+        highlightScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.highlightScheduled = false
+            self.highlightVisible(force: false)
+        }
+    }
+
+    private func visibleCharacterRange() -> NSRange? {
+        guard let tlm = textView.textLayoutManager, let tcm = tlm.textContentManager else { return nil }
+        let rect = textView.visibleRect
+        let top = tlm.textLayoutFragment(for: CGPoint(x: 0, y: rect.minY))?.rangeInElement.location ?? tcm.documentRange.location
+        let bottom = tlm.textLayoutFragment(for: CGPoint(x: 0, y: rect.maxY))?.rangeInElement.endLocation ?? tcm.documentRange.endLocation
+        let a = tcm.offset(from: tcm.documentRange.location, to: top)
+        let b = tcm.offset(from: tcm.documentRange.location, to: bottom)
+        return NSRange(location: a, length: max(0, b - a))
+    }
+
+    /// Colours the visible lines plus about two screens of margin. Skips work
+    /// when the viewport is still inside the last highlighted range.
+    func highlightVisible(force: Bool) {
+        guard (highlighter?.isEnabled ?? false) || (isMarkdown && !isLarge), let visible = visibleCharacterRange(),
+              let tlm = textView.textLayoutManager else { return }
+        if !force, highlighted.length > 0, NSIntersectionRange(highlighted, visible) == visible { return }
+        let firstLine = max(1, lineIndex.lineNumber(at: visible.location) - 150)
+        let lastLine = min(lineIndex.lineCount, lineIndex.lineNumber(at: NSMaxRange(visible)) + 150)
+        guard let a = lineIndex.range(ofLine: firstLine), let b = lineIndex.range(ofLine: lastLine) else { return }
+        let range = NSRange(location: a.location, length: NSMaxRange(b) - a.location)
+        guard let fullRange = textRange(range) else { return }
+        let tokens = isMarkdown
+            ? MarkdownSourceTokens.tokens(in: textView.string).filter { NSIntersectionRange($0.range, range).length > 0 }
+            : highlighter?.tokens(in: range) ?? []
+        tlm.removeRenderingAttribute(.foregroundColor, for: fullRange)
+        tlm.removeRenderingAttribute(.shadow, for: fullRange)
+        for t in tokens {
+            guard let r = textRange(NSIntersectionRange(t.range, range)), !r.isEmpty else { continue }
+            var attrs: [NSAttributedString.Key: Any] = [.foregroundColor: palette.syntaxColor(t.kind.rawValue)]
+            if glow, t.kind == .keyword || t.kind == .string {
+                let s = NSShadow()
+                s.shadowBlurRadius = 4
+                s.shadowColor = palette.syntaxColor(t.kind.rawValue).withAlphaComponent(0.55)
+                s.shadowOffset = .zero
+                attrs[.shadow] = s
+            }
+            tlm.setRenderingAttributes(attrs, for: r)
+        }
+        highlighted = range
+    }
+
+    func textRange(_ r: NSRange) -> NSTextRange? {
+        guard let tcm = textView.textLayoutManager?.textContentManager,
+              let start = tcm.location(tcm.documentRange.location, offsetBy: r.location),
+              let end = tcm.location(start, offsetBy: r.length) else { return nil }
+        return NSTextRange(location: start, end: end)
+    }
+
+    // MARK: Caret
+
+    private var lastCaretLine = 0
+
+    func selectionChanged(typing: Bool) {
+        updateCaret(typing: typing)
+        let loc = textView.selectedRange().location
+        let line = lineIndex.lineNumber(at: loc)
+        if line != lastCaretLine { lastCaretLine = line; ruler.needsDisplay = true }
+        onCaretMove?(line, lineIndex.column(at: loc))
+    }
+
+    private func enumerateSegments(_ range: NSRange, _ body: (NSRect) -> Void) {
+        guard let tlm = textView.textLayoutManager, let r = textRange(range) else { return }
+        let origin = textView.textContainerOrigin
+        tlm.enumerateTextSegments(in: r, type: .standard, options: [.rangeNotRequired]) { _, rect, _, _ in
+            body(rect.offsetBy(dx: origin.x, dy: origin.y))
+            return true
+        }
+    }
+
+    /// Positions the caret and current-line layers from the text layout.
+    func updateCaret(typing: Bool) {
+        let sel = textView.selectedRange()
+        let overlay = textView.overlay
+        guard let tlm = textView.textLayoutManager, let tcm = tlm.textContentManager,
+              let loc = tcm.location(tcm.documentRange.location, offsetBy: sel.location) else { return }
+        tlm.ensureLayout(for: NSTextRange(location: loc))
+        var caretRect: NSRect?
+        tlm.enumerateTextSegments(in: NSTextRange(location: loc), type: .selection, options: [.rangeNotRequired]) { _, rect, _, _ in
+            caretRect = rect
+            return false
+        }
+        let origin = textView.textContainerOrigin
+        let natural = ceil(font.ascender - font.descender + font.leading)
+        let lineHeight = ceil(natural * 1.5)
+        var rect = caretRect?.offsetBy(dx: origin.x, dy: origin.y)
+            ?? NSRect(x: origin.x, y: origin.y, width: 0, height: lineHeight)
+        if rect.height < 1 { rect.size.height = lineHeight }
+        // The segment spans the full (1.5x) line; the caret covers the glyphs only.
+        let h = min(rect.height, natural + 2)
+        let caret = NSRect(x: rect.minX - 1, y: rect.midY - h / 2, width: 2, height: h).integral
+        let line = NSRect(x: 0, y: rect.minY, width: textView.bounds.width, height: rect.height)
+        overlay.setLineVisible(sel.length == 0)
+        overlay.moveCaret(to: NSRect(x: caret.minX, y: caret.minY, width: 2, height: caret.height), lineRect: line, typing: typing)
+    }
+
+    // MARK: Navigation
+
+    func goTo(line: Int) {
+        guard let r = lineIndex.range(ofLine: max(1, min(line, lineIndex.lineCount))) else { return }
+        textView.setSelectedRange(NSRange(location: r.location, length: 0))
+        textView.scrollRangeToVisible(r)
+        textView.window?.makeFirstResponder(textView)
+    }
+
+    func focus() { textView.window?.makeFirstResponder(textView) }
+}

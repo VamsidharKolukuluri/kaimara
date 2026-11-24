@@ -1,0 +1,172 @@
+import AppKit
+import EditorCore
+import SwiftUI
+
+struct WorkspaceView: View {
+    @ObservedObject var ws: WorkspaceModel
+    @EnvironmentObject var theme: ThemeStore
+
+    var body: some View {
+        let p = theme.palette
+        HStack(spacing: 0) {
+            if ws.showSidebar {
+                FileTreeView(ws: ws)
+                    .frame(width: 240)
+                    .background(VisualEffect(material: .sidebar).overlay(Color(nsColor: p.sidebar).opacity(0.55)))
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+                Rectangle().fill(p.hairline).frame(width: 1)
+            }
+            VStack(spacing: 0) {
+                TabBar(ws: ws, leadingInset: ws.showSidebar ? 8 : 76)
+                Rectangle().fill(p.hairline).frame(height: 1)
+                ContentArea(ws: ws)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                StatusBar(ws: ws)
+            }
+            .background(p.bg)
+            if let panel = ws.rightPanel {
+                Rectangle().fill(p.hairline).frame(width: 1)
+                Group {
+                    switch panel {
+                    case .git: SourceControlPanel(ws: ws)
+                    case .agent: AgentPanel(agent: ws.agent)
+                    }
+                }
+                .frame(width: 340)
+                .background(p.panelBG)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .ignoresSafeArea()
+    }
+}
+
+struct ContentArea: View {
+    @ObservedObject var ws: WorkspaceModel
+    @EnvironmentObject var theme: ThemeStore
+
+    var body: some View {
+        Group {
+            switch ws.activeContent {
+            case .document(let url):
+                if let doc = ws.documents[url] { DocumentView(doc: doc, ws: ws).id(url) }
+            case .diff(let path, let staged):
+                DiffTab(ws: ws, path: path, staged: staged).id("\(path)\(staged)")
+            case .commitDiff(let oid, let path):
+                CommitDiffTab(ws: ws, oid: oid, path: path).id(oid + path)
+            case .history:
+                HistoryView(ws: ws)
+            case nil:
+                EmptyEditor()
+            }
+        }
+    }
+}
+
+struct EmptyEditor: View {
+    @EnvironmentObject var theme: ThemeStore
+    var body: some View {
+        VStack(spacing: 14) {
+            CairnMark(palette: theme.palette).frame(width: 36, height: 36).opacity(0.7)
+            HStack(spacing: 18) {
+                KeyHint(keys: "⌘P", label: "open file")
+                KeyHint(keys: "⌘K", label: "commands")
+                KeyHint(keys: "⇧⌘A", label: "agent")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Picks the view for a file by type.
+struct DocumentView: View {
+    @ObservedObject var doc: Document
+    @ObservedObject var ws: WorkspaceModel
+    @EnvironmentObject var theme: ThemeStore
+
+    var body: some View {
+        switch doc.kind {
+        case .code:
+            if let c = doc.editor(palette: theme.palette, glow: theme.glowEnabled) {
+                EditorHost(controller: c, ws: ws)
+            } else { message }
+        case .markdown:
+            if let c = doc.editor(palette: theme.palette, glow: theme.glowEnabled) {
+                MarkdownSplit(doc: doc, controller: c, ws: ws)
+            } else { message }
+        case .pdf:
+            PDFViewer(url: doc.url)
+        case .image:
+            ImageViewer(url: doc.url)
+        case .binary:
+            Text("Binary file — not shown.").foregroundStyle(theme.palette.dim).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var message: some View {
+        Text(doc.loadError ?? "Binary file — not shown.").foregroundStyle(theme.palette.dim)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Hosts an EditorController's scroll view and keeps it in sync with theme and settings.
+struct EditorHost: NSViewRepresentable {
+    let controller: EditorController
+    let ws: WorkspaceModel
+    @EnvironmentObject var theme: ThemeStore
+    @EnvironmentObject var app: AppModel
+
+    func makeNSView(context: Context) -> NSView {
+        let container = NSView()
+        install(in: container)
+        return container
+    }
+
+    func updateNSView(_ container: NSView, context: Context) {
+        if controller.scrollView.superview !== container {
+            container.subviews.forEach { $0.removeFromSuperview() }
+            install(in: container)
+        }
+        // Cheap no-ops unless the theme or caret settings actually changed.
+        controller.applyIfChanged(palette: theme.palette, glow: theme.glowEnabled)
+        controller.setCaretStyle(CaretStyle(rawValue: app.caretStyleRaw) ?? .smooth, reduceMotion: Motion.reduce)
+    }
+
+    private func install(in container: NSView) {
+        let sv = controller.scrollView
+        sv.frame = container.bounds
+        sv.autoresizingMask = [.width, .height]
+        container.addSubview(sv)
+        controller.onCaretMove = { [weak ws] line, col in ws?.caret.update(line: line, column: col) }
+        DispatchQueue.main.async {
+            controller.focus()
+            controller.highlightVisible(force: true)
+            controller.updateCaret(typing: false)
+        }
+    }
+}
+
+struct VisualEffect: NSViewRepresentable {
+    let material: NSVisualEffectView.Material
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let v = NSVisualEffectView()
+        v.material = material
+        v.blendingMode = .behindWindow
+        v.state = .followsWindowActiveState
+        return v
+    }
+    func updateNSView(_ v: NSVisualEffectView, context: Context) {}
+}
+
+struct ImageViewer: View {
+    let url: URL
+    var body: some View {
+        if let img = NSImage(contentsOf: url) {
+            ScrollView([.horizontal, .vertical]) {
+                Image(nsImage: img).padding(24)
+            }
+        } else {
+            Text("Couldn't open this image.")
+        }
+    }
+}
