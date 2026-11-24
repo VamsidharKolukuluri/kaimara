@@ -1,0 +1,6 @@
+data: {"candidates": [{"content": {"parts": [{"text": "**Thinking**", "thought": true}],"role": "model"},"index": 0}]}
+
+data: {"candidates": [{"content": {"parts": [{"text": "The answer"}],"role": "model"},"index": 0}]}
+
+data: {"candidates": [{"content": {"parts": [{"text": " is 42."}],"role": "model"},"finishReason": "STOP","index": 0}],"usageMetadata": {"promptTokenCount": 12,"candidatesTokenCount": 5,"totalTokenCount": 17}}
+

@@ -1,0 +1,4 @@
+data: {"candidates": [{"content": {"parts": [{"text": "I'll search for it."}],"role": "model"},"index": 0}],"usageMetadata": {"promptTokenCount": 210,"candidatesTokenCount": 6,"totalTokenCount": 216},"modelVersion": "gemini-2.5-flash"}
+
+data: {"candidates": [{"content": {"parts": [{"functionCall": {"name": "search_text","args": {"query": "TODO"}},"thoughtSignature": "CiIBVKhc7oDfK2Mq"}],"role": "model"},"finishReason": "STOP","index": 0}],"usageMetadata": {"promptTokenCount": 210,"candidatesTokenCount": 18,"thoughtsTokenCount": 40,"totalTokenCount": 268},"modelVersion": "gemini-2.5-flash"}
+
