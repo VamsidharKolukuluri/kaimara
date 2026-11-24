@@ -4,6 +4,11 @@ A small, quiet, native macOS code editor with Git built in and a
 bring-your-own-provider AI agent whose every turn leaves a **git checkpoint**
 you can rewind to.
 
+<p align="center">
+  <img src="docs/screenshots/editor-git-light.png" width="49%" alt="Editor with the Source Control panel, Paper theme">
+  <img src="docs/screenshots/agent-dark.png" width="49%" alt="Agent panel with a review card, Dusk theme">
+</p>
+
 > Status: an early v0.1 built as a portfolio project. Everything listed under
 > *Features* is implemented and covered by tests or was checked by hand as
 > described; gaps are listed plainly under *Known limitations* and *Next*.
@@ -37,7 +42,10 @@ find bar; go to line; undo; save; auto-indent; tabs; file tree that loads
 folders on expand; files changed on disk (by the agent or git) reload in place
 with a brief warm highlight on the changed lines, unless you have unsaved edits.
 
-**The caret** — drawn by Cairn on Core Animation, not by AppKit:
+**The caret** — drawn by Cairn on Core Animation, not by AppKit. The
+`NSTextView` insertion point and its timer are suppressed; a `CALayer` overlay
+is positioned from TextKit 2's text segments. The timing rules live in a
+unit-tested model (`EditorCore/CaretTiming.swift`):
 - *Smooth* (default): opacity eases in and out over a 1.15 s period; it stays
   solid while you type or move and resumes blinking after 0.5 s idle.
 - It glides to its new position in 60–80 ms (cubic ease-out), starting from
@@ -92,6 +100,28 @@ optional, off-by-default neon glow), Nord, Rosé Pine, Rosé Pine Dawn, Gruvbox
 Dark, Catppuccin Mocha and Latte, Solarized Dark and Light. Credits and
 licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+## Screenshots
+
+All captured from the running app with `screencapture -l` (window only) by
+its `CAIRN_SHOTS` mode, on a small demo repository.
+
+| | Light (Paper) | Dark (Dusk) |
+|---|---|---|
+| Welcome | ![](docs/screenshots/welcome-light.png) | ![](docs/screenshots/welcome-dark.png) |
+| Editor + Source Control | ![](docs/screenshots/editor-git-light.png) | ![](docs/screenshots/editor-git-dark.png) |
+| Agent turn with review card and checkpoint | ![](docs/screenshots/agent-light.png) | ![](docs/screenshots/agent-dark.png) |
+| History graph | ![](docs/screenshots/history-light.png) | ![](docs/screenshots/history-dark.png) |
+| Markdown split view | ![](docs/screenshots/markdown-light.png) | ![](docs/screenshots/markdown-dark.png) |
+| ⌘K palette | ![](docs/screenshots/palette-light.png) | ![](docs/screenshots/palette-dark.png) |
+| PDF | ![](docs/screenshots/pdf-light.png) | ![](docs/screenshots/pdf-dark.png) |
+
+PDF *Match Theme*, before and after (page 1 of a generated test PDF; the
+photo is restored from the original render):
+
+| Original | Match Theme (Dusk) |
+|---|---|
+| ![](docs/screenshots/pdf-original.png) | ![](docs/screenshots/pdf-match-theme.png) |
+
 ## Build and run
 
 Requires macOS 14+ and Xcode (for the SwiftUI/AppKit SDK).
@@ -138,14 +168,103 @@ Every module except the app target is covered by `swift test`.
 
 ## Tests
 
-TEST_SUMMARY
+`swift test` runs **139 tests** (Swift Testing), all offline, in about 3 s:
+
+- **GitKit** — porcelain v2 and diff parsing; stage/unstage/discard per hunk
+  against temp repos (including paths with spaces and Unicode, binary files,
+  executable bits); checkpoints with untracked files and a dirty index, rewind
+  and undoing a rewind, surviving `git gc`; the lane layout for linear
+  history, branch + merge, octopus merges, multiple roots, crossing branches
+  and page-boundary stability; and that `status` never rewrites `.git/index`.
+- **Providers** — request encoding and stream parsing for each adapter from
+  fixture streams (Anthropic SSE, OpenAI-compatible SSE incl. Ollama, Gemini
+  SSE, Claude Code stream-json captured from one real run), errors and usage.
+- **Agent** — the tool loop with scripted providers, approval policies,
+  per-hunk review, checkpoint + rewind per turn, external agents whose tools
+  are displayed but not executed, cost metering.
+- **EditorCore** — incremental line index vs full rescan on random edits,
+  incremental and deferred tree-sitter reparses vs full parses, every embedded
+  query compiles, caret blink/idle/glide timing, fuzzy matching.
+- **MarkdownRender** — structure and attributes of a fixture document
+  (headings, emphasis, links, lists, task lists, code colouring, quote, table,
+  rule, relative image).
+- **PDFTone** — image-rect extraction on generated PDFs (text only, text +
+  image, rotated/scaled image, hand-written inline image, scanned page) and
+  the colour mapping (white → background, black → text, hue kept).
+- **Themes** — every bundled theme loads and has body text ≥ 4.5:1 and syntax
+  colours ≥ 3:1 against its background, computed in the test.
+
+`Scripts/check-flows.sh` drives the built app end to end against a throwaway
+repository (real key events into the editor, then the app's own models):
+type and save, status, stage, commit, an offline agent turn that edits a file
+open in a tab, its review card and checkpoint, and a rewind that restores the
+file without touching the index. All 17 steps pass.
 
 ## Performance
 
-PERF_SECTION
+Measured with `Scripts/measure.sh` on an M3 Pro MacBook Pro (macOS 26.6),
+release build, **while other benchmark jobs were running on the machine**,
+so treat these as upper bounds. Workspace: a mid-size Python repo with three
+files open.
+
+| Budget | Target | Measured | |
+|---|---|---|---|
+| Cold launch to first visible window | < 1 s | 197–212 ms (5 runs) | met |
+| Idle CPU, file open, caret blinking | < 0.5 % | 0.06 % (30 × 1 s `top` samples) | met |
+| Memory | < ~120 MB | 68 MB `phys_footprint` (RSS 147 MB, which counts shared system frameworks) | met |
+| Keystroke to committed frame | ≤ 16 ms | median 13.3 ms, p95 14.8 ms, max 22.8 ms | p95 met, max not |
+| Same, 15,350-line / 739 KB Swift file | ≤ 16 ms | median 11.8 ms, p95 13.9 ms, max 24.2 ms | p95 met, max not |
+| History, first page of 400 commits (vLLM bare clone, 27.8k commits) | < ~300 ms | `git log` 323 ms + lane layout 0.2 ms | slightly over |
+| App bundle | small | 13 MB (no WebViews; most of it is tree-sitter grammar tables) | |
+
+How latency is measured: 300 synthetic key events are posted through
+`NSApp.postEvent` at 25 keys/s (so they take the normal
+`sendEvent → keyDown` path), and a run-loop observer ordered after Core
+Animation's commit records when the frame containing the change is
+committed. The time spent inside `keyDown` itself (insertion, incremental
+reparse, re-colouring, caret) is median 6.0 ms / p95 7.1 ms; most of the rest
+is waiting for the display cycle. It does not include the display's own scan-out.
+
+What keeps it light:
+
+- The caret blink and glide are Core Animation animations on a 2 pt layer,
+  composited by the render server (capped at 30 fps); the app does no
+  per-frame work and no timers run while idle. The caret stops in non-key or
+  hidden windows.
+- File changes come from FSEvents; git status is debounced (300 ms) and runs
+  off the main thread with `GIT_OPTIONAL_LOCKS=0`, so it never writes
+  `.git/index` and re-triggers itself (this loop was the one budget miss
+  found and fixed while measuring: idle CPU went from 1.1 % to 0.06 %).
+- Tree-sitter reparses incrementally with real row/column edit points;
+  only the visible lines are re-coloured per keystroke (with a margin filled
+  in on scroll). Above 5,000 lines the reparse runs right after the frame, so
+  the glyph appears first in the colours already there.
+- The file tree loads folders on expand; history loads in pages; agent
+  streaming is coalesced to ≤ 30 UI updates/s; the Markdown preview renders
+  off the main thread; PDF pages are re-toned per page at screen resolution
+  into a 6-entry LRU, never the whole document.
+- Dependencies: SwiftTreeSitter + grammars (parsing) and swift-markdown
+  (Markdown). Nothing else.
+
+Reproduce:
+
+```sh
+Scripts/build-app.sh
+CAIRN_HISTORY_REPO=/path/to/big.git Scripts/measure.sh /path/to/workspace relative/file.py
+Scripts/check-flows.sh
+```
 
 ## Known limitations
 
+- Keystroke latency meets 16 ms at p95 but single keystrokes reach ~23 ms,
+  and the first history page on a 28k-commit repository takes ~320 ms
+  because `git log --topo-order` must walk the graph before printing.
+- How things were verified: unit tests, the scripted end-to-end flow above,
+  and the screenshots. Not yet exercised by hand in this release: the find
+  bar, the Settings window, branch switching and creation from the menu, the
+  history context-menu actions, PDF find/zoom/go-to-page, and live API
+  providers (only the offline demo provider and one tiny Claude Code CLI run
+  were used; provider streams are tested against recorded fixtures).
 - **Typing fade-in is not implemented.** Newly typed characters appear
   instantly. A per-glyph fade needs per-frame redraws of text fragments,
   which conflicts with the zero-input-latency rule; it was skipped rather than
