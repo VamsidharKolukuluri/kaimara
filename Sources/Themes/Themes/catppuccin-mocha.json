@@ -1,0 +1,41 @@
+{
+  "id": "catppuccin-mocha",
+  "name": "Catppuccin Mocha",
+  "appearance": "dark",
+  "credit": "Port of Catppuccin Mocha (MIT)",
+  "ui": {
+    "background": "#1E1E2E",
+    "sidebar": "#181825",
+    "panel": "#1E1E2E",
+    "text": "#CDD6F4",
+    "secondaryText": "#A6ADC8",
+    "accent": "#CBA6F7",
+    "selection": "#9399B240",
+    "caret": "#F5E0DC",
+    "lineHighlight": "#FFFFFF08",
+    "separator": "#FFFFFF10",
+    "diffAdded": "#A6E3A126",
+    "diffRemoved": "#F38BA82A",
+    "flash": "#F9E2AF38"
+  },
+  "syntax": {
+    "keyword": "#CBA6F7",
+    "string": "#A6E3A1",
+    "comment": "#9399B2",
+    "number": "#FAB387",
+    "constant": "#FAB387",
+    "type": "#F9E2AF",
+    "function": "#89B4FA",
+    "property": "#B4BEFE",
+    "attribute": "#94E2D5",
+    "operator": "#89DCEB"
+  },
+  "lanes": [
+    "#CBA6F7",
+    "#89B4FA",
+    "#A6E3A1",
+    "#FAB387",
+    "#F38BA8",
+    "#94E2D5"
+  ]
+}

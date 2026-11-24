@@ -1,0 +1,44 @@
+{
+  "id": "synthwave84",
+  "name": "Synthwave '84",
+  "appearance": "dark",
+  "credit": "Port of SynthWave '84 by Robb Owen (MIT)",
+  "ui": {
+    "background": "#262335",
+    "sidebar": "#241B2F",
+    "panel": "#2A2139",
+    "text": "#F4EEF8",
+    "secondaryText": "#B6B1C9",
+    "accent": "#FF7EDB",
+    "selection": "#FFFFFF20",
+    "caret": "#F97E72",
+    "lineHighlight": "#FFFFFF08",
+    "separator": "#FFFFFF14",
+    "diffAdded": "#72F1B826",
+    "diffRemoved": "#FE445030",
+    "flash": "#FEDE5D40"
+  },
+  "syntax": {
+    "keyword": "#FEDE5D",
+    "string": "#FF8B39",
+    "comment": "#848BBD",
+    "number": "#F97E72",
+    "constant": "#F97E72",
+    "type": "#FE4450",
+    "function": "#36F9F6",
+    "property": "#FF7EDB",
+    "attribute": "#72F1B8",
+    "operator": "#FEDE5D"
+  },
+  "lanes": [
+    "#FF7EDB",
+    "#36F9F6",
+    "#FEDE5D",
+    "#72F1B8",
+    "#F97E72",
+    "#FE4450"
+  ],
+  "effects": {
+    "glow": true
+  }
+}

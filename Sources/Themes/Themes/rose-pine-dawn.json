@@ -1,0 +1,41 @@
+{
+  "id": "rose-pine-dawn",
+  "name": "Rosé Pine Dawn",
+  "appearance": "light",
+  "credit": "Port of Rosé Pine Dawn (MIT); low-contrast colours nudged to at least 3:1",
+  "ui": {
+    "background": "#FAF4ED",
+    "sidebar": "#F2E9E1",
+    "panel": "#FFFAF3",
+    "text": "#575279",
+    "secondaryText": "#797593",
+    "accent": "#D7827E",
+    "selection": "#6E6A8626",
+    "caret": "#575279",
+    "lineHighlight": "#6E6A860D",
+    "separator": "#5752791A",
+    "diffAdded": "#56949F26",
+    "diffRemoved": "#B4637A24",
+    "flash": "#EA9D3440"
+  },
+  "syntax": {
+    "keyword": "#286983",
+    "string": "#BE7F2A",
+    "comment": "#8F8A9B",
+    "number": "#907AA9",
+    "constant": "#B4637A",
+    "type": "#56949F",
+    "function": "#C67874",
+    "property": "#907AA9",
+    "attribute": "#907AA9",
+    "operator": "#797593"
+  },
+  "lanes": [
+    "#D7827E",
+    "#56949F",
+    "#907AA9",
+    "#EA9D34",
+    "#B4637A",
+    "#286983"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "id": "paper", "name": "Paper", "appearance": "light",
+  "ui": {
+    "background": "#FBF8F3", "sidebar": "#F3EFE8", "panel": "#F6F2EC",
+    "text": "#2F3337", "secondaryText": "#6B6F73", "accent": "#4F8A83",
+    "selection": "#4F8A8333", "caret": "#4F8A83", "lineHighlight": "#2F33370A",
+    "separator": "#2F33371A", "diffAdded": "#5E9C6A26", "diffRemoved": "#C0675A24", "flash": "#E8B86A55"
+  },
+  "syntax": {
+    "keyword": "#8B4F7A", "string": "#4E7A3E", "comment": "#767268", "number": "#A3522F",
+    "constant": "#A3522F", "type": "#2F6A8A", "function": "#3D5FA0", "property": "#6A5A2E",
+    "attribute": "#8A6A2E", "operator": "#5A5F66"
+  },
+  "lanes": ["#4F8A83", "#B07A4F", "#7A6AA8", "#5E8C4E", "#B0606A", "#4F78A8"]
+}

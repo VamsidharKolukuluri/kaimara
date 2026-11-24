@@ -1,0 +1,41 @@
+{
+  "id": "solarized-light",
+  "name": "Solarized Light",
+  "appearance": "light",
+  "credit": "Port of Solarized by Ethan Schoonover (MIT); low-contrast colours nudged to at least 3:1",
+  "ui": {
+    "background": "#FDF6E3",
+    "sidebar": "#EEE8D5",
+    "panel": "#FBF3DD",
+    "text": "#586E75",
+    "secondaryText": "#657B83",
+    "accent": "#2AA198",
+    "selection": "#EEE8D5",
+    "caret": "#586E75",
+    "lineHighlight": "#EEE8D580",
+    "separator": "#586E751A",
+    "diffAdded": "#85990022",
+    "diffRemoved": "#DC322F20",
+    "flash": "#B5890040"
+  },
+  "syntax": {
+    "keyword": "#849700",
+    "string": "#299E95",
+    "comment": "#849191",
+    "number": "#D33682",
+    "constant": "#6C71C4",
+    "type": "#B38800",
+    "function": "#268BD2",
+    "property": "#657B83",
+    "attribute": "#CB4B16",
+    "operator": "#657B83"
+  },
+  "lanes": [
+    "#2AA198",
+    "#B58900",
+    "#6C71C4",
+    "#859900",
+    "#DC322F",
+    "#268BD2"
+  ]
+}

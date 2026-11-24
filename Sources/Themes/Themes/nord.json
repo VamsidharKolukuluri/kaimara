@@ -1,0 +1,41 @@
+{
+  "id": "nord",
+  "name": "Nord",
+  "appearance": "dark",
+  "credit": "Port of Nord by Arctic Ice Studio & Sven Greb (MIT)",
+  "ui": {
+    "background": "#2E3440",
+    "sidebar": "#2B303B",
+    "panel": "#323846",
+    "text": "#D8DEE9",
+    "secondaryText": "#97A2B6",
+    "accent": "#88C0D0",
+    "selection": "#88C0D033",
+    "caret": "#D8DEE9",
+    "lineHighlight": "#FFFFFF08",
+    "separator": "#FFFFFF12",
+    "diffAdded": "#A3BE8C26",
+    "diffRemoved": "#BF616A2E",
+    "flash": "#EBCB8B38"
+  },
+  "syntax": {
+    "keyword": "#81A1C1",
+    "string": "#A3BE8C",
+    "comment": "#7B88A1",
+    "number": "#B48EAD",
+    "constant": "#B48EAD",
+    "type": "#8FBCBB",
+    "function": "#88C0D0",
+    "property": "#D8DEE9",
+    "attribute": "#D08770",
+    "operator": "#81A1C1"
+  },
+  "lanes": [
+    "#88C0D0",
+    "#EBCB8B",
+    "#B48EAD",
+    "#A3BE8C",
+    "#BF616A",
+    "#5E81AC"
+  ]
+}

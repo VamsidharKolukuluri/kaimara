@@ -1,0 +1,41 @@
+{
+  "id": "solarized-dark",
+  "name": "Solarized Dark",
+  "appearance": "dark",
+  "credit": "Port of Solarized by Ethan Schoonover (MIT); low-contrast colours nudged to at least 3:1",
+  "ui": {
+    "background": "#002B36",
+    "sidebar": "#00252F",
+    "panel": "#002F3B",
+    "text": "#93A1A1",
+    "secondaryText": "#839496",
+    "accent": "#2AA198",
+    "selection": "#073642",
+    "caret": "#93A1A1",
+    "lineHighlight": "#07364280",
+    "separator": "#FFFFFF12",
+    "diffAdded": "#85990026",
+    "diffRemoved": "#DC322F2A",
+    "flash": "#B5890040"
+  },
+  "syntax": {
+    "keyword": "#859900",
+    "string": "#2AA198",
+    "comment": "#5F747B",
+    "number": "#D33682",
+    "constant": "#6C71C4",
+    "type": "#B58900",
+    "function": "#268BD2",
+    "property": "#839496",
+    "attribute": "#CB4B16",
+    "operator": "#839496"
+  },
+  "lanes": [
+    "#2AA198",
+    "#B58900",
+    "#6C71C4",
+    "#859900",
+    "#DC322F",
+    "#268BD2"
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "id": "rose-pine",
+  "name": "Rosé Pine",
+  "appearance": "dark",
+  "credit": "Port of Rosé Pine (MIT)",
+  "ui": {
+    "background": "#191724",
+    "sidebar": "#1F1D2E",
+    "panel": "#1F1D2E",
+    "text": "#E0DEF4",
+    "secondaryText": "#908CAA",
+    "accent": "#EBBCBA",
+    "selection": "#6E6A8640",
+    "caret": "#E0DEF4",
+    "lineHighlight": "#6E6A8614",
+    "separator": "#FFFFFF10",
+    "diffAdded": "#9CCFD826",
+    "diffRemoved": "#EB6F922A",
+    "flash": "#F6C17738"
+  },
+  "syntax": {
+    "keyword": "#31748F",
+    "string": "#F6C177",
+    "comment": "#6E6A86",
+    "number": "#C4A7E7",
+    "constant": "#EB6F92",
+    "type": "#9CCFD8",
+    "function": "#EBBCBA",
+    "property": "#C4A7E7",
+    "attribute": "#C4A7E7",
+    "operator": "#908CAA"
+  },
+  "lanes": [
+    "#EBBCBA",
+    "#9CCFD8",
+    "#C4A7E7",
+    "#F6C177",
+    "#EB6F92",
+    "#31748F"
+  ]
+}

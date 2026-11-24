@@ -1,0 +1,41 @@
+{
+  "id": "gruvbox-dark",
+  "name": "Gruvbox Dark",
+  "appearance": "dark",
+  "credit": "Port of gruvbox by Pavel Pertsev (MIT/X11)",
+  "ui": {
+    "background": "#282828",
+    "sidebar": "#252423",
+    "panel": "#2C2B2A",
+    "text": "#EBDBB2",
+    "secondaryText": "#A89984",
+    "accent": "#8EC07C",
+    "selection": "#665C5480",
+    "caret": "#EBDBB2",
+    "lineHighlight": "#FFFFFF08",
+    "separator": "#FFFFFF12",
+    "diffAdded": "#B8BB2626",
+    "diffRemoved": "#FB493428",
+    "flash": "#FABD2F38"
+  },
+  "syntax": {
+    "keyword": "#FB4934",
+    "string": "#B8BB26",
+    "comment": "#928374",
+    "number": "#D3869B",
+    "constant": "#D3869B",
+    "type": "#FABD2F",
+    "function": "#8EC07C",
+    "property": "#83A598",
+    "attribute": "#FE8019",
+    "operator": "#FE8019"
+  },
+  "lanes": [
+    "#8EC07C",
+    "#FABD2F",
+    "#D3869B",
+    "#B8BB26",
+    "#FB4934",
+    "#83A598"
+  ]
+}

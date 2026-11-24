@@ -1,0 +1,15 @@
+{
+  "id": "dusk", "name": "Dusk", "appearance": "dark",
+  "ui": {
+    "background": "#1B1F27", "sidebar": "#181C23", "panel": "#1E222B",
+    "text": "#D9DDE4", "secondaryText": "#8B93A1", "accent": "#6FA8A0",
+    "selection": "#6FA8A040", "caret": "#7FB8B0", "lineHighlight": "#FFFFFF08",
+    "separator": "#FFFFFF14", "diffAdded": "#6FAF7A26", "diffRemoved": "#D0707028", "flash": "#E0B07040"
+  },
+  "syntax": {
+    "keyword": "#C79BC0", "string": "#A3C48E", "comment": "#7D8594", "number": "#E0A57A",
+    "constant": "#E0A57A", "type": "#86B8D0", "function": "#8FB0E8", "property": "#D4C08A",
+    "attribute": "#D4B07A", "operator": "#A9B1BE"
+  },
+  "lanes": ["#6FA8A0", "#D0A070", "#A898D8", "#8CC07A", "#D88A94", "#7AA8D8"]
+}

@@ -1,0 +1,41 @@
+{
+  "id": "catppuccin-latte",
+  "name": "Catppuccin Latte",
+  "appearance": "light",
+  "credit": "Port of Catppuccin Latte (MIT); low-contrast colours nudged to at least 3:1",
+  "ui": {
+    "background": "#EFF1F5",
+    "sidebar": "#E6E9EF",
+    "panel": "#EFF1F5",
+    "text": "#4C4F69",
+    "secondaryText": "#6C6F85",
+    "accent": "#8839EF",
+    "selection": "#7C7F9333",
+    "caret": "#DC8A78",
+    "lineHighlight": "#4C4F690A",
+    "separator": "#4C4F691A",
+    "diffAdded": "#40A02B22",
+    "diffRemoved": "#D20F3920",
+    "flash": "#DF8E1D40"
+  },
+  "syntax": {
+    "keyword": "#8839EF",
+    "string": "#3F9E2B",
+    "comment": "#7C7F93",
+    "number": "#EC5D0A",
+    "constant": "#EC5D0A",
+    "type": "#C07A19",
+    "function": "#1E66F5",
+    "property": "#6D82F3",
+    "attribute": "#179299",
+    "operator": "#0494CE"
+  },
+  "lanes": [
+    "#8839EF",
+    "#1E66F5",
+    "#40A02B",
+    "#FE640B",
+    "#D20F39",
+    "#179299"
+  ]
+}
