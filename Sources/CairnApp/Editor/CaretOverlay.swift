@@ -137,15 +137,17 @@ final class CaretOverlay: NSView {
         CATransaction.commit()
     }
 
-    private var bandLayers: [CALayer] = []
+    private var bandLayers: [String: [CALayer]] = [:]
 
-    /// Persistent washes (inline edit diff). New bands fade in briefly.
-    func setBands(_ bands: [(NSRect, NSColor)]) {
+    /// Persistent washes, in named groups ("inline", "agent") so features
+    /// do not clear each other's. New bands fade in briefly.
+    func setBands(_ bands: [(NSRect, NSColor)], group: String = "inline") {
         guard let host = layer else { return }
+        var layers = bandLayers[group] ?? []
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        while bandLayers.count > bands.count { bandLayers.removeLast().removeFromSuperlayer() }
-        while bandLayers.count < bands.count {
+        while layers.count > bands.count { layers.removeLast().removeFromSuperlayer() }
+        while layers.count < bands.count {
             let l = CALayer()
             l.actions = ["position": NSNull(), "bounds": NSNull(), "backgroundColor": NSNull()]
             host.insertSublayer(l, at: 0)
@@ -156,13 +158,27 @@ final class CaretOverlay: NSView {
                 a.duration = 0.18
                 l.add(a, forKey: "in")
             }
-            bandLayers.append(l)
+            layers.append(l)
         }
-        for (l, b) in zip(bandLayers, bands) {
+        for (l, b) in zip(layers, bands) {
             l.frame = b.0
             l.backgroundColor = b.1.cgColor
         }
+        bandLayers[group] = layers
         CATransaction.commit()
+    }
+
+    private var ghostViews: [GhostLinesView] = []
+
+    /// Removed lines drawn in the gaps opened for them (they are not in the buffer).
+    func setGhosts(_ ghosts: [GhostLinesView.Block]) {
+        while ghostViews.count > ghosts.count { ghostViews.removeLast().removeFromSuperview() }
+        while ghostViews.count < ghosts.count {
+            let v = GhostLinesView(frame: .zero)
+            addSubview(v)
+            ghostViews.append(v)
+        }
+        for (v, g) in zip(ghostViews, ghosts) { v.block = g }
     }
 
     /// A warm wash over changed lines that fades out (agent or git edits).
@@ -184,6 +200,47 @@ final class CaretOverlay: NSView {
             CATransaction.setCompletionBlock { l.removeFromSuperlayer() }
             l.add(a, forKey: "flash")
             CATransaction.commit()
+        }
+    }
+}
+
+/// A block of removed lines, drawn like editor text but dimmed, on a soft wash.
+final class GhostLinesView: NSView {
+    struct Block {
+        var frame: NSRect
+        var lines: [String]
+        var textX: CGFloat
+        var lineHeight: CGFloat
+        var font: NSFont
+        var textColor: NSColor
+        var wash: NSColor
+        var marker: NSColor
+    }
+    var block: Block? {
+        didSet {
+            frame = block?.frame ?? .zero
+            needsDisplay = true
+        }
+    }
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let b = block else { return }
+        b.wash.setFill()
+        bounds.fill()
+        b.marker.setFill()
+        NSRect(x: 0, y: 0, width: 2, height: bounds.height).fill()
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: b.font, .foregroundColor: b.textColor,
+            .strikethroughStyle: NSUnderlineStyle.single.rawValue, .strikethroughColor: b.textColor.withAlphaComponent(0.35),
+        ]
+        let natural = ceil(b.font.ascender - b.font.descender + b.font.leading)
+        for (i, line) in b.lines.enumerated() {
+            let y = CGFloat(i) * b.lineHeight + (b.lineHeight - natural) / 2
+            guard y < dirtyRect.maxY, y + b.lineHeight > dirtyRect.minY else { continue }
+            NSAttributedString(string: line.replacingOccurrences(of: "\t", with: "    "), attributes: attrs)
+                .draw(at: NSPoint(x: b.textX, y: y))
         }
     }
 }

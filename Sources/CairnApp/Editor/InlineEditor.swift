@@ -93,6 +93,7 @@ final class InlineEditor {
             NSAnimationContext.runAnimationGroup { $0.duration = 0.14; bar.animator().alphaValue = 1 }
         }
         tv.overlay.setLineVisible(false)
+        controller.agentChanges.render()   // hides the agent's marks during the edit
         setGap(true)
         decorate()
         positionBar()
@@ -239,7 +240,7 @@ final class InlineEditor {
         tv.isEditable = true
         ranges = []
         setGap(false)
-        tv.overlay.setBands([])
+        tv.overlay.setBands([], group: "inline")
         tv.overlay.setLineVisible(true)
         if let host {
             if Motion.reduce { host.removeFromSuperview() } else {
@@ -249,6 +250,7 @@ final class InlineEditor {
         }
         host = nil
         controller.inline = nil
+        controller.agentChanges.render()
         controller.highlightVisible(force: true)
         controller.focus()
     }
@@ -301,7 +303,7 @@ final class InlineEditor {
                 }
             }
         }
-        controller.textView.overlay.setBands(bands)
+        controller.textView.overlay.setBands(bands, group: "inline")
         decorateText()
     }
 

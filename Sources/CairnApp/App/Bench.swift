@@ -186,6 +186,16 @@ enum Bench {
         check("agent edited README on disk", edited != originalReadme)
         check("open README reloaded in the editor", await waitUntil(5) { ws.documents[readme.standardizedFileURL]?.controller?.text == edited })
         check("user index untouched by checkpoint", ws.status.staged.isEmpty)
+        let readmeEditor = ws.documents[readme.standardizedFileURL]?.controller
+        check("editor shows the agent's change", await waitUntil(5) { readmeEditor?.agentChanges.hasChanges == true })
+        check("review tab lists the file", agent.pendingFiles.contains { $0.file.path == "README.md" })
+        if let change = agent.pendingHunks(path: "README.md").first {
+            agent.revert(change)
+            check("Revert from the editor restores README", await waitUntil(10) { (try? String(contentsOf: readme, encoding: .utf8)) == originalReadme })
+            check("marks clear after revert", await waitUntil(5) { readmeEditor?.agentChanges.hasChanges == false })
+        } else {
+            check("Revert from the editor", false)
+        }
         if let first = agent.checkpoints.min(by: { $0.number < $1.number }) {
             agent.rewind(to: first)
             check("rewind restores README", await waitUntil(10) { (try? String(contentsOf: readme, encoding: .utf8)) == originalReadme })
@@ -294,6 +304,23 @@ enum Bench {
                 await shot("inline-diff")
                 c.inline?.reject()
             }
+        }
+        // The agent's changes in the editor and in the review tab.
+        if env["CAIRN_SHOT_AGENT_FILE"] != nil, let code = ws.tabs.first(where: { if case .document(let u) = $0.content { return u.pathExtension == "swift" }; return false }),
+           case .document(let url) = code.content {
+            ws.activeTab = code.id
+            ws.rightPanel = .agent
+            ws.agent.selectedID = "demo"
+            ws.agent.send("Tidy \(ws.relativePath(url))")
+            _ = await waitUntil(20) { !ws.agent.isRunning && !ws.agent.pendingFiles.isEmpty }
+            await shot("agent-changes")
+            ws.rightPanel = nil
+            ws.show(.agentChanges)
+            await shot("agent-review")
+            ws.activeTab = code.id
+            ws.rightPanel = nil
+            await shot("agent-changes-wide")
+            ws.agent.newConversation()
         }
         if let code = ws.tabs.first { ws.activeTab = code.id }
         ws.rightPanel = .agent

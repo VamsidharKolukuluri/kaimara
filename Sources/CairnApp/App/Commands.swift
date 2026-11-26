@@ -33,6 +33,7 @@ struct CairnCommands: Commands {
             Button("Toggle Source Control") { togglePanel(.git) }.keyboardShortcut("g", modifiers: [.command, .shift])
             Button("Toggle Agent") { togglePanel(.agent) }.keyboardShortcut("a", modifiers: [.command, .shift])
             Button("Show History") { app.workspace?.show(.history) }.keyboardShortcut("h", modifiers: [.command, .shift])
+            Button("Review Agent Changes") { app.workspace?.show(.agentChanges) }.keyboardShortcut("r", modifiers: [.command, .shift])
             Divider()
         }
     }

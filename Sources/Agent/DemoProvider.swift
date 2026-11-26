@@ -85,7 +85,9 @@ public struct DemoProvider: ChatProvider {
         switch result.toolName {
         case "list_files":
             let files = result.content.split(separator: "\n").map(String.init)
-            let target = files.first { $0.lowercased() == "readme.md" }
+            // A file named in the prompt wins (lets the demo edit code, not just the README).
+            let named = files.filter { prompt.contains($0) }.max { $0.count < $1.count }
+            let target = named ?? files.first { $0.lowercased() == "readme.md" }
                 ?? files.first { $0.hasSuffix(".md") || $0.hasSuffix(".txt") }
             if let target {
                 return Step(text: "Reading \(target).", call: ToolCall(id: "demo-2", name: "read_file", input: ["path": .string(target)]))
@@ -108,6 +110,13 @@ public struct DemoProvider: ChatProvider {
                                 "path": "CAIRN_DEMO.md", "old_string": "", "new_string": .string("# Cairn demo\n\n\(noteLine(prompt))\n"),
                             ]))
             }
+            if !path.hasSuffix(".md") && !path.hasSuffix(".txt"),
+               let (old, new) = codeEdit(result.content, prompt: prompt) {
+                return Step(text: "Tidying a line in \(path).",
+                            call: ToolCall(id: "demo-3", name: "propose_edit", input: [
+                                "path": .string(path), "old_string": .string(old), "new_string": .string(new),
+                            ]))
+            }
             return Step(text: "Adding a note under the first line of \(path).",
                         call: ToolCall(id: "demo-3", name: "propose_edit", input: [
                             "path": .string(path), "old_string": .string(firstLine),
@@ -121,6 +130,27 @@ public struct DemoProvider: ChatProvider {
         default:
             return Step(text: "Done.", call: nil)
         }
+    }
+
+    /// For a code file: replaces the first assignment-like line with a
+    /// commented copy and drops the blank line after it, so the review shows
+    /// a removed line, an added line and a deletion.
+    static func codeEdit(_ numbered: String, prompt: String) -> (String, String)? {
+        let lines = numbered.split(separator: "\n", omittingEmptySubsequences: false).map { line -> String in
+            guard let tab = line.firstIndex(of: "\t") else { return String(line) }
+            return String(line[line.index(after: tab)...])
+        }
+        guard let i = lines.firstIndex(where: { $0.contains(" = ") || $0.contains(" += ") }) else { return nil }
+        let line = lines[i]
+        let indent = String(line.prefix { $0 == " " || $0 == "\t" })
+        let comment = line.trimmingCharacters(in: .whitespaces).hasPrefix("#") ? "#" : "//"
+        let note = prompt.replacingOccurrences(of: "\n", with: " ").prefix(60)
+        var old = line, new = "\(indent)\(comment) Cairn demo: \(note)\n" + line.replacingOccurrences(of: " = ", with: " = /* tidied */ ")
+        if i + 2 < lines.count, lines[i + 1].trimmingCharacters(in: .whitespaces).isEmpty {
+            old += "\n" + lines[i + 1] + "\n" + lines[i + 2]
+            new += "\n" + lines[i + 2]
+        }
+        return (old, new)
     }
 
     static func noteLine(_ prompt: String) -> String {

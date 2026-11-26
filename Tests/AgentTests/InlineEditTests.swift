@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Agent
 @testable import Providers
+@testable import GitKit
 
 @Suite struct InlineEditTests {
     let text = "a\nbb\nccc\ndddd\n" as NSString
@@ -102,5 +103,50 @@ import Testing
         for try await e in DemoProvider(chunkDelay: .zero).stream(req) { if case .textDelta(let t) = e { reply += t } }
         #expect(reply == "    # Cairn demo: fix the sign\n    return a - b\n")
         #expect(InlineEdit.clean(reply, original: c.target) == reply)
+    }
+}
+
+@Suite struct ChangeMarksTests {
+    func hunk(_ diff: String) -> Hunk {
+        DiffParser.parse("diff --git a/f b/f\n--- a/f\n+++ b/f\n" + diff).first!.hunks.first!
+    }
+
+    @Test func replacementPutsGhostAboveTheNewLine() {
+        // old: a b c   new: a B c
+        let m = ChangeMarks(hunk: hunk("@@ -1,3 +1,3 @@\n a\n-b\n+B\n c\n"))
+        #expect(m.addedLines == [2])
+        #expect(m.ghosts == [.init(anchorLine: 2, lines: ["b"])])
+        #expect(m.firstLine == 2)
+    }
+
+    @Test func pureDeletionAnchorsAtTheFollowingLine() {
+        // old: a b c d   new: a d  (b, c removed)
+        let m = ChangeMarks(hunk: hunk("@@ -1,4 +1,2 @@\n a\n-b\n-c\n d\n"))
+        #expect(m.addedLines.isEmpty)
+        #expect(m.ghosts == [.init(anchorLine: 2, lines: ["b", "c"])])
+    }
+
+    @Test func deletionWithoutContextUsesTheHeader() {
+        // Lines 3-4 removed after new line 2, zero context.
+        let m = ChangeMarks(hunk: hunk("@@ -3,2 +2,0 @@\n-x\n-y\n"))
+        #expect(m.ghosts == [.init(anchorLine: 3, lines: ["x", "y"])])
+    }
+
+    @Test func deletionAtEndOfFile() {
+        // old: a b   new: a
+        let m = ChangeMarks(hunk: hunk("@@ -1,2 +1 @@\n a\n-b\n"))
+        #expect(m.ghosts == [.init(anchorLine: 2, lines: ["b"])])
+    }
+
+    @Test func insertionsOnly() {
+        let m = ChangeMarks(hunk: hunk("@@ -1,2 +1,4 @@\n a\n+x\n+y\n b\n"))
+        #expect(m.addedLines == [2, 3])
+        #expect(m.ghosts.isEmpty)
+    }
+
+    @Test func newFile() {
+        let m = ChangeMarks(hunk: hunk("@@ -0,0 +1,2 @@\n+one\n+two\n"))
+        #expect(m.addedLines == [1, 2])
+        #expect(m.ghosts.isEmpty)
     }
 }

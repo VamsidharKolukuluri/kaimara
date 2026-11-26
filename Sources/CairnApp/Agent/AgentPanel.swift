@@ -214,6 +214,7 @@ struct ReviewCard: View {
                 Text(files.isEmpty ? "All changes reviewed" : "Review changes").font(.system(size: 12, weight: .semibold))
                 Spacer()
                 if !files.isEmpty {
+                    HunkButton(title: "Review in Editor") { agent.workspace.show(.agentChanges) }
                     HunkButton(title: "Keep All") { agent.acceptAll(review) }
                 }
             }

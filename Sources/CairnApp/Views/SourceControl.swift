@@ -287,13 +287,25 @@ struct HunkButton: View {
 struct DiffView<Actions: View>: View {
     let diff: FileDiff
     @ViewBuilder var actions: (Hunk) -> Actions
+
+    var body: some View {
+        ScrollView {
+            DiffContent(diff: diff, actions: actions).padding(20)
+        }
+    }
+}
+
+/// A file's hunks as rows, with per-hunk actions; no scroll view of its own.
+struct DiffContent<Actions: View>: View {
+    let diff: FileDiff
+    var showsPath = true
+    @ViewBuilder var actions: (Hunk) -> Actions
     @EnvironmentObject var theme: ThemeStore
 
     var body: some View {
         let p = theme.palette
-        ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
-                Text(diff.path).font(.system(size: 13, weight: .medium)).padding(.bottom, 2)
+                if showsPath { Text(diff.path).font(.system(size: 13, weight: .medium)).padding(.bottom, 2) }
                 if diff.isBinary { Text("Binary file changed.").foregroundStyle(p.dim) }
                 ForEach(diff.hunks) { hunk in
                     VStack(alignment: .leading, spacing: 0) {
@@ -312,8 +324,6 @@ struct DiffView<Actions: View>: View {
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.hairline))
                 }
             }
-            .padding(20)
-        }
     }
 }
 

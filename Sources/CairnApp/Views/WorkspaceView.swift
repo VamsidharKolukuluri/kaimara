@@ -56,6 +56,8 @@ struct ContentArea: View {
                 CommitDiffTab(ws: ws, oid: oid, path: path).id(oid + path)
             case .history:
                 HistoryView(ws: ws)
+            case .agentChanges:
+                AgentReviewTab(ws: ws, agent: ws.agent)
             case nil:
                 EmptyEditor()
             }
@@ -88,11 +90,17 @@ struct DocumentView: View {
         switch doc.kind {
         case .code:
             if let c = doc.editor(palette: theme.palette, glow: theme.glowEnabled) {
-                EditorHost(controller: c, ws: ws)
+                VStack(spacing: 0) {
+                    AgentChangesStrip(agent: ws.agent, doc: doc, path: ws.relativePath(doc.url), controller: c)
+                    EditorHost(controller: c, ws: ws)
+                }
             } else { message }
         case .markdown:
             if let c = doc.editor(palette: theme.palette, glow: theme.glowEnabled) {
-                MarkdownSplit(doc: doc, controller: c, ws: ws)
+                VStack(spacing: 0) {
+                    AgentChangesStrip(agent: ws.agent, doc: doc, path: ws.relativePath(doc.url), controller: c)
+                    MarkdownSplit(doc: doc, controller: c, ws: ws)
+                }
             } else { message }
         case .pdf:
             PDFViewer(url: doc.url)
@@ -138,7 +146,8 @@ struct EditorHost: NSViewRepresentable {
         sv.autoresizingMask = [.width, .height]
         container.addSubview(sv)
         controller.onCaretMove = { [weak ws] line, col in ws?.caret.update(line: line, column: col) }
-        DispatchQueue.main.async {
+        DispatchQueue.main.async { [weak ws] in
+            ws?.pushAgentChanges()
             controller.focus()
             controller.highlightVisible(force: true)
             controller.updateCaret(typing: false)
@@ -159,6 +168,21 @@ final class EditorContainer: NSView {
     override func layout() {
         super.layout()
         for v in subviews where v.frame != bounds { v.frame = bounds }
+    }
+
+    /// A strip appearing above the editor changes only its height; the line
+    /// numbers are drawn relative to it, so redraw them.
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        for case let sv as NSScrollView in subviews {
+            sv.frame = bounds
+            // After the layout pass that moved it, not during it.
+            DispatchQueue.main.async { [weak sv] in
+                guard let ruler = sv?.verticalRulerView else { return }
+                ruler.needsDisplay = true
+                ruler.displayIfNeeded()
+            }
+        }
     }
 }
 

@@ -33,8 +33,11 @@ final class CairnTextView: NSTextView {
         let widthChanged = abs(newSize.width - frame.width) > 0.5
         super.setFrameSize(newSize)
         overlay.frame = bounds
-        if widthChanged, let inline = controller?.inline {
-            DispatchQueue.main.async { inline.relayout() }
+        if widthChanged, let c = controller, c.inline != nil || c.agentChanges.hasChanges {
+            DispatchQueue.main.async {
+                c.inline?.relayout()
+                c.agentChanges.render()
+            }
         }
     }
 

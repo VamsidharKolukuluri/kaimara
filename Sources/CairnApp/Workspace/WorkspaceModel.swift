@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import EditorCore
 import GitKit
 import SwiftUI
@@ -101,6 +102,7 @@ final class Document: ObservableObject, Identifiable {
             if dirty != self.isDirty { self.isDirty = dirty }
             self.textChanged?()
         }
+        c.agentChanges.isClean = { [weak self] in !(self?.isDirty ?? true) }
         controller = c
         return c
     }
@@ -144,6 +146,7 @@ enum TabContent: Equatable {
     case diff(path: String, staged: Bool)
     case commitDiff(oid: String, path: String)
     case history
+    case agentChanges
 
     var title: String {
         switch self {
@@ -151,6 +154,7 @@ enum TabContent: Equatable {
         case .diff(let p, let staged): (p as NSString).lastPathComponent + (staged ? " (staged)" : " (changes)")
         case .commitDiff(let oid, let p): (p as NSString).lastPathComponent + " @ " + oid.prefix(7)
         case .history: "History"
+        case .agentChanges: "Agent Changes"
         }
     }
 }
@@ -184,6 +188,7 @@ final class WorkspaceModel: ObservableObject {
     enum MarkdownMode: String, CaseIterable { case editor, split, preview }
 
     private var watcher: FileWatcher?
+    private var agentPendingSub: AnyCancellable?
     private var statusTask: Task<Void, Never>?
     private var pendingStatus = false
 
@@ -197,6 +202,19 @@ final class WorkspaceModel: ObservableObject {
         git = Git.discoverRoot(from: root).map { Git(root: $0) }
         watcher = FileWatcher(root: self.root) { [weak self] paths in self?.filesChanged(paths) }
         refreshGit()
+        // @Published emits before the value changes: read it on the next turn of the run loop.
+        agentPendingSub = agent.$pending.receive(on: RunLoop.main).sink { [weak self] _ in self?.pushAgentChanges() }
+    }
+
+    /// Gives every open editor the agent's pending hunks for its file.
+    func pushAgentChanges() {
+        let agent = self.agent
+        for doc in documents.values {
+            guard let c = doc.controller else { continue }
+            c.agentChanges.onKeep = { [weak agent] in agent?.keep($0) }
+            c.agentChanges.onRevert = { [weak agent] in agent?.revert($0) }
+            c.agentChanges.update(agent.pendingHunks(path: relativePath(doc.url)))
+        }
     }
 
     var name: String { root.lastPathComponent }
@@ -273,6 +291,7 @@ final class WorkspaceModel: ObservableObject {
         guard let doc = activeDocument else { return }
         do { try doc.save() } catch { NSAlert(error: error).runModal() }
         scheduleStatus()
+        agent.refreshAllPending()
     }
 
     func relativePath(_ url: URL) -> String {

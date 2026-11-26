@@ -24,6 +24,8 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     /// The inline edit (⌘I) in progress, if any.
     var inline: InlineEditor?
     var currentPalette: Palette { palette }
+    /// The agent's pending changes drawn in this editor.
+    lazy var agentChanges = AgentChanges(controller: self)
     var onCaretMove: ((Int, Int) -> Void)?
 
     /// Large documents skip extras (syntax highlighting above 5 MB).
@@ -153,6 +155,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         highlighted = NSRange(location: 0, length: 0)
         highlightVisible(force: true)
         inline?.decorate()
+        agentChanges.render()
     }
 
     func applyIfChanged(palette: Palette, glow: Bool) {
@@ -206,6 +209,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         }
         ruler.needsDisplay = true
         onTextChange?()
+        agentChanges.textChanged()
     }
 
     /// Replaces the whole text (file changed on disk) and flashes changed lines.
@@ -224,6 +228,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         let len = (newText as NSString).length
         textView.setSelectedRange(NSRange(location: min(sel.location, len), length: 0))
         ruler.needsDisplay = true
+        agentChanges.render()
         if let changed { flash(lines: changed) }
     }
 
@@ -292,6 +297,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
             self.highlightScheduled = false
             self.highlightVisible(force: false)
             self.inline?.positionBar()
+            self.agentChanges.positionButtons()
         }
     }
 

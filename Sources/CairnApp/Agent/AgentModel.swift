@@ -45,6 +45,8 @@ final class AgentModel: ObservableObject {
     /// Current pending diffs per turn (after accepts/rejects).
     @Published var pending: [Int: [FileDiff]] = [:]
     @Published var rewoundTo: Int?
+    /// Every turn's review, so pending hunks can be acted on from the editor.
+    private(set) var reviews: [Int: TurnReview] = [:]
 
     let secrets: SecretStore = KeychainSecretStore()
     private var session: AgentSession?
@@ -147,6 +149,7 @@ final class AgentModel: ObservableObject {
         case .review(let r):
             flushText()
             pending[r.turn] = r.files
+            reviews[r.turn] = r
             items.append(ChatItem(kind: .review(r)))
         case .error(let e):
             flushText()
@@ -187,6 +190,62 @@ final class AgentModel: ObservableObject {
             if file.isNewFile || file.isDeletedFile || file.isBinary { try rc.rejectFile(file.path, review: review) }
             else { try rc.reject(hunk, in: file) }
         } then: { self.refreshPending(review) }
+    }
+
+    /// One pending hunk with what is needed to keep or revert it.
+    struct PendingHunk: Identifiable {
+        let review: TurnReview
+        let file: FileDiff
+        let hunk: Hunk
+        var id: String { "\(review.turn)#" + ReviewController.key(file.path, hunk) }
+    }
+
+    /// Pending hunks for a workspace-relative path, newest turn first, top to bottom.
+    func pendingHunks(path: String) -> [PendingHunk] {
+        pending.keys.sorted(by: >).flatMap { turn -> [PendingHunk] in
+            guard let review = reviews[turn], let file = pending[turn]?.first(where: { $0.path == path }) else { return [] }
+            return file.hunks.map { PendingHunk(review: review, file: file, hunk: $0) }
+        }
+    }
+
+    /// Paths with pending hunks, in the order the turns touched them.
+    var pendingFiles: [(turn: Int, file: FileDiff)] {
+        pending.keys.sorted(by: >).flatMap { t in (pending[t] ?? []).map { (t, $0) } }
+    }
+
+    var pendingCount: Int { pending.values.reduce(0) { $0 + $1.reduce(0) { $0 + max(1, $1.hunks.count) } } }
+
+    func keep(_ p: PendingHunk) { accept(p.hunk, file: p.file, review: p.review) }
+    func revert(_ p: PendingHunk) { reject(p.hunk, file: p.file, review: p.review) }
+
+    func keepFile(_ path: String) {
+        let hunks = pendingHunks(path: path)
+        for p in hunks { accepted.insert(ReviewController.key(p.file.path, p.hunk)) }
+        for r in Set(hunks.map(\.review.turn)).compactMap({ reviews[$0] }) { refreshPending(r) }
+    }
+
+    /// Reverts every pending hunk of a file, bottom first so earlier hunks keep their line numbers.
+    func revertFile(_ path: String) {
+        guard let store else { return }
+        let hunks = pendingHunks(path: path)
+        guard !hunks.isEmpty else { return }
+        let rc = ReviewController(store: store)
+        background {
+            for p in hunks.sorted(by: { $0.hunk.newStart > $1.hunk.newStart }) {
+                if p.file.isNewFile || p.file.isDeletedFile || p.file.isBinary { try rc.rejectFile(p.file.path, review: p.review); break }
+                try rc.reject(p.hunk, in: p.file)
+            }
+        } then: {
+            for r in Set(hunks.map(\.review.turn)).compactMap({ self.reviews[$0] }) { self.refreshPending(r) }
+        }
+    }
+
+    func keepAll() { for (_, f) in pendingFiles { keepFile(f.path) } }
+    func revertAll() { for path in Set(pendingFiles.map(\.file.path)) { revertFile(path) } }
+
+    /// Re-reads pending hunks of every turn that still has some (after the user saves a file).
+    func refreshAllPending() {
+        for (turn, files) in pending where !files.isEmpty { if let r = reviews[turn] { refreshPending(r) } }
     }
 
     func refreshPending(_ review: TurnReview) {
