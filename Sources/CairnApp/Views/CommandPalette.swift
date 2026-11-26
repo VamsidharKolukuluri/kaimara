@@ -164,6 +164,9 @@ struct CommandPalette: View {
             .init(id: "c:agent", kind: .command, title: "Agent", shortcut: "⇧⌘A") { withAnimation(Motion.panel) { ws.rightPanel = ws.rightPanel == .agent ? nil : .agent } },
             .init(id: "c:history", kind: .command, title: "Git History", shortcut: "⇧⌘H") { ws.show(.history) },
             .init(id: "c:newconv", kind: .command, title: "Agent: New Conversation") { ws.agent.newConversation() },
+            .init(id: "c:inline", kind: .command, title: "Edit Selection with Agent", shortcut: "⌘I") {
+                DispatchQueue.main.async { ws.startInlineEdit() }
+            },
             .init(id: "c:closefolder", kind: .command, title: "Close Folder") { app.closeFolder() },
         ]
         if ws.activeDocument?.kind == .markdown {

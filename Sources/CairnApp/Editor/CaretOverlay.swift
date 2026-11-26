@@ -137,6 +137,34 @@ final class CaretOverlay: NSView {
         CATransaction.commit()
     }
 
+    private var bandLayers: [CALayer] = []
+
+    /// Persistent washes (inline edit diff). New bands fade in briefly.
+    func setBands(_ bands: [(NSRect, NSColor)]) {
+        guard let host = layer else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        while bandLayers.count > bands.count { bandLayers.removeLast().removeFromSuperlayer() }
+        while bandLayers.count < bands.count {
+            let l = CALayer()
+            l.actions = ["position": NSNull(), "bounds": NSNull(), "backgroundColor": NSNull()]
+            host.insertSublayer(l, at: 0)
+            if !reduceMotion {
+                let a = CABasicAnimation(keyPath: "opacity")
+                a.fromValue = 0
+                a.toValue = 1
+                a.duration = 0.18
+                l.add(a, forKey: "in")
+            }
+            bandLayers.append(l)
+        }
+        for (l, b) in zip(bandLayers, bands) {
+            l.frame = b.0
+            l.backgroundColor = b.1.cgColor
+        }
+        CATransaction.commit()
+    }
+
     /// A warm wash over changed lines that fades out (agent or git edits).
     func flash(_ rects: [NSRect], color: NSColor) {
         guard !rects.isEmpty, let host = layer else { return }

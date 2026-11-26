@@ -59,7 +59,8 @@ public struct ProviderConfig: Codable, Equatable, Identifiable, Sendable {
     ]
 
     /// Builds the provider. Throws when a required key or executable is missing.
-    public func makeProvider(secrets: SecretStore, workspace: URL) throws -> ChatProvider {
+    /// `readOnly` builds Claude Code in plan mode, so it cannot edit files (inline edits).
+    public func makeProvider(secrets: SecretStore, workspace: URL, readOnly: Bool = false) throws -> ChatProvider {
         let key = secrets.secret(for: keychainAccount)
         switch kind {
         case .demo:
@@ -77,7 +78,7 @@ public struct ProviderConfig: Codable, Equatable, Identifiable, Sendable {
             guard let exe = ClaudeCodeProvider.locate() else {
                 throw ProviderError.process("The `claude` CLI was not found on PATH, in /opt/homebrew/bin or ~/.local/bin.")
             }
-            return ClaudeCodeProvider(executable: exe, workspace: workspace)
+            return ClaudeCodeProvider(executable: exe, workspace: workspace, permissionMode: readOnly ? "plan" : "acceptEdits")
         }
     }
 

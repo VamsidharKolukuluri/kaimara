@@ -21,6 +21,9 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     private var glow = false
 
     var onTextChange: (() -> Void)?
+    /// The inline edit (⌘I) in progress, if any.
+    var inline: InlineEditor?
+    var currentPalette: Palette { palette }
     var onCaretMove: ((Int, Int) -> Void)?
 
     /// Large documents skip extras (syntax highlighting above 5 MB).
@@ -125,7 +128,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         return (ceil(natural * 1.5) - natural) / 2
     }
 
-    private var baseAttributes: [NSAttributedString.Key: Any] {
+    var baseAttributes: [NSAttributedString.Key: Any] {
         [.font: font, .foregroundColor: palette.text, .paragraphStyle: paragraphStyle, .baselineOffset: baselineOffset]
     }
 
@@ -149,6 +152,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         ruler.needsDisplay = true
         highlighted = NSRange(location: 0, length: 0)
         highlightVisible(force: true)
+        inline?.decorate()
     }
 
     func applyIfChanged(palette: Palette, glow: Bool) {
@@ -234,6 +238,42 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         return last >= p ? (p + 1)...(last + 1) : nil
     }
 
+    /// Full-width rects of the line fragments covering `range` (text view coordinates).
+    func lineRects(_ range: NSRange) -> [NSRect] {
+        var rects: [NSRect] = []
+        enumerateSegments(range) { r in
+            let full = NSRect(x: 0, y: r.minY, width: self.textView.bounds.width, height: r.height)
+            if let last = rects.last, abs(last.minY - full.minY) < 0.5 { return }
+            rects.append(full)
+        }
+        return rects
+    }
+
+    /// The line rect at a character offset (also for an empty last line).
+    func caretLineRect(at location: Int) -> NSRect {
+        var rect: NSRect?
+        if let tlm = textView.textLayoutManager, let r = textRange(NSRange(location: location, length: 0)) {
+            tlm.enumerateTextSegments(in: r, type: .selection, options: [.rangeNotRequired]) { _, seg, _, _ in rect = seg; return false }
+        }
+        let o = textView.textContainerOrigin
+        let natural = ceil(font.ascender - font.descender + font.leading)
+        let r = rect?.offsetBy(dx: o.x, dy: o.y) ?? NSRect(x: 0, y: o.y, width: 0, height: ceil(natural * 1.5))
+        return NSRect(x: 0, y: r.minY, width: textView.bounds.width, height: max(r.height, ceil(natural * 1.5)))
+    }
+
+    func flash(range: NSRange) {
+        guard range.length > 0 else { return }
+        textView.overlay.flash(lineRects(range), color: palette.flash)
+    }
+
+    /// ⌘I: starts an inline edit on the selected lines (or the caret's line).
+    func beginInlineEdit(_ setup: InlineEditor.Setup) {
+        if let inline { inline.focus(); return }
+        let editor = InlineEditor(controller: self, setup: setup)
+        inline = editor
+        editor.begin()
+    }
+
     func flash(lines: ClosedRange<Int>) {
         guard let start = lineIndex.range(ofLine: lines.lowerBound), let end = lineIndex.range(ofLine: min(lines.upperBound, lineIndex.lineCount)) else { return }
         let range = NSRange(location: start.location, length: NSMaxRange(end) - start.location)
@@ -251,6 +291,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
             guard let self else { return }
             self.highlightScheduled = false
             self.highlightVisible(force: false)
+            self.inline?.positionBar()
         }
     }
 
@@ -303,6 +344,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         }
         // Remember only what was coloured with a margin, so a scroll fills it in.
         highlighted = margin > 0 ? range : NSRange(location: 0, length: 0)
+        inline?.decorateText()
     }
 
     func textRange(_ r: NSRange) -> NSTextRange? {

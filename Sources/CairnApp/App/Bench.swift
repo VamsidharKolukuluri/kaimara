@@ -120,6 +120,16 @@ enum Bench {
         await wait(0.3)
     }
 
+    /// A single key press (with modifiers), posted like a real keyboard event.
+    private static func key(_ code: UInt16, _ chars: String, _ mods: NSEvent.ModifierFlags = [], to window: NSWindow) async {
+        if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: ProcessInfo.processInfo.systemUptime,
+                                    windowNumber: window.windowNumber, context: nil, characters: chars,
+                                    charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code) {
+            NSApp.postEvent(e, atStart: false)
+        }
+        await wait(0.3)
+    }
+
     /// `CAIRN_BENCH=flows CAIRN_OPEN=<scratch git repo>` drives the main flows
     /// through the app's own models and real key events, then prints PASS/FAIL
     /// per step and exits (non-zero on failure). Scripts/check-flows.sh sets up
@@ -140,7 +150,8 @@ enum Bench {
 
         // 1. Open, type, save.
         ws.open(file)
-        await wait(1)
+        // The editor joins the window a moment after the tab opens.
+        _ = await waitUntil(5) { ws.activeDocument?.controller?.textView.window != nil }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         ws.activeDocument?.controller?.focus()
@@ -183,6 +194,42 @@ enum Bench {
             check("rewind", false)
         }
         check("no checkpoint refs in branches", ((try? git.run(["branch", "--list"])) ?? "").contains("cairn") == false)
+
+        // 4. Inline edit (⌘I) with the offline provider: prompt, streamed diff, reject, accept, undo.
+        ws.open(file)
+        _ = await waitUntil(5) { ws.activeDocument?.controller?.textView.window != nil }
+        if let c = ws.activeDocument?.controller {
+            let before = c.text
+            let onDisk = try? String(contentsOf: file, encoding: .utf8)
+            c.focus()
+            _ = await waitUntil(3) { window.firstResponder === c.textView }
+            c.textView.setSelectedRange(NSRange(location: 0, length: 0))
+            await key(34, "i", .command, to: window)
+            check("⌘I opens the inline bar", await waitUntil(3) { c.inline != nil })
+            check("editor read-only during an inline edit", c.textView.isEditable == false)
+            await post("say hello\n", to: window)
+            check("inline reply arrives as a diff", await waitUntil(10) { c.inline?.model.phase == .reviewing })
+            check("diff shows the proposal above the kept line",
+                  c.text.hasPrefix("// Cairn demo: say hello\n// typed in Cairn\n"))
+            check("diff counts +1 -0", c.inline?.model.added == 1 && c.inline?.model.removed == 0)
+            ws.saveActive()
+            check("save waits while a diff is shown", (try? String(contentsOf: file, encoding: .utf8)) == onDisk)
+            await key(53, "\u{1b}", to: window)
+            check("Esc rejects and restores the exact text", await waitUntil(3) { c.inline == nil } && c.text == before)
+            check("editable after reject", c.textView.isEditable)
+
+            await key(34, "i", .command, to: window)
+            _ = await waitUntil(3) { c.inline != nil }
+            await post("say hello\n", to: window)
+            _ = await waitUntil(10) { c.inline?.model.phase == .reviewing }
+            await key(36, "\r", .command, to: window)
+            check("⌘⏎ accepts the proposal", await waitUntil(3) { c.inline == nil } && c.text == "// Cairn demo: say hello\n" + before)
+            check("document dirty after accept", ws.activeDocument?.isDirty == true)
+            c.undo.undo()
+            check("one undo reverts the whole inline edit", c.text == before)
+        } else {
+            check("inline edit", false)
+        }
         print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
         for d in ws.documents.values { d.isDirty = false }
         exit(failures == 0 ? 0 : 1)

@@ -14,6 +14,7 @@ public struct DemoProvider: ChatProvider {
     public init(chunkDelay: Duration = .milliseconds(25)) { self.chunkDelay = chunkDelay }
 
     public func stream(_ request: ChatRequest) -> AsyncThrowingStream<StreamEvent, Error> {
+        if request.system?.hasPrefix(InlineEdit.marker) == true { return inlineEdit(request) }
         let plan = Self.nextStep(for: request)
         let delay = chunkDelay
         return AsyncThrowingStream { c in
@@ -31,6 +32,28 @@ public struct DemoProvider: ChatProvider {
                     }
                     c.yield(.usage(Usage(outputTokens: max(1, plan.text.count / 4))))
                     c.yield(.stop(plan.call == nil ? .endTurn : .toolUse))
+                    c.finish()
+                } catch { c.finish(throwing: error) }
+            }
+            c.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// Streams the inline-edit demo reply in small chunks, newlines included.
+    private func inlineEdit(_ request: ChatRequest) -> AsyncThrowingStream<StreamEvent, Error> {
+        let reply = InlineEdit.demoReply(for: request)
+        let delay = chunkDelay
+        return AsyncThrowingStream { c in
+            let task = Task {
+                do {
+                    var rest = Substring(reply)
+                    while !rest.isEmpty {
+                        try await Task.sleep(for: delay)
+                        c.yield(.textDelta(String(rest.prefix(6))))
+                        rest = rest.dropFirst(6)
+                    }
+                    c.yield(.usage(Usage(outputTokens: max(1, reply.count / 4))))
+                    c.yield(.stop(.endTurn))
                     c.finish()
                 } catch { c.finish(throwing: error) }
             }

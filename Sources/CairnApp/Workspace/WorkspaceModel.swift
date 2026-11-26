@@ -111,6 +111,8 @@ final class Document: ObservableObject, Identifiable {
 
     func save() throws {
         guard let controller else { return }
+        // The buffer holds a diff while an inline edit is open: accept or reject first.
+        if let inline = controller.inline { NSSound.beep(); inline.focus(); return }
         let text = controller.text
         try Data(text.utf8).write(to: url, options: .atomic)
         savedText = text
@@ -126,7 +128,7 @@ final class Document: ObservableObject, Identifiable {
     /// reload in place with a brief highlight on the changed lines; dirty
     /// buffers are left alone so no typing is ever lost.
     func reloadIfChangedOnDisk() {
-        guard let controller, !isDirty else { return }
+        guard let controller, !isDirty, controller.inline == nil else { return }
         let date = modificationDate()
         guard date != diskDate else { return }
         diskDate = date
@@ -252,6 +254,19 @@ final class WorkspaceModel: ObservableObject {
     func selectTab(offset: Int) {
         guard !tabs.isEmpty, let i = tabs.firstIndex(where: { $0.id == activeTab }) else { return }
         activeTab = tabs[(i + offset + tabs.count) % tabs.count].id
+    }
+
+    /// ⌘I: inline edit in the active editor, with the agent panel's provider and model.
+    func startInlineEdit() {
+        guard let doc = activeDocument, let c = doc.controller else { return }
+        let cfg = agent.config
+        let secrets = agent.secrets
+        let root = self.root
+        c.beginInlineEdit(.init(
+            providerName: cfg.name, model: cfg.model,
+            makeProvider: { try cfg.makeProvider(secrets: secrets, workspace: root, readOnly: true) },
+            path: relativePath(doc.url),
+            language: doc.kind == .markdown ? "Markdown" : doc.language.displayName))
     }
 
     func saveActive() {

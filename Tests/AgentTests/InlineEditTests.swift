@@ -1,0 +1,106 @@
+import Foundation
+import Testing
+@testable import Agent
+@testable import Providers
+
+@Suite struct InlineEditTests {
+    let text = "a\nbb\nccc\ndddd\n" as NSString
+
+    @Test func targetExpandsToWholeLines() {
+        // Inside "bb" to inside "ccc" -> "bb\nccc\n".
+        #expect(InlineEdit.targetRange(in: text, selection: NSRange(location: 3, length: 4)) == NSRange(location: 2, length: 7))
+        // Empty selection -> the caret's line.
+        #expect(InlineEdit.targetRange(in: text, selection: NSRange(location: 6, length: 0)) == NSRange(location: 5, length: 4))
+        // Ending just after a newline does not take the next line.
+        #expect(InlineEdit.targetRange(in: text, selection: NSRange(location: 2, length: 3)) == NSRange(location: 2, length: 3))
+        // Last line without a newline.
+        let t = "x\ny" as NSString
+        #expect(InlineEdit.targetRange(in: t, selection: NSRange(location: 3, length: 0)) == NSRange(location: 2, length: 1))
+        // Caret at the very end of a file that ends with a newline: an empty target.
+        #expect(InlineEdit.targetRange(in: text, selection: NSRange(location: text.length, length: 0)) == NSRange(location: text.length, length: 0))
+    }
+
+    @Test func contextCutsAtLineBoundaries() {
+        let big = (1...100).map { "line \($0)" }.joined(separator: "\n") + "\n" as NSString
+        let target = InlineEdit.targetRange(in: big, selection: NSRange(location: big.range(of: "line 50").location, length: 0))
+        let c = InlineEdit.context(text: big, target: target, path: "f.txt", language: "Plain Text", maxBefore: 40, maxAfter: 30)
+        #expect(c.target == "line 50\n")
+        #expect(c.before.hasSuffix("line 49\n"))
+        #expect(c.before.hasPrefix("line "))          // starts on a full line
+        #expect(c.after.hasPrefix("line 51\n"))
+        #expect(c.after.hasSuffix("\n"))
+        #expect(c.before.count <= 40 && c.after.count <= 30)
+    }
+
+    @Test func requestCarriesRevisions() {
+        let c = InlineEdit.Context(path: "a.py", language: "Python", before: "x = 1\n", target: "y = 2\n", after: "")
+        let r1 = InlineEdit.request(model: "m", context: c, rounds: [], instruction: "rename")
+        #expect(r1.system?.hasPrefix(InlineEdit.marker) == true)
+        #expect(r1.messages.count == 1)
+        #expect(r1.messages[0].text.contains("<selection>\ny = 2\n</selection>"))
+        #expect(r1.messages[0].text.hasSuffix("Instruction: rename"))
+        let r2 = InlineEdit.request(model: "m", context: c, rounds: [.init(instruction: "rename", result: "z = 2\n")], instruction: "shorter")
+        #expect(r2.messages.map(\.role) == [.user, .assistant, .user])
+        #expect(r2.messages[1].text == "z = 2\n")
+        #expect(r2.messages[2].text.contains("shorter"))
+    }
+
+    @Test func cleanStripsFencesAndMatchesNewline() {
+        #expect(InlineEdit.clean("```swift\nlet a = 1\n```", original: "let b = 1\n") == "let a = 1\n")
+        #expect(InlineEdit.clean("\n```\nx\n```\n\n", original: "y\n") == "x\n")
+        #expect(InlineEdit.clean("x", original: "y\n") == "x\n")
+        #expect(InlineEdit.clean("x\n", original: "y") == "x")
+        #expect(InlineEdit.clean("x\n\n\n", original: "y\n") == "x\n")
+        #expect(InlineEdit.clean("<selection>\nx\n</selection>", original: "y\n") == "x\n")
+        // A fence in the middle is code, not a wrapper.
+        #expect(InlineEdit.clean("a\n```\nb\n", original: "y\n") == "a\n```\nb\n")
+        // Deleting everything stays empty.
+        #expect(InlineEdit.clean("", original: "y\n") == "")
+        // Partial replies: a fence still arriving is hidden.
+        #expect(InlineEdit.clean("```sw", original: "y\n", final: false) == "")
+        #expect(InlineEdit.clean("```swift\nlet a\n``", original: "y\n", final: false) == "let a\n")
+    }
+
+    @Test func diffKeepsCommonLinesAndOrdersRemovalsFirst() {
+        let segs = InlineEdit.diff(old: "a\nb\nc\n", new: "a\nB\nc\nd\n")
+        #expect(segs == [
+            .init(.same, ["a"]), .init(.removed, ["b"]), .init(.added, ["B"]), .init(.same, ["c"]), .init(.added, ["d"]),
+        ])
+        #expect(InlineEdit.stats(segs).added == 2 && InlineEdit.stats(segs).removed == 1)
+        #expect(InlineEdit.diff(old: "", new: "x\n") == [.init(.added, ["x"])])
+        #expect(InlineEdit.diff(old: "x\n", new: "") == [.init(.removed, ["x"])])
+        #expect(InlineEdit.diff(old: "same\n", new: "same\n") == [.init(.same, ["same"])])
+    }
+
+    @Test func displayRangesCoverTheText() {
+        let segs = InlineEdit.diff(old: "a\nb", new: "a\nc")
+        let d = InlineEdit.display(segs, trailingNewline: false)
+        #expect(d.text == "a\nb\nc")
+        #expect(d.ranges.map(\.0) == [.same, .removed, .added])
+        #expect(d.ranges.map(\.1) == [NSRange(location: 0, length: 2), NSRange(location: 2, length: 2), NSRange(location: 4, length: 1)])
+        let s = InlineEdit.display(InlineEdit.streaming(old: "old\n", partial: "ne"), trailingNewline: true)
+        #expect(s.text == "old\nne\n")
+    }
+
+    /// Applying the diff's same+added lines gives the new text; same+removed gives the old.
+    @Test func diffRoundTripsOnRandomInput() {
+        var rng = SystemRandomNumberGenerator()
+        for _ in 0..<200 {
+            let pool = ["a", "b", "c", "", "  d"]
+            let old = (0..<Int.random(in: 0...8, using: &rng)).map { _ in pool.randomElement(using: &rng)! }
+            let new = (0..<Int.random(in: 0...8, using: &rng)).map { _ in pool.randomElement(using: &rng)! }
+            let segs = InlineEdit.diff(old: old.map { $0 + "\n" }.joined(), new: new.map { $0 + "\n" }.joined())
+            #expect(segs.filter { $0.kind != .added }.flatMap(\.lines) == old)
+            #expect(segs.filter { $0.kind != .removed }.flatMap(\.lines) == new)
+        }
+    }
+
+    @Test func demoProviderAnswersInlineEdits() async throws {
+        let c = InlineEdit.Context(path: "src/main.py", language: "Python", before: "", target: "    return a - b\n", after: "")
+        let req = InlineEdit.request(model: "demo", context: c, rounds: [], instruction: "fix the sign")
+        var reply = ""
+        for try await e in DemoProvider(chunkDelay: .zero).stream(req) { if case .textDelta(let t) = e { reply += t } }
+        #expect(reply == "    # Cairn demo: fix the sign\n    return a - b\n")
+        #expect(InlineEdit.clean(reply, original: c.target) == reply)
+    }
+}

@@ -74,6 +74,15 @@ click one to rewind), and a token / cost meter (configurable price table).
 Tools: `list_files`, `read_file`, `search_text`, `propose_edit` (exact
 old/new string replacement), `run_command` (needs approval).
 
+**Inline edits (⌘I)** — select lines (or put the caret on a line) and
+describe a change in a small bar above them. The reply streams straight into
+the file as a line diff: removed lines dimmed on a soft red wash, new lines on
+a green one. ⌘⏎ accepts (one undo step), Esc rejects and restores the exact
+text, and typing again asks for a revision of the same selection. It uses the
+provider and model picked in the agent panel; Claude Code runs in plan mode so
+it cannot touch files. While a diff is shown the editor is read-only and save
+waits. The offline demo provider answers too, so it works without a key.
+
 **⌘K palette** — files (fuzzy), every command, themes, recent folders, `:` for
 a line, `>` for commands only. ⌘P opens files, ⇧⌘P commands.
 
@@ -168,7 +177,7 @@ Every module except the app target is covered by `swift test`.
 
 ## Tests
 
-`swift test` runs **139 tests** (Swift Testing), all offline, in about 3 s:
+`swift test` runs **147 tests** (Swift Testing), all offline, in about 3 s:
 
 - **GitKit** — porcelain v2 and diff parsing; stage/unstage/discard per hunk
   against temp repos (including paths with spaces and Unicode, binary files,
@@ -179,7 +188,9 @@ Every module except the app target is covered by `swift test`.
 - **Providers** — request encoding and stream parsing for each adapter from
   fixture streams (Anthropic SSE, OpenAI-compatible SSE incl. Ollama, Gemini
   SSE, Claude Code stream-json captured from one real run), errors and usage.
-- **Agent** — the tool loop with scripted providers, approval policies,
+- **Agent** — inline edits (line targeting, context cut at line
+  boundaries, reply clean-up, the line diff against random inputs);
+  the tool loop with scripted providers, approval policies,
   per-hunk review, checkpoint + rewind per turn, external agents whose tools
   are displayed but not executed, cost metering.
 - **EditorCore** — incremental line index vs full rescan on random edits,
@@ -198,7 +209,10 @@ Every module except the app target is covered by `swift test`.
 repository (real key events into the editor, then the app's own models):
 type and save, status, stage, commit, an offline agent turn that edits a file
 open in a tab, its review card and checkpoint, and a rewind that restores the
-file without touching the index. All 17 steps pass.
+file without touching the index; then an inline edit with ⌘I: the diff
+appears, save waits, Esc restores the exact text, ⌘⏎ accepts and a single
+undo reverts it. All 28 steps pass. It brings the app to the front and types
+into it, so leave the machine alone while it runs.
 
 ## Performance
 

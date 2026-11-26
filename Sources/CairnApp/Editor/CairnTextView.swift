@@ -30,8 +30,17 @@ final class CairnTextView: NSTextView {
     }
 
     override func setFrameSize(_ newSize: NSSize) {
+        let widthChanged = abs(newSize.width - frame.width) > 0.5
         super.setFrameSize(newSize)
         overlay.frame = bounds
+        if widthChanged, let inline = controller?.inline {
+            DispatchQueue.main.async { inline.relayout() }
+        }
+    }
+
+    /// Esc in the editor cancels or rejects an inline edit.
+    override func cancelOperation(_ sender: Any?) {
+        if let inline = controller?.inline { inline.reject() } else { super.cancelOperation(sender) }
     }
 
     /// The caret only shows (and blinks) when it would natively: key window,

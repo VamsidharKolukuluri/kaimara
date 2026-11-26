@@ -13,6 +13,11 @@ struct CairnCommands: Commands {
             Button("Save") { app.workspace?.saveActive() }.keyboardShortcut("s")
             Button("Close Tab") { app.workspace?.closeActive() }.keyboardShortcut("w")
         }
+        CommandGroup(after: .pasteboard) {
+            Divider()
+            Button("Edit with Agent…") { app.workspace?.startInlineEdit() }
+                .keyboardShortcut("i")
+        }
         CommandMenu("Go") {
             Button("Command Palette…") { app.palette(.all) }.keyboardShortcut("k")
             Button("Command Palette ") { app.palette(.commands) }.keyboardShortcut("p", modifiers: [.command, .shift])
