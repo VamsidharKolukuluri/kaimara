@@ -242,15 +242,23 @@ enum Bench {
     static func screenshots(to dir: String) async {
         let env = ProcessInfo.processInfo.environment
         let tag = env["CAIRN_SHOT_TAG"] ?? "light"
+        let size = NSSize(width: 1280, height: 800)
         func shot(_ name: String) async {
             await wait(1.2)
             guard let w = NSApp.windows.first(where: \.isVisible) else { return }
+            // The window can still be resized after launch (frame restoration);
+            // a capture taken mid-resize shows an empty editor. Settle first.
+            if w.frame.size != size {
+                w.setFrame(NSRect(origin: w.frame.origin, size: size), display: true)
+                _ = await waitUntil(3) { w.frame.size == size }
+                await wait(0.8)
+            }
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
             p.arguments = ["-x", "-o", "-l", "\(w.windowNumber)", "\(dir)/\(name)-\(tag).png"]
             try? p.run(); p.waitUntilExit()
         }
-        NSApp.windows.first(where: \.isVisible)?.setFrame(NSRect(x: 80, y: 80, width: 1280, height: 800), display: true)
+        NSApp.windows.first(where: \.isVisible)?.setFrame(NSRect(origin: NSPoint(x: 80, y: 80), size: size), display: true)
         guard let ws = AppModel.shared.workspace else { await shot("welcome"); exit(0) }
         for f in (env["CAIRN_SHOT_FILES"] ?? "").split(separator: ",") { ws.open(ws.root.appendingPathComponent(String(f))) }
         if let first = ws.tabs.first { ws.activeTab = first.id }
@@ -264,6 +272,28 @@ enum Bench {
         if let pdf = ws.tabs.first(where: { if case .document(let u) = $0.content { return u.pathExtension == "pdf" }; return false }) {
             ws.activeTab = pdf.id
             await shot("pdf")
+        }
+        // Inline edit: the prompt bar, then the diff under review (offline demo provider).
+        if let code = ws.tabs.first(where: { if case .document(let u) = $0.content { return ["swift", "py", "ts", "js", "go", "rs"].contains(u.pathExtension) }; return false }) {
+            ws.activeTab = code.id
+            ws.rightPanel = nil
+            ws.agent.selectedID = "demo"
+            await wait(0.6)
+            if let c = ws.activeDocument?.controller {
+                let line = Int(env["CAIRN_SHOT_LINE"] ?? "") ?? 4
+                if let r = c.lineIndex.range(ofLine: line), let r2 = c.lineIndex.range(ofLine: line + 1) {
+                    c.textView.setSelectedRange(NSRange(location: r.location, length: NSMaxRange(r2) - r.location))
+                    c.textView.scrollRangeToVisible(r)
+                }
+                ws.startInlineEdit()
+                await wait(0.3)
+                c.inline?.model.instruction = "Explain what this does"
+                await shot("inline-prompt")
+                c.inline?.model.onSubmit()
+                _ = await waitUntil(10) { c.inline?.model.phase == .reviewing }
+                await shot("inline-diff")
+                c.inline?.reject()
+            }
         }
         if let code = ws.tabs.first { ws.activeTab = code.id }
         ws.rightPanel = .agent

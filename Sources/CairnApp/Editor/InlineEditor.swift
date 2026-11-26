@@ -70,7 +70,7 @@ final class InlineEditor {
         original = ns.substring(with: region)
         reference = original.isEmpty ? "\n" : original
         context = InlineEdit.context(text: ns, target: region, path: setup.path, language: setup.language)
-        let model = setup.model == "default" || setup.model.isEmpty ? setup.providerName : "\(setup.providerName) · \(setup.model)"
+        let model = ["default", "demo", ""].contains(setup.model) ? setup.providerName : "\(setup.providerName) · \(setup.model)"
         self.model = InlineEditModel(providerLabel: model,
                                      isInsert: original.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         self.model.onSubmit = { [weak self] in self?.submit() }
@@ -92,8 +92,34 @@ final class InlineEditor {
             bar.alphaValue = 0
             NSAnimationContext.runAnimationGroup { $0.duration = 0.14; bar.animator().alphaValue = 1 }
         }
+        tv.overlay.setLineVisible(false)
+        setGap(true)
         decorate()
         positionBar()
+    }
+
+    /// Height of the bar and of the gap opened above the edited lines for it.
+    static let barHeight: CGFloat = 40
+    static let gap: CGFloat = barHeight + 14
+    private var gapRange: NSRange?
+
+    /// Opens (or closes) space above the first edited line, so the bar sits
+    /// between lines instead of covering code. Paragraph spacing is a layout
+    /// attribute only: the text and the undo history are untouched.
+    private func setGap(_ on: Bool) {
+        guard let storage = controller.textView.textStorage else { return }
+        if let old = gapRange, NSMaxRange(old) <= storage.length {
+            storage.addAttribute(.paragraphStyle, value: controller.paragraphStyle, range: old)
+        }
+        gapRange = nil
+        guard on else { return }
+        let ns = storage.string as NSString
+        let para = ns.paragraphRange(for: NSRange(location: min(region.location, ns.length), length: 0))
+        guard para.length > 0 else { return }
+        let style = controller.paragraphStyle.mutableCopy() as! NSMutableParagraphStyle
+        style.paragraphSpacingBefore = Self.gap
+        storage.addAttribute(.paragraphStyle, value: style, range: para)
+        gapRange = para
     }
 
     func focus() { model.focusToken += 1 }
@@ -212,7 +238,9 @@ final class InlineEditor {
         let tv = controller.textView
         tv.isEditable = true
         ranges = []
+        setGap(false)
         tv.overlay.setBands([])
+        tv.overlay.setLineVisible(true)
         if let host {
             if Motion.reduce { host.removeFromSuperview() } else {
                 NSAnimationContext.runAnimationGroup({ $0.duration = 0.12; host.animator().alphaValue = 0 },
@@ -246,7 +274,9 @@ final class InlineEditor {
         storage.endEditing()
         controller.undo.enableUndoRegistration()
         region.length = len
+        gapRange = nil
         tv.didChangeText()
+        if host != nil { setGap(true) }
     }
 
     /// Washes behind changed lines (above the text, low alpha) and a thin
@@ -291,12 +321,12 @@ final class InlineEditor {
         let visible = tv.visibleRect
         let x = tv.textContainerOrigin.x + 4
         let width = min(620, max(260, visible.width - x - 28))
-        let height: CGFloat = 40
+        let height = Self.barHeight
         let lines = controller.lineRects(region.length > 0 ? region : NSRange(location: region.location, length: 0))
         let first = lines.first ?? controller.caretLineRect(at: region.location)
         let last = lines.last ?? first
-        var y = first.minY - height - 6
-        if y < visible.minY + 4 { y = last.maxY + 6 }
+        var y = gapRange != nil ? first.minY - Self.gap + 6 : first.minY - height - 6
+        if gapRange == nil, y < visible.minY + 4 { y = last.maxY + 6 }
         y = min(max(y, visible.minY + 4), visible.maxY - height - 4)
         let rect = NSRect(x: x, y: y, width: width, height: height)
         host.frame = controller.scrollView.convert(rect, from: tv).integral
@@ -365,8 +395,8 @@ struct InlineBar: View {
                 if model.added + model.removed == 0 {
                     Text("No changes").foregroundStyle(palette.dim)
                 } else {
-                    Text("+\(model.added)").foregroundStyle(Color(nsColor: palette.diffAdded))
-                    Text("−\(model.removed)").foregroundStyle(Color(nsColor: palette.diffRemoved))
+                    Text("+\(model.added)").foregroundStyle(Color(nsColor: palette.lane(3)))
+                    Text("−\(model.removed)").foregroundStyle(Color(nsColor: palette.lane(4)))
                 }
                 Button(action: model.onAccept) {
                     HStack(spacing: 4) { Text("Accept"); Text("⌘⏎").opacity(0.7) }

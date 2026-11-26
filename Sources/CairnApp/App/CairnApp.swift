@@ -8,7 +8,10 @@ struct CairnApp: App {
     @StateObject private var theme = ThemeStore.shared
 
     var body: some Scene {
-        WindowGroup("Cairn") {
+        // One window: every view shows the one shared workspace, and an
+        // editor's text view can only live in one window. A WindowGroup let
+        // macOS restore a second window, whose editor pane then stayed empty.
+        Window("Cairn", id: "main") {
             RootView()
                 .environmentObject(app)
                 .environmentObject(theme)

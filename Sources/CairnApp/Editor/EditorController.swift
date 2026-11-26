@@ -112,7 +112,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     // MARK: Appearance
 
-    private var paragraphStyle: NSParagraphStyle {
+    var paragraphStyle: NSParagraphStyle {
         let p = NSMutableParagraphStyle()
         let natural = ceil(font.ascender - font.descender + font.leading)
         let lineHeight = ceil(natural * 1.5)
@@ -397,7 +397,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         let h = min(rect.height, natural + 2)
         let caret = NSRect(x: rect.minX - 1, y: rect.midY - h / 2, width: 2, height: h).integral
         let line = NSRect(x: 0, y: rect.minY, width: textView.bounds.width, height: rect.height)
-        overlay.setLineVisible(sel.length == 0)
+        overlay.setLineVisible(sel.length == 0 && inline == nil)
         overlay.moveCaret(to: NSRect(x: caret.minX, y: caret.minY, width: 2, height: caret.height), lineRect: line, typing: typing)
     }
 
@@ -411,4 +411,5 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     }
 
     func focus() { textView.window?.makeFirstResponder(textView) }
+
 }
