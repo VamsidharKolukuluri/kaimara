@@ -56,6 +56,15 @@ import Testing
         #expect(SourceLanguage.detect(fileName: "x.TSX") == .tsx)
         #expect(SourceLanguage.detect(fileName: "Makefile") == .plainText)
         #expect(SourceLanguage.detect(fileName: "lib.rs") == .rust)
+        #expect(SourceLanguage.detect(fileName: "Package.resolved") == .json)
+        #expect(SourceLanguage.detect(fileName: "flake.lock") == .json)
+        #expect(SourceLanguage.detect(fileName: "Cargo.lock") == .plainText)
+        #expect(SourceLanguage.sniff("{\n  \"a\": 1\n}\n") == .json)
+        #expect(SourceLanguage.sniff("[1, 2]") == .json)
+        #expect(SourceLanguage.sniff("#!/usr/bin/env python3\nprint(1)\n") == .python)
+        #expect(SourceLanguage.sniff("#!/usr/bin/env node\n") == .javascript)
+        #expect(SourceLanguage.sniff("[section]\nkey = 1\n") == .plainText)
+        #expect(SourceLanguage.sniff("hello {") == .plainText)
     }
 }
 

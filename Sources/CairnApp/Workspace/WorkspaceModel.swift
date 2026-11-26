@@ -69,7 +69,15 @@ final class Document: ObservableObject, Identifiable {
     init(url: URL) {
         self.url = url
         kind = DocumentKind.detect(url)
-        language = SourceLanguage.detect(fileName: url.lastPathComponent)
+        var lang = SourceLanguage.detect(fileName: url.lastPathComponent)
+        if lang == .plainText, DocumentKind.detect(url) == .code, let fh = try? FileHandle(forReadingFrom: url) {
+            // No known extension: look at the first 64 KB (shebang, JSON).
+            if let head = try? fh.read(upToCount: 65_536), let s = String(data: head, encoding: .utf8) {
+                lang = SourceLanguage.sniff(s)
+            }
+            try? fh.close()
+        }
+        language = lang
     }
 
     func editor(palette: Palette, glow: Bool) -> EditorController? {

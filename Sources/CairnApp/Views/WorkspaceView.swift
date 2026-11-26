@@ -117,7 +117,7 @@ struct EditorHost: NSViewRepresentable {
     @EnvironmentObject var app: AppModel
 
     func makeNSView(context: Context) -> NSView {
-        let container = NSView()
+        let container = EditorContainer()
         install(in: container)
         return container
     }
@@ -143,6 +143,22 @@ struct EditorHost: NSViewRepresentable {
             controller.highlightVisible(force: true)
             controller.updateCaret(typing: false)
         }
+    }
+}
+
+/// Holds the editor's scroll view, sized to fill it on every layout and
+/// clipped to it (macOS 14 views no longer clip by default, which let the
+/// line-number ruler draw up over the tab bar).
+final class EditorContainer: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        clipsToBounds = true
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override var isFlipped: Bool { true }
+    override func layout() {
+        super.layout()
+        for v in subviews where v.frame != bounds { v.frame = bounds }
     }
 }
 

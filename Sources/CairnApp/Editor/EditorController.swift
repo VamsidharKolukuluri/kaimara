@@ -49,6 +49,12 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         scrollView.scrollerStyle = .overlay
         scrollView.drawsBackground = true
         scrollView.borderType = .noBorder
+        // The editor sits below the tab bar, not under the titlebar: without
+        // this the scroll view adds a titlebar-height inset and the line-number
+        // ruler grows up over the tabs.
+        scrollView.automaticallyAdjustsContentInsets = false
+        scrollView.contentInsets = NSEdgeInsetsZero
+        scrollView.clipsToBounds = true
 
         textView = CairnTextView(usingTextLayoutManager: true)
         textView.minSize = .zero
