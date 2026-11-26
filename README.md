@@ -89,11 +89,19 @@ removed lines as struck-through "ghost" lines in a gap where they used to be
 (they are not in the buffer), and small Keep / Revert buttons at the right
 edge of each change. A strip above the file counts the changes, steps to the
 next or previous one, and keeps or reverts them all. The **Agent Changes**
-tab (⇧⌘R, or *Review in Editor* on the panel's review card) lists every
+tab (⇧⌘R, or *Open* on the panel's review card) lists every
 pending change across files with per-change, per-file and global Keep /
 Revert. Marks follow the file on disk, so they hide while the buffer has
 unsaved edits and come back after a save; they never touch the text, undo
 history or dirty state.
+
+**Editor context for the agent** — each message carries a short
+`<context>` block: the active file and caret line, the selected lines (or
+about 40 lines around the caret), numbered like `read_file` output, the open
+tabs and the uncommitted changes, so "fix this" needs no copy-pasting. A chip
+above the input shows what will be attached (e.g. `Stats.swift:10–14 · 2
+changed files`); click it to leave the context out. The transcript and the
+checkpoint label keep only your words.
 
 **⌘K palette** — files (fuzzy), every command, themes, recent folders, `:` for
 a line, `>` for commands only. ⌘P opens files, ⇧⌘P commands.
@@ -189,7 +197,7 @@ Every module except the app target is covered by `swift test`.
 
 ## Tests
 
-`swift test` runs **153 tests** (Swift Testing), all offline, in about 3 s:
+`swift test` runs **158 tests** (Swift Testing), all offline, in about 3 s:
 
 - **GitKit** — porcelain v2 and diff parsing; stage/unstage/discard per hunk
   against temp repos (including paths with spaces and Unicode, binary files,
@@ -200,7 +208,9 @@ Every module except the app target is covered by `swift test`.
 - **Providers** — request encoding and stream parsing for each adapter from
   fixture streams (Anthropic SSE, OpenAI-compatible SSE incl. Ollama, Gemini
   SSE, Claude Code stream-json captured from one real run), errors and usage.
-- **Agent** — where a diff hunk lands in the new file (added lines, the
+- **Agent** — the editor context block (rendering, size cap, stripping it
+  back off, and that it reaches the model but not the checkpoint label);
+  where a diff hunk lands in the new file (added lines, the
   anchor for removed lines, deletions at the end and without context); inline edits (line targeting, context cut at line
   boundaries, reply clean-up, the line diff against random inputs);
   the tool loop with scripted providers, approval policies,
@@ -225,7 +235,7 @@ open in a tab, its review card and checkpoint, and a rewind that restores the
 file without touching the index; the agent's change marked in the open
 editor and reverted from there; then an inline edit with ⌘I: the diff
 appears, save waits, Esc restores the exact text, ⌘⏎ accepts and a single
-undo reverts it. All 32 steps pass. It brings the app to the front and types
+undo reverts it. All 33 steps pass. It brings the app to the front and types
 into it, so leave the machine alone while it runs.
 
 ## Performance

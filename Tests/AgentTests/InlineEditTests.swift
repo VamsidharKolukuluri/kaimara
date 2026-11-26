@@ -150,3 +150,46 @@ import Testing
         #expect(m.ghosts.isEmpty)
     }
 }
+
+@Suite struct EditorContextTests {
+    @Test func rendersSelectionWithLineNumbers() {
+        let c = EditorContext(activeFile: "src/a.swift", language: "Swift", caretLine: 11,
+                              selection: ("let x = 1\nlet y = 2\n", 10), openFiles: ["src/a.swift", "README.md"],
+                              changes: ["M src/a.swift"])
+        let r = c.rendered()
+        #expect(r.hasPrefix("<context>\nThe user is looking at src/a.swift (Swift), caret on line 11."))
+        #expect(r.contains("Selected lines 10-11:\n    10\tlet x = 1\n    11\tlet y = 2\n"))
+        #expect(r.contains("Other open tabs: README.md\n"))
+        #expect(r.contains("Uncommitted changes: M src/a.swift\n</context>"))
+        #expect(c.summary == "a.swift:10–11 · 1 changed file")
+    }
+
+    @Test func messageRoundTrips() {
+        let c = EditorContext(activeFile: "a.py", caretLine: 3, excerpt: ("x\ny\n", 2))
+        let m = c.message("fix this")
+        #expect(m.hasSuffix("</context>\n\nfix this"))
+        #expect(m.contains("Lines 2-3 around the caret:"))
+        #expect(EditorContext.stripped(m) == "fix this")
+        #expect(EditorContext.stripped("plain") == "plain")
+        #expect(EditorContext().message("hi") == "hi")
+    }
+
+    @Test func capsLongCode() {
+        let long = (1...2000).map { "line \($0) with some text" }.joined(separator: "\n")
+        let r = EditorContext(activeFile: "big.txt", selection: (long, 1)).rendered()
+        #expect(r.count < EditorContext.maxCodeCharacters + 1000)
+        #expect(r.contains("more lines)"))
+    }
+
+    @Test func demoIgnoresTheContextBlock() async throws {
+        // The README-note demo must not pick a file just because the context names it.
+        let ctx = EditorContext(activeFile: "src/main.py", openFiles: ["src/main.py"])
+        let req = ChatRequest(model: "demo", messages: [
+            .user(ctx.message("Add a note")),
+            .init(role: .assistant, content: [.toolUse(ToolCall(id: "1", name: "list_files", input: .object([:])))]),
+            .init(role: .user, content: [.toolResult(ToolResult(toolCallId: "1", toolName: "list_files", content: "README.md\nsrc/main.py"))]),
+        ])
+        let step = DemoProvider.nextStep(for: req)
+        #expect(step.call?.input["path"]?.stringValue == "README.md")
+    }
+}

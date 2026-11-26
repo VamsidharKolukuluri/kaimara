@@ -45,6 +45,11 @@ final class AgentModel: ObservableObject {
     /// Current pending diffs per turn (after accepts/rejects).
     @Published var pending: [Int: [FileDiff]] = [:]
     @Published var rewoundTo: Int?
+    /// Send what the user is looking at (file, selection, tabs, changes) with each message.
+    @Published var includeContext = UserDefaults.standard.object(forKey: "agent.includeContext") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(includeContext, forKey: "agent.includeContext") }
+    }
+
     /// Every turn's review, so pending hunks can be acted on from the editor.
     private(set) var reviews: [Int: TurnReview] = [:]
 
@@ -102,8 +107,9 @@ final class AgentModel: ObservableObject {
         items.append(ChatItem(kind: .user(text)))
         isRunning = true
         rewoundTo = nil
+        let context = includeContext ? currentContext() : nil
         runTask = Task {
-            for await event in session.send(text) { handle(event) }
+            for await event in session.send(text, context: context) { handle(event) }
             flushText()
             isRunning = false
             loadCheckpoints()
@@ -112,6 +118,54 @@ final class AgentModel: ObservableObject {
     }
 
     func stop() { runTask?.cancel() }
+
+    /// The chip's text: same facts as `currentContext()`, without copying any
+    /// text (it re-renders as the caret moves, so it must stay cheap).
+    func contextSummary() -> String {
+        let ws = workspace
+        var c = EditorContext(changes: ws.status.entries.filter { $0.kind != .ignored }.map(\.path))
+        if let doc = ws.activeDocument, let ctl = doc.controller {
+            c.activeFile = doc.url.lastPathComponent
+            let sel = ctl.textView.selectedRange()
+            c.caretLine = ctl.lineIndex.lineNumber(at: sel.location)
+            if sel.length > 0, ctl.inline == nil {
+                let first = ctl.lineIndex.lineNumber(at: sel.location)
+                var last = ctl.lineIndex.lineNumber(at: NSMaxRange(sel))
+                if last > first, (ctl.text as NSString).character(at: NSMaxRange(sel) - 1) == 0x0A { last -= 1 }
+                c.selection = (String(repeating: "\n", count: last - first + 1), first)
+            }
+        }
+        return c.summary
+    }
+
+    /// What the user is looking at right now. Reads only in-memory state
+    /// (the active editor and the last git status), so it costs nothing.
+    func currentContext() -> EditorContext {
+        let ws = workspace
+        var c = EditorContext()
+        c.openFiles = ws.tabs.compactMap { if case .document(let u) = $0.content { return ws.relativePath(u) }; return nil }
+        c.changes = ws.status.entries.filter { $0.kind != .ignored }.prefix(60).map { "\($0.badge) \($0.path)" }
+        // While an inline edit shows a diff the buffer is not the file: name it, send no lines.
+        guard let doc = ws.activeDocument, let ctl = doc.controller else { return c }
+        c.activeFile = ws.relativePath(doc.url)
+        c.language = doc.kind == .markdown ? "Markdown" : doc.language.displayName
+        guard ctl.inline == nil else { return c }
+        let ns = ctl.text as NSString
+        let sel = ctl.textView.selectedRange()
+        let lines = ctl.lineIndex
+        c.caretLine = lines.lineNumber(at: sel.location)
+        if sel.length > 0 {
+            let r = InlineEdit.targetRange(in: ns, selection: sel)
+            c.selection = (ns.substring(with: r), lines.lineNumber(at: r.location))
+        } else if let caret = c.caretLine {
+            let first = max(1, caret - 20), last = min(lines.lineCount, caret + 20)
+            if let a = lines.range(ofLine: first), let b = lines.range(ofLine: last) {
+                let text = ns.substring(with: NSRange(location: a.location, length: NSMaxRange(b) - a.location))
+                if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { c.excerpt = (text, first) }
+            }
+        }
+        return c
+    }
 
     func newConversation() {
         stop()

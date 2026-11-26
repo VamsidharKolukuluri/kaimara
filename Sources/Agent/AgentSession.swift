@@ -97,6 +97,8 @@ public actor AgentSession {
         You are Cairn's coding agent, working inside the user's project at \(workspace.root.path).
         Use the tools to inspect files before changing them. Make changes only with propose_edit, \
         using an exact, unique old_string copied from read_file output without the line-number prefix. \
+        A <context> block before the user's message says which file, lines and tabs they are looking at \
+        and what is uncommitted; "this", "here" and "the selection" refer to it. \
         Edits are applied immediately and the user reviews each hunk afterwards; the working tree was \
         checkpointed before this turn, so the user can rewind. run_command needs the user's approval; \
         prefer reading files over running commands. Keep replies short and concrete.
@@ -104,14 +106,16 @@ public actor AgentSession {
     }
 
     /// Runs one turn. The stream finishes when the turn is complete.
-    public nonisolated func send(_ prompt: String) -> AsyncStream<AgentEvent> {
+    /// `context` (what the user is looking at) is sent before the words; the
+    /// checkpoint label uses only the words.
+    public nonisolated func send(_ prompt: String, context: EditorContext? = nil) -> AsyncStream<AgentEvent> {
         AsyncStream { continuation in
-            let task = Task { await self.runTurn(prompt, emit: { continuation.yield($0) }) ; continuation.finish() }
+            let task = Task { await self.runTurn(prompt, context: context, emit: { continuation.yield($0) }) ; continuation.finish() }
             continuation.onTermination = { _ in task.cancel() }
         }
     }
 
-    func runTurn(_ prompt: String, emit: @Sendable (AgentEvent) -> Void) async {
+    func runTurn(_ prompt: String, context: EditorContext? = nil, emit: @Sendable (AgentEvent) -> Void) async {
         turn += 1
         let thisTurn = turn
         var checkpoint: Checkpoint?
@@ -126,7 +130,7 @@ public actor AgentSession {
             }
         }
         emit(.turnStarted(turn: thisTurn, checkpoint: checkpoint))
-        messages.append(.user(prompt))
+        messages.append(.user(context?.message(prompt) ?? prompt))
 
         do {
             try await loop(emit: emit)

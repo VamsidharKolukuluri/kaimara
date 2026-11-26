@@ -31,6 +31,7 @@ struct AgentPanel: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             Rectangle().fill(p.hairline).frame(height: 1)
+            ContextChip(agent: agent, ws: agent.workspace, caret: agent.workspace.caret)
             input
         }
         .animation(Motion.quick, value: agent.pendingApproval?.0.id)
@@ -214,7 +215,8 @@ struct ReviewCard: View {
                 Text(files.isEmpty ? "All changes reviewed" : "Review changes").font(.system(size: 12, weight: .semibold))
                 Spacer()
                 if !files.isEmpty {
-                    HunkButton(title: "Review in Editor") { agent.workspace.show(.agentChanges) }
+                    HunkButton(title: "Open") { agent.workspace.show(.agentChanges) }
+                        .help("Review these changes in the editor  ⇧⌘R")
                     HunkButton(title: "Keep All") { agent.acceptAll(review) }
                 }
             }
@@ -303,6 +305,44 @@ struct StoneStack: View {
                     .font(.system(size: 10.5)).foregroundStyle(.secondary).frame(maxWidth: 260, alignment: .leading)
             }
             .padding(14)
+        }
+    }
+}
+
+/// What will be attached to the next message; click to turn it off or on.
+struct ContextChip: View {
+    @ObservedObject var agent: AgentModel
+    @ObservedObject var ws: WorkspaceModel
+    /// Observed so the line number follows the caret.
+    @ObservedObject var caret: CaretStatus
+    @EnvironmentObject var theme: ThemeStore
+    @State private var hover = false
+
+    var body: some View {
+        let p = theme.palette
+        let summary = agent.contextSummary()
+        if !summary.isEmpty {
+            HStack(spacing: 6) {
+                Button { agent.includeContext.toggle() } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: agent.includeContext ? "text.badge.checkmark" : "text.badge.xmark")
+                            .font(.system(size: 10))
+                        Text(agent.includeContext ? summary : "No editor context")
+                            .lineLimit(1).truncationMode(.middle)
+                    }
+                    .font(.system(size: 11))
+                    .foregroundStyle(agent.includeContext ? p.fg.opacity(0.75) : p.dim)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Capsule().fill(p.fg.opacity(hover ? 0.08 : 0.045)))
+                }
+                .buttonStyle(.plain)
+                .onHover { hover = $0 }
+                .help(agent.includeContext
+                      ? "Sent with your message: the file and lines you are on, open tabs and uncommitted changes. Click to leave it out."
+                      : "Click to send what you are looking at with your message.")
+                Spacer()
+            }
+            .padding(.horizontal, 12).padding(.top, 8)
         }
     }
 }

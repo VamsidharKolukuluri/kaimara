@@ -177,6 +177,8 @@ enum Bench {
         await wait(0.8)
         let agent = ws.agent
         agent.selectedID = "demo"
+        let ctx = agent.currentContext()
+        check("agent context names the open file and caret", ctx.activeFile == "README.md" && ctx.caretLine != nil && ctx.excerpt != nil)
         agent.send("Add a short note to the README")
         check("agent turn finishes", await waitUntil(20) { !agent.isRunning && agent.items.count > 1 })
         let hasReview = agent.items.contains { if case .review = $0.kind { return true }; return false }

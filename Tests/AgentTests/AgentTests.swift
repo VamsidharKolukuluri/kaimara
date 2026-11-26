@@ -364,3 +364,22 @@ func call(_ id: String, _ name: String, _ input: JSONValue) -> StreamEvent { .to
         #expect(!json.contains("\"apikey\"") && !json.contains("secret") && !json.contains("sk-"))
     }
 }
+
+@Suite struct EditorContextSessionTests {
+    @Test func contextGoesToTheModelNotTheCheckpointLabel() async throws {
+        let s = try Sandbox()
+        let provider = ScriptedProvider([[.textDelta("ok"), .stop(.endTurn)]])
+        let session = AgentSession(workspace: s.workspace, provider: provider, model: "m", approval: AutoApproval(allow: false))
+        let ctx = EditorContext(activeFile: "src/main.py", language: "Python", caretLine: 2,
+                                selection: ("    return a - b\n", 2), openFiles: ["src/main.py"])
+        var events: [AgentEvent] = []
+        for await e in session.send("fix this", context: ctx) { events.append(e) }
+        let sent = provider.requests.first?.messages.first?.text ?? ""
+        #expect(sent.hasPrefix("<context>\nThe user is looking at src/main.py (Python), caret on line 2."))
+        #expect(sent.contains("     2\t    return a - b"))
+        #expect(sent.hasSuffix("\n\nfix this"))
+        #expect(provider.requests.first?.system?.contains("<context>") == true)
+        let label = try CheckpointStore(git: s.git).list().last?.label ?? ""
+        #expect(label == "Turn 1: fix this")
+    }
+}

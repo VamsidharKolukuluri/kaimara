@@ -75,7 +75,7 @@ public struct DemoProvider: ChatProvider {
     }
 
     static func nextStep(for request: ChatRequest) -> Step {
-        let prompt = request.messages.last { $0.role == .user && !$0.text.isEmpty }?.text ?? ""
+        let prompt = EditorContext.stripped(request.messages.last { $0.role == .user && !$0.text.isEmpty }?.text ?? "")
         // The most recent tool result in this turn decides the next step.
         guard let last = request.messages.last, last.role == .user,
               case .toolResult(let result)? = last.content.last else {
@@ -126,7 +126,7 @@ public struct DemoProvider: ChatProvider {
             if result.isError {
                 return Step(text: "The edit failed: \(result.content)", call: nil)
             }
-            return Step(text: "Done. \(result.content) Review the hunk below: Accept keeps it, Reject reverts it, and the checkpoint lets you rewind the whole turn.", call: nil)
+            return Step(text: "Done. \(result.content) Keep or revert the change here or in the editor; the checkpoint lets you rewind the whole turn.", call: nil)
         default:
             return Step(text: "Done.", call: nil)
         }

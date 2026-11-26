@@ -274,6 +274,7 @@ struct HunkButton: View {
     var body: some View {
         Button(action: action) {
             Text(title).font(.system(size: 11, weight: .medium))
+                .lineLimit(1).fixedSize()
                 .padding(.horizontal, 8).padding(.vertical, 3)
                 .background(RoundedRectangle(cornerRadius: 5).fill(theme.palette.tint.opacity(hover ? 0.2 : 0.1)))
         }
