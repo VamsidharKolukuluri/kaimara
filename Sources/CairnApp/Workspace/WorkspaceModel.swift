@@ -193,6 +193,18 @@ final class WorkspaceModel: ObservableObject {
     private var pendingStatus = false
 
     lazy var agent = AgentModel(workspace: self)
+    lazy var terminal = TerminalModel(root: root)
+
+    /// ⌃`: show and focus the terminal, or hide it when it has focus.
+    func toggleTerminal() {
+        terminal.toggle(editor: activeDocument?.controller?.textView)
+    }
+
+    func newTerminal() {
+        terminal.newShell()
+        if !terminal.visible { withAnimation(Motion.panel) { terminal.visible = true } }
+        terminal.focusSoon()
+    }
 
     init(root: URL) {
         self.root = root.standardizedFileURL

@@ -21,6 +21,7 @@ struct WorkspaceView: View {
                 Rectangle().fill(p.hairline).frame(height: 1)
                 ContentArea(ws: ws)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                TerminalPanel(terminal: ws.terminal, editor: { [weak ws] in ws?.activeDocument?.controller?.textView })
                 StatusBar(ws: ws)
             }
             .background(p.bg)

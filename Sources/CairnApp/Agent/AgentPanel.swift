@@ -26,12 +26,13 @@ struct AgentPanel: View {
                 }
             }
             if let pending = agent.pendingApproval {
-                ApprovalCard(request: pending.0) { ok in agent.pendingApproval = nil; pending.1(ok) }
+                ApprovalCard(request: pending.0, answer: { ok in agent.pendingApproval = nil; pending.1(ok) },
+                             always: { agent.alwaysAllowed.insert(pending.0.summary); agent.pendingApproval = nil; pending.1(true) })
                     .padding(12)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             Rectangle().fill(p.hairline).frame(height: 1)
-            ContextChip(agent: agent, ws: agent.workspace, caret: agent.workspace.caret)
+            ContextChip(agent: agent, ws: agent.workspace, caret: agent.workspace.caret, terminal: agent.workspace.terminal)
             input
         }
         .animation(Motion.quick, value: agent.pendingApproval?.0.id)
@@ -251,17 +252,27 @@ struct ReviewCard: View {
 struct ApprovalCard: View {
     let request: ApprovalRequest
     let answer: (Bool) -> Void
+    var always: (() -> Void)?
     @EnvironmentObject var theme: ThemeStore
     var body: some View {
         let p = theme.palette
         VStack(alignment: .leading, spacing: 8) {
-            Text("Run this command?").font(.system(size: 12, weight: .semibold))
+            HStack(spacing: 6) {
+                Image(systemName: "terminal").font(.system(size: 11)).foregroundStyle(p.tint)
+                Text("Run this command?").font(.system(size: 12, weight: .semibold))
+            }
             Text(request.summary).font(.system(size: 11.5, design: .monospaced)).textSelection(.enabled)
                 .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 6).fill(p.fg.opacity(0.05)))
+            Text("It runs in the terminal panel, where you can watch, type into or stop it.")
+                .font(.system(size: 11)).foregroundStyle(p.dim).fixedSize(horizontal: false, vertical: true)
             HStack {
+                if let always {
+                    Button("Always", action: always)
+                        .help("Run it, and don't ask again for this exact command until Cairn quits")
+                }
                 Spacer()
-                Button("Deny") { answer(false) }
+                Button("Deny") { answer(false) }.keyboardShortcut(.cancelAction)
                 Button("Run") { answer(true) }.keyboardShortcut(.defaultAction)
             }
         }
@@ -315,6 +326,8 @@ struct ContextChip: View {
     @ObservedObject var ws: WorkspaceModel
     /// Observed so the line number follows the caret.
     @ObservedObject var caret: CaretStatus
+    /// Observed so "terminal" appears while a shell is showing.
+    @ObservedObject var terminal: TerminalModel
     @EnvironmentObject var theme: ThemeStore
     @State private var hover = false
 

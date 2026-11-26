@@ -1,4 +1,5 @@
 import AppKit
+import SwiftTerm
 import GitKit
 import PDFKit
 import PDFTone
@@ -242,6 +243,46 @@ enum Bench {
         } else {
             check("inline edit", false)
         }
+
+        // 5. Terminal: a shell you type into, its output in the agent's context,
+        //    and approved agent commands running in the Agent tab.
+        let term = ws.terminal
+        ws.activeDocument?.controller?.focus()
+        await key(50, "`", .control, to: window)
+        check("⌃` opens the terminal with a shell", await waitUntil(5) { term.visible && term.active?.kind == .shell })
+        check("terminal focused", await waitUntil(5) { term.isFocused })
+        _ = await waitUntil(5) { !(term.active?.recentText().isEmpty ?? true) }   // the prompt
+        await wait(0.5)
+        await post("echo cairn-$((40+2))\n", to: window)
+        check("shell runs what is typed", await waitUntil(10) { term.active?.recentText().contains("cairn-42") == true })
+        check("context carries the terminal's last lines", agent.currentContext().terminal?.text.contains("cairn-42") == true)
+        agent.newConversation()
+        agent.send("run echo from-agent; exit 3")
+        check("agent command waits for approval", await waitUntil(10) { agent.pendingApproval != nil })
+        if let (req, answer) = agent.pendingApproval {
+            check("approval shows the command", req.summary == "echo from-agent; exit 3")
+            agent.pendingApproval = nil
+            answer(true)
+        }
+        check("agent turn with a command finishes", await waitUntil(15) { !agent.isRunning })
+        check("command ran in the Agent tab", term.agentTab?.recentText().contains("from-agent") == true)
+        let toolOut: String? = agent.items.reversed().lazy.compactMap { item -> String? in
+            if case .tool(let call, let out) = item.kind, call.name == "run_command" { return out?.content }
+            return nil
+        }.first
+        check("model gets exit status and plain output", toolOut == "exit status: 3\noutput:\nfrom-agent\n")
+        check("focus follows from the shell to the Agent tab", await waitUntil(3) { term.isFocused && term.active?.kind == .agent })
+        agent.send("run echo nope")
+        _ = await waitUntil(10) { agent.pendingApproval != nil }
+        if let (_, answer) = agent.pendingApproval { agent.pendingApproval = nil; answer(false) }
+        _ = await waitUntil(15) { !agent.isRunning }
+        check("denied command does not run", term.agentTab?.recentText().contains("nope") == false)
+        if let shell = term.tabs.first(where: { $0.kind == .shell }) { term.select(shell) }
+        _ = await waitUntil(3) { term.isFocused }
+        await key(50, "`", .control, to: window)
+        check("⌃` again hides it and returns focus to the editor", await waitUntil(3) { !term.visible && window.firstResponder is CairnTextView })
+        term.shutdown()
+
         print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
         for d in ws.documents.values { d.isDirty = false }
         exit(failures == 0 ? 0 : 1)
@@ -330,6 +371,21 @@ enum Bench {
         ws.agent.send("Add a short note to the README")
         _ = await waitUntil(20) { !ws.agent.isRunning && ws.agent.items.count > 1 }
         await shot("agent")
+        // The terminal: the user's shell, and an approved agent command in the Agent tab.
+        if env["CAIRN_SHOT_TERMINAL"] != nil {
+            ws.agent.newConversation()
+            ws.toggleTerminal()
+            await wait(1.5)
+            (ws.terminal.active?.view as? LocalProcessTerminalView)?.send(txt: "ls\r")
+            await wait(0.8)
+            await shot("terminal-shell")
+            let cmd = env["CAIRN_SHOT_TERMINAL"]!
+            ws.agent.alwaysAllowed.insert(cmd)
+            ws.agent.send("run " + cmd)
+            _ = await waitUntil(20) { !ws.agent.isRunning }
+            await shot("terminal-agent")
+            ws.terminal.shutdown()
+        }
         ws.rightPanel = nil
         ws.show(.history)
         await shot("history")

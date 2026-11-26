@@ -24,6 +24,9 @@ final class PanelApproval: ApprovalHandler, @unchecked Sendable {
         await withCheckedContinuation { cont in
             Task { @MainActor in
                 guard let model = self.model else { cont.resume(returning: false); return }
+                if request.toolName == "run_command", model.alwaysAllowed.contains(request.summary) {
+                    cont.resume(returning: true); return
+                }
                 model.pendingApproval = (request, { cont.resume(returning: $0) })
             }
         }
@@ -40,6 +43,8 @@ final class AgentModel: ObservableObject {
     @Published var providers: [ProviderConfig]
     @Published var selectedID: String { didSet { UserDefaults.standard.set(selectedID, forKey: "agent.provider"); session = nil } }
     @Published var pendingApproval: (ApprovalRequest, (Bool) -> Void)?
+    /// Exact commands the user said to run without asking again, this session.
+    @Published var alwaysAllowed: Set<String> = []
     /// Hunks the user accepted, keyed by ReviewController.key.
     @Published var accepted: Set<String> = []
     /// Current pending diffs per turn (after accepts/rejects).
@@ -97,7 +102,11 @@ final class AgentModel: ObservableObject {
         do {
             if session == nil {
                 let provider = try cfg.makeProvider(secrets: secrets, workspace: workspace.root)
-                session = AgentSession(workspace: Workspace(root: workspace.root), provider: provider, model: cfg.model, approval: approval)
+                var tools = ToolRegistry()
+                // Approved commands run in the terminal panel, in plain view.
+                tools.register(RunCommandTool(timeout: 600, runner: TerminalCommandRunner(terminal: workspace.terminal)))
+                session = AgentSession(workspace: Workspace(root: workspace.root), provider: provider, model: cfg.model,
+                                       tools: tools, approval: approval)
             }
         } catch {
             items.append(ChatItem(kind: .error("\(error)")))
@@ -124,6 +133,7 @@ final class AgentModel: ObservableObject {
     func contextSummary() -> String {
         let ws = workspace
         var c = EditorContext(changes: ws.status.entries.filter { $0.kind != .ignored }.map(\.path))
+        if ws.terminal.visible, ws.terminal.active?.kind == .shell { c.terminal = ("", "") }
         if let doc = ws.activeDocument, let ctl = doc.controller {
             c.activeFile = doc.url.lastPathComponent
             let sel = ctl.textView.selectedRange()
@@ -140,11 +150,21 @@ final class AgentModel: ObservableObject {
 
     /// What the user is looking at right now. Reads only in-memory state
     /// (the active editor and the last git status), so it costs nothing.
+    /// The visible shell's last lines ("fix this error" after a failed build).
+    /// The Agent tab is left out: its commands' output already went to the model.
+    func terminalContext() -> (title: String, text: String)? {
+        let t = workspace.terminal
+        guard t.visible, let tab = t.active, tab.kind == .shell else { return nil }
+        let text = tab.recentText(maxLines: EditorContext.maxTerminalLines)
+        return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : (tab.title, text)
+    }
+
     func currentContext() -> EditorContext {
         let ws = workspace
         var c = EditorContext()
         c.openFiles = ws.tabs.compactMap { if case .document(let u) = $0.content { return ws.relativePath(u) }; return nil }
         c.changes = ws.status.entries.filter { $0.kind != .ignored }.prefix(60).map { "\($0.badge) \($0.path)" }
+        c.terminal = terminalContext()
         // While an inline edit shows a diff the buffer is not the file: name it, send no lines.
         guard let doc = ws.activeDocument, let ctl = doc.controller else { return c }
         c.activeFile = ws.relativePath(doc.url)

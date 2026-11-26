@@ -165,6 +165,12 @@ struct CommandPalette: View {
             .init(id: "c:history", kind: .command, title: "Git History", shortcut: "⇧⌘H") { ws.show(.history) },
             .init(id: "c:newconv", kind: .command, title: "Agent: New Conversation") { ws.agent.newConversation() },
             .init(id: "c:review", kind: .command, title: "Review Agent Changes", shortcut: "⇧⌘R") { ws.show(.agentChanges) },
+            .init(id: "c:terminal", kind: .command, title: "Toggle Terminal", shortcut: "⌃`") {
+                DispatchQueue.main.async { ws.toggleTerminal() }
+            },
+            .init(id: "c:newterminal", kind: .command, title: "New Terminal", shortcut: "⌃⇧`") {
+                DispatchQueue.main.async { ws.newTerminal() }
+            },
             .init(id: "c:inline", kind: .command, title: "Edit Selection with Agent", shortcut: "⌘I") {
                 DispatchQueue.main.async { ws.startInlineEdit() }
             },

@@ -16,12 +16,15 @@ public struct EditorContext: Sendable, Equatable {
     public var openFiles: [String]
     /// Short git status lines, e.g. "M src/a.swift", "?? notes.md".
     public var changes: [String]
+    /// The last lines of the terminal the user has open (title, text).
+    public var terminal: (title: String, text: String)?
 
     public init(activeFile: String? = nil, language: String? = nil, caretLine: Int? = nil,
                 selection: (text: String, firstLine: Int)? = nil, excerpt: (text: String, firstLine: Int)? = nil,
-                openFiles: [String] = [], changes: [String] = []) {
+                openFiles: [String] = [], changes: [String] = [], terminal: (title: String, text: String)? = nil) {
         self.activeFile = activeFile; self.language = language; self.caretLine = caretLine
         self.selection = selection; self.excerpt = excerpt; self.openFiles = openFiles; self.changes = changes
+        self.terminal = terminal
     }
 
     public static func == (a: EditorContext, b: EditorContext) -> Bool {
@@ -29,9 +32,14 @@ public struct EditorContext: Sendable, Equatable {
             && a.selection?.text == b.selection?.text && a.selection?.firstLine == b.selection?.firstLine
             && a.excerpt?.text == b.excerpt?.text && a.excerpt?.firstLine == b.excerpt?.firstLine
             && a.openFiles == b.openFiles && a.changes == b.changes
+            && a.terminal?.title == b.terminal?.title && a.terminal?.text == b.terminal?.text
     }
 
-    public var isEmpty: Bool { activeFile == nil && openFiles.isEmpty && changes.isEmpty }
+    public var isEmpty: Bool { activeFile == nil && openFiles.isEmpty && changes.isEmpty && terminal == nil }
+
+    /// Terminal output is capped separately, by lines and characters (the end is kept).
+    public static let maxTerminalLines = 40
+    public static let maxTerminalCharacters = 4_000
 
     /// Caps keep the block small: about 8k characters of code at most.
     public static let maxCodeCharacters = 8_000
@@ -52,6 +60,7 @@ public struct EditorContext: Sendable, Equatable {
             }
         }
         if !changes.isEmpty { parts.append("\(changes.count) changed \(changes.count == 1 ? "file" : "files")") }
+        if terminal != nil { parts.append("terminal") }
         return parts.joined(separator: " · ")
     }
 
@@ -78,6 +87,10 @@ public struct EditorContext: Sendable, Equatable {
             var l = "Uncommitted changes: " + changes.prefix(Self.maxListed).joined(separator: ", ")
             if changes.count > Self.maxListed { l += ", and \(changes.count - Self.maxListed) more" }
             out.append(l)
+        }
+        if let t = terminal {
+            out.append("Last lines in the user's terminal (\(t.title)):")
+            out.append(Self.tail(t.text))
         }
         out.append("</context>")
         return out.joined(separator: "\n")
@@ -106,6 +119,15 @@ public struct EditorContext: Sendable, Equatable {
             out.append(String(repeating: " ", count: max(0, 6 - String(first + i).count)) + "\(first + i)\t\(l)")
         }
         return out.joined(separator: "\n")
+    }
+
+    /// The end of terminal output, within the line and character caps.
+    static func tail(_ text: String) -> String {
+        var lines = Array(text.components(separatedBy: "\n").suffix(maxTerminalLines))
+        while lines.joined(separator: "\n").count > maxTerminalCharacters, lines.count > 1 { lines.removeFirst() }
+        var s = lines.joined(separator: "\n")
+        if s.count > maxTerminalCharacters { s = String(s.suffix(maxTerminalCharacters)) }
+        return s
     }
 
     static func lineCount(_ s: String) -> Int {

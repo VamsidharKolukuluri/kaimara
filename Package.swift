@@ -3,7 +3,7 @@ import PackageDescription
 
 // One package, layered targets:
 //
-//   CairnApp (executable, SwiftUI + AppKit)
+//   CairnApp (executable, SwiftUI + AppKit; SwiftTerm for the terminal panel)
 //     -> Agent       tool loop, workspace tools, review, cost meter
 //          -> Providers   ChatProvider + Anthropic / OpenAI-compatible / Gemini / Claude Code
 //          -> GitKit      git CLI wrapper, porcelain v2 parsing, hidden-ref checkpoints
@@ -37,6 +37,8 @@ let package = Package(
         .package(url: "https://github.com/tree-sitter/tree-sitter-rust", exact: "0.23.3"),
         // CommonMark + GFM parser (tables, task lists, strikethrough) for the native preview.
         .package(url: "https://github.com/swiftlang/swift-markdown", exact: "0.7.3"),
+        // VT100/xterm emulator and AppKit view for the terminal panel.
+        .package(url: "https://github.com/migueldeicaza/SwiftTerm", exact: "1.11.2"),
     ],
     targets: [
         .target(
@@ -64,7 +66,8 @@ let package = Package(
         .target(name: "Agent", dependencies: ["GitKit", "Providers"]),
         .executableTarget(
             name: "CairnApp",
-            dependencies: ["EditorCore", "GitKit", "Providers", "Agent", "Themes", "MarkdownRender", "PDFTone"],
+            dependencies: ["EditorCore", "GitKit", "Providers", "Agent", "Themes", "MarkdownRender", "PDFTone",
+                           .product(name: "SwiftTerm", package: "SwiftTerm")],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .testTarget(name: "EditorCoreTests", dependencies: ["EditorCore"]),

@@ -193,3 +193,23 @@ import Testing
         #expect(step.call?.input["path"]?.stringValue == "README.md")
     }
 }
+
+@Suite struct EditorContextTerminalTests {
+    @Test func rendersTheTerminalTail() {
+        let out = (1...100).map { "line \($0)" }.joined(separator: "\n")
+        let c = EditorContext(terminal: ("zsh", out))
+        #expect(!c.isEmpty)
+        #expect(c.summary == "terminal")
+        let r = c.rendered()
+        #expect(r.contains("Last lines in the user's terminal (zsh):\nline 61\n"))
+        #expect(r.hasSuffix("line 100\n</context>"))
+        #expect(!r.contains("line 60\n"))
+    }
+
+    @Test func demoRunsCommandsOnRequest() {
+        let req = ChatRequest(model: "demo", messages: [.user("run swift test")])
+        let step = DemoProvider.nextStep(for: req)
+        #expect(step.call?.name == "run_command")
+        #expect(step.call?.input["command"]?.stringValue == "swift test")
+    }
+}

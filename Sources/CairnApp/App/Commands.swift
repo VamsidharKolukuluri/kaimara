@@ -34,6 +34,8 @@ struct CairnCommands: Commands {
             Button("Toggle Agent") { togglePanel(.agent) }.keyboardShortcut("a", modifiers: [.command, .shift])
             Button("Show History") { app.workspace?.show(.history) }.keyboardShortcut("h", modifiers: [.command, .shift])
             Button("Review Agent Changes") { app.workspace?.show(.agentChanges) }.keyboardShortcut("r", modifiers: [.command, .shift])
+            Button("Toggle Terminal") { app.workspace?.toggleTerminal() }.keyboardShortcut("`", modifiers: .control)
+            Button("New Terminal") { app.workspace?.newTerminal() }.keyboardShortcut("`", modifiers: [.control, .shift])
             Divider()
         }
     }

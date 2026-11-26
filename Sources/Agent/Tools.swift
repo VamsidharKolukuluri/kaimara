@@ -134,27 +134,38 @@ public struct ProposeEditTool: AgentTool {
 }
 
 public struct RunCommandTool: AgentTool {
-    public var timeout: TimeInterval = 120
-    public init(timeout: TimeInterval = 120) { self.timeout = timeout }
+    public var timeout: TimeInterval
+    public var runner: CommandRunner
+    public init(timeout: TimeInterval = 120, runner: CommandRunner = PipeCommandRunner()) {
+        self.timeout = timeout; self.runner = runner
+    }
     public let spec = ToolSpec(
         name: "run_command",
-        description: "Run a shell command (zsh) in the workspace root, e.g. to build or run tests. The user must approve each command. Output is truncated.",
+        description: """
+        Run a shell command (zsh) in the workspace root, e.g. to build or run tests. The user must approve each \
+        command, and sees it run in Cairn's terminal. Output (stdout and stderr together) is truncated.
+        """,
         inputSchema: schema(["command": ["type": "string", "description": "The command line to run."]], required: ["command"]))
 
     public func run(_ call: ToolCall, workspace: Workspace, approval: ApprovalHandler) async -> ToolOutput {
-        guard let command = call.input.string("command"), !command.isEmpty else {
+        guard let command = call.input.string("command"), !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return ToolOutput("Error: command is required", isError: true)
         }
         let ok = await approval.approve(ApprovalRequest(id: call.id, toolName: spec.name, summary: command))
         guard ok else { return ToolOutput("The user denied this command.", isError: true) }
         do {
-            let r = try workspace.runCommand(command, timeout: timeout)
-            var text = "exit status: \(r.status)\(r.status == 124 ? " (timed out)" : "")\n"
-            let out = r.stdoutString, err = r.stderrString
-            if !out.isEmpty { text += "stdout:\n" + Self.truncate(out) + "\n" }
-            if !err.isEmpty { text += "stderr:\n" + Self.truncate(err) + "\n" }
-            return ToolOutput(text, isError: r.status != 0)
+            let r = try await runner.run(command, in: workspace.root, timeout: timeout)
+            return ToolOutput(Self.format(r), isError: r.status != 0)
         } catch { return errorOutput(error) }
+    }
+
+    static func format(_ r: CommandResult) -> String {
+        var text = "exit status: \(r.status)"
+        if r.timedOut { text += " (timed out and was stopped)" } else if r.stopped { text += " (stopped by the user)" }
+        text += "\n"
+        let out = r.output.trimmingCharacters(in: .newlines)
+        text += out.isEmpty ? "(no output)\n" : "output:\n" + truncate(out) + "\n"
+        return text
     }
 
     static func truncate(_ s: String, limit: Int = 12_000) -> String {

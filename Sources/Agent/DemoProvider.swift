@@ -79,6 +79,11 @@ public struct DemoProvider: ChatProvider {
         // The most recent tool result in this turn decides the next step.
         guard let last = request.messages.last, last.role == .user,
               case .toolResult(let result)? = last.content.last else {
+            // "run <command>" runs it (with the user's approval) in the terminal.
+            if prompt.lowercased().hasPrefix("run "), let cmd = Optional(prompt.dropFirst(4).trimmingCharacters(in: .whitespaces)), !cmd.isEmpty {
+                return Step(text: "Running it in the terminal.",
+                            call: ToolCall(id: "demo-run", name: "run_command", input: ["command": .string(cmd)]))
+            }
             return Step(text: "I'll look around the workspace first.",
                         call: ToolCall(id: "demo-1", name: "list_files", input: .object([:])))
         }
@@ -127,6 +132,10 @@ public struct DemoProvider: ChatProvider {
                 return Step(text: "The edit failed: \(result.content)", call: nil)
             }
             return Step(text: "Done. \(result.content) Keep or revert the change here or in the editor; the checkpoint lets you rewind the whole turn.", call: nil)
+        case "run_command":
+            let status = result.content.split(separator: "\n").first.map(String.init) ?? ""
+            if result.content.contains("denied") { return Step(text: "Okay, I didn't run it.", call: nil) }
+            return Step(text: "Done (\(status)). The output is in the terminal panel.", call: nil)
         default:
             return Step(text: "Done.", call: nil)
         }

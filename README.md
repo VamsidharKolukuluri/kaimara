@@ -103,6 +103,19 @@ above the input shows what will be attached (e.g. `Stats.swift:10–14 · 2
 changed files`); click it to leave the context out. The transcript and the
 checkpoint label keep only your words.
 
+**Terminal** — ⌃` opens a terminal panel under the editor (SwiftTerm, themed
+from the editor's palette: the 16 ANSI colours are picked from the theme's
+own hues), ⌃` again hides it and gives focus back to the editor; ⌃⇧` opens
+another shell. Drag the top edge to resize. When the agent wants to run a
+command you approve it in the panel (or *Always* for that exact command,
+until Cairn quits), and it runs in an **Agent** tab in plain view: in a real
+pseudo-terminal, so colours and prompts work, and you can type into it or
+stop it. The model gets the exit status and the output as plain text
+(escape codes removed, progress bars collapsed to their last state). Pagers
+are off for these commands, and the panel opens without taking focus. While
+a shell is showing, its last 40 lines go into the agent's context, so "fix
+this error" works after a failed build.
+
 **⌘K palette** — files (fuzzy), every command, themes, recent folders, `:` for
 a line, `>` for commands only. ⌘P opens files, ⇧⌘P commands.
 
@@ -186,7 +199,9 @@ CairnApp  (SwiftUI shell + AppKit editor, PDFKit)          Sources/CairnApp
   ├─ MarkdownRender  swift-markdown -> NSAttributedString, source tokens
   ├─ PDFTone         OKLab tone map, content-stream image-rect scanner
   ├─ Themes          theme JSON + WCAG contrast maths
-  └─ Agent           tool loop, workspace tools, review, demo provider
+  ├─ SwiftTerm       terminal emulator view (package dependency)
+  └─ Agent           tool loop, workspace tools, review, PTY commands,
+                     demo provider
        ├─ Providers  ChatProvider: Anthropic, OpenAI-compatible, Gemini,
        │             Claude Code; SSE / JSONL parsing; Keychain; prices
        └─ GitKit     git CLI wrapper, porcelain v2, diffs and hunks,
@@ -197,7 +212,7 @@ Every module except the app target is covered by `swift test`.
 
 ## Tests
 
-`swift test` runs **158 tests** (Swift Testing), all offline, in about 3 s:
+`swift test` runs **169 tests** (Swift Testing), all offline, in about 3 s:
 
 - **GitKit** — porcelain v2 and diff parsing; stage/unstage/discard per hunk
   against temp repos (including paths with spaces and Unicode, binary files,
@@ -208,7 +223,10 @@ Every module except the app target is covered by `swift test`.
 - **Providers** — request encoding and stream parsing for each adapter from
   fixture streams (Anthropic SSE, OpenAI-compatible SSE incl. Ollama, Gemini
   SSE, Claude Code stream-json captured from one real run), errors and usage.
-- **Agent** — the editor context block (rendering, size cap, stripping it
+- **Agent** — agent commands in a pseudo-terminal (exit codes, a real tty,
+  input forwarded, timeout and stop via the process group, a background job
+  that keeps the terminal open does not hang the turn) and the terminal
+  output clean-up; the editor context block (rendering, size cap, stripping it
   back off, and that it reaches the model but not the checkpoint label);
   where a diff hunk lands in the new file (added lines, the
   anchor for removed lines, deletions at the end and without context); inline edits (line targeting, context cut at line
@@ -235,7 +253,11 @@ open in a tab, its review card and checkpoint, and a rewind that restores the
 file without touching the index; the agent's change marked in the open
 editor and reverted from there; then an inline edit with ⌘I: the diff
 appears, save waits, Esc restores the exact text, ⌘⏎ accepts and a single
-undo reverts it. All 33 steps pass. It brings the app to the front and types
+undo reverts it; then the terminal: ⌃` opens a shell, typed commands run and
+their output reaches the agent's context, an approved agent command runs in
+the Agent tab with the right exit status and plain output, a denied one does
+not run, and ⌃` hides the panel and returns focus to the editor. All 48 steps
+pass. It brings the app to the front and types
 into it, so leave the machine alone while it runs.
 
 ## Performance
@@ -321,15 +343,17 @@ Scripts/check-flows.sh
   PDFKit on top of the re-toned page.
 - The diff view is unified only (no side-by-side).
 - History search returns a flat list without lanes.
-- The agent's `run_command` runs `/bin/zsh -c` in the workspace (120 s timeout) after you
-  approve it; there is no sandbox beyond that approval.
-- No integrated terminal and no MCP client yet.
+- The agent's `run_command` runs `/bin/zsh -c` in the workspace (10 minute
+  timeout) after you approve it; there is no sandbox beyond that approval.
+- SwiftTerm is pinned to 1.11.2, the last release without Metal shaders
+  (newer ones need Xcode's optional Metal toolchain to build).
+- Terminal tabs are not restored after relaunch. No MCP client yet.
 - The app is ad-hoc signed and not notarized.
 
 ## Next
 
-- Integrated terminal (SwiftTerm) and an MCP client over stdio so external
-  tool servers plug into the agent loop.
+- Inline autocomplete; an MCP client over stdio so external tool servers plug
+  into the agent loop.
 - Side-by-side diffs; rounded, fading selection; optional typing fade-in if it
   can be done without touching input latency.
 - Markdown scroll sync; richer table rendering.
