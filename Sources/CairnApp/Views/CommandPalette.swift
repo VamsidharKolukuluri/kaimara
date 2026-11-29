@@ -165,6 +165,17 @@ struct CommandPalette: View {
             .init(id: "c:history", kind: .command, title: "Git History", shortcut: "⇧⌘H") { ws.show(.history) },
             .init(id: "c:newconv", kind: .command, title: "Agent: New Conversation") { ws.agent.newConversation() },
             .init(id: "c:review", kind: .command, title: "Review Agent Changes", shortcut: "⇧⌘R") { ws.show(.agentChanges) },
+            .init(id: "c:autocomplete", kind: .command,
+                  title: Autocomplete.isEnabled ? "Turn Autocomplete Off" : "Turn Autocomplete On",
+                  detail: "Ghost-text suggestions; Tab accepts") {
+                Autocomplete.isEnabled.toggle()
+                if !Autocomplete.isEnabled { ws.activeDocument?.controller?.autocomplete.dismiss() }
+            },
+            .init(id: "c:autocompletedemo", kind: .command,
+                  title: UserDefaults.standard.bool(forKey: "autocomplete.demo") ? "Hide Demo Suggestions" : "Show Demo Suggestions",
+                  detail: "Placeholder suggestions from the offline demo provider") {
+                UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "autocomplete.demo"), forKey: "autocomplete.demo")
+            },
             .init(id: "c:terminal", kind: .command, title: "Toggle Terminal", shortcut: "⌃`") {
                 DispatchQueue.main.async { ws.toggleTerminal() }
             },

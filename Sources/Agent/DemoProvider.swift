@@ -15,6 +15,7 @@ public struct DemoProvider: ChatProvider {
 
     public func stream(_ request: ChatRequest) -> AsyncThrowingStream<StreamEvent, Error> {
         if request.system?.hasPrefix(InlineEdit.marker) == true { return inlineEdit(request) }
+        if request.system?.hasPrefix(Completion.marker) == true { return reply(Completion.demoReply(for: request)) }
         let plan = Self.nextStep(for: request)
         let delay = chunkDelay
         return AsyncThrowingStream { c in
@@ -41,7 +42,10 @@ public struct DemoProvider: ChatProvider {
 
     /// Streams the inline-edit demo reply in small chunks, newlines included.
     private func inlineEdit(_ request: ChatRequest) -> AsyncThrowingStream<StreamEvent, Error> {
-        let reply = InlineEdit.demoReply(for: request)
+        reply(InlineEdit.demoReply(for: request))
+    }
+
+    private func reply(_ reply: String) -> AsyncThrowingStream<StreamEvent, Error> {
         let delay = chunkDelay
         return AsyncThrowingStream { c in
             let task = Task {

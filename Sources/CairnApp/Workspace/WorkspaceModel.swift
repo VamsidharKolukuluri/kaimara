@@ -226,6 +226,26 @@ final class WorkspaceModel: ObservableObject {
             c.agentChanges.onKeep = { [weak agent] in agent?.keep($0) }
             c.agentChanges.onRevert = { [weak agent] in agent?.revert($0) }
             c.agentChanges.update(agent.pendingHunks(path: relativePath(doc.url)))
+            configureAutocomplete(c, doc)
+        }
+    }
+
+    /// Suggestions use the agent panel's provider (with a fast model where it
+    /// has one). The offline demo only suggests when asked to, its
+    /// suggestions being placeholders; the Claude Code CLI is too slow for it.
+    private func configureAutocomplete(_ c: EditorController, _ doc: Document) {
+        let root = self.root
+        let path = relativePath(doc.url)
+        let language = doc.kind == .markdown ? "Markdown" : doc.language.displayName
+        c.autocomplete.source = { [weak agent] in
+            guard let agent else { return nil }
+            let cfg = agent.config
+            guard let model = cfg.autocompleteModel else { return nil }
+            if cfg.kind == .demo && !Autocomplete.demoSuggestions { return nil }
+            let secrets = agent.secrets
+            return .init(key: "\(cfg.id)|\(cfg.baseURL)|\(model)", model: model,
+                         makeProvider: { try cfg.makeProvider(secrets: secrets, workspace: root, readOnly: true) },
+                         path: path, language: language)
         }
     }
 

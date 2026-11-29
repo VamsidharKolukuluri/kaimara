@@ -103,6 +103,18 @@ above the input shows what will be attached (e.g. `Stats.swift:10–14 · 2
 changed files`); click it to leave the context out. The transcript and the
 checkpoint label keep only your words.
 
+**Autocomplete** — pause for a moment at the end of a line and the agent
+panel's provider suggests what comes next, as dim ghost text at the caret
+(further lines open their own space under the caret's line, so nothing is
+covered). **Tab** inserts it as one undoable step, **Esc** dismisses it, and
+typing the characters it shows keeps the rest. It uses a fast model where
+the provider has one (Claude Haiku for Anthropic, Gemini Flash), cleans the
+reply (no fences, no echo of the typed line, no duplicate closing brace),
+caps it at 8 lines and drops a reply that arrives after you've moved on.
+Turn it off with Edit ▸ Autocomplete or the palette. It is off with the
+Claude Code CLI (too slow per keystroke) and with the offline demo, whose
+placeholder suggestions can be shown with *Show Demo Suggestions*.
+
 **Terminal** — ⌃` opens a terminal panel under the editor (SwiftTerm, themed
 from the editor's palette: the 16 ANSI colours are picked from the theme's
 own hues), ⌃` again hides it and gives focus back to the editor; ⌃⇧` opens
@@ -212,7 +224,7 @@ Every module except the app target is covered by `swift test`.
 
 ## Tests
 
-`swift test` runs **169 tests** (Swift Testing), all offline, in about 3 s:
+`swift test` runs **173 tests** (Swift Testing), all offline, in about 3 s:
 
 - **GitKit** — porcelain v2 and diff parsing; stage/unstage/discard per hunk
   against temp repos (including paths with spaces and Unicode, binary files,
@@ -223,7 +235,8 @@ Every module except the app target is covered by `swift test`.
 - **Providers** — request encoding and stream parsing for each adapter from
   fixture streams (Anthropic SSE, OpenAI-compatible SSE incl. Ollama, Gemini
   SSE, Claude Code stream-json captured from one real run), errors and usage.
-- **Agent** — agent commands in a pseudo-terminal (exit codes, a real tty,
+- **Agent** — autocomplete (where it may suggest, context cut at line
+  boundaries, reply clean-up); agent commands in a pseudo-terminal (exit codes, a real tty,
   input forwarded, timeout and stop via the process group, a background job
   that keeps the terminal open does not hang the turn) and the terminal
   output clean-up; the editor context block (rendering, size cap, stripping it
@@ -256,8 +269,11 @@ appears, save waits, Esc restores the exact text, ⌘⏎ accepts and a single
 undo reverts it; then the terminal: ⌃` opens a shell, typed commands run and
 their output reaches the agent's context, an approved agent command runs in
 the Agent tab with the right exit status and plain output, a denied one does
-not run, and ⌃` hides the panel and returns focus to the editor. All 48 steps
-pass. It brings the app to the front and types
+not run, and ⌃` hides the panel and returns focus to the editor; then
+autocomplete: a suggestion appears after a pause, is not in the text, survives
+typing what it shows, Esc dismisses it (and it stays quiet until the text
+changes), Tab inserts it and one undo removes it, and a fresh line gets a
+two-line suggestion whose gap closes on Esc. All 59 steps pass. It brings the app to the front and types
 into it, so leave the machine alone while it runs.
 
 ## Performance
@@ -352,7 +368,8 @@ Scripts/check-flows.sh
 
 ## Next
 
-- Inline autocomplete; an MCP client over stdio so external tool servers plug
+- Autocomplete: accept word by word; count its tokens in the cost meter.
+- An MCP client over stdio so external tool servers plug
   into the agent loop.
 - Side-by-side diffs; rounded, fading selection; optional typing fade-in if it
   can be done without touching input latency.

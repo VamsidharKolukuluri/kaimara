@@ -26,6 +26,8 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     var currentPalette: Palette { palette }
     /// The agent's pending changes drawn in this editor.
     lazy var agentChanges = AgentChanges(controller: self)
+    /// Ghost-text suggestions at the caret.
+    lazy var autocomplete = Autocomplete(controller: self)
     var onCaretMove: ((Int, Int) -> Void)?
 
     /// Large documents skip extras (syntax highlighting above 5 MB).
@@ -156,6 +158,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         highlightVisible(force: true)
         inline?.decorate()
         agentChanges.render()
+        autocomplete.render()
     }
 
     func applyIfChanged(palette: Palette, glow: Bool) {
@@ -210,6 +213,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         ruler.needsDisplay = true
         onTextChange?()
         agentChanges.textChanged()
+        autocomplete.textChanged()
     }
 
     /// Replaces the whole text (file changed on disk) and flashes changed lines.
@@ -217,6 +221,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         let old = textView.string
         guard old != newText else { return }
         let sel = textView.selectedRange()
+        autocomplete.dismiss()
         let changed = changedLineRange(old: old, new: newText)
         textView.string = newText
         undo.removeAllActions()
@@ -274,6 +279,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     /// ⌘I: starts an inline edit on the selected lines (or the caret's line).
     func beginInlineEdit(_ setup: InlineEditor.Setup) {
         if let inline { inline.focus(); return }
+        autocomplete.dismiss()
         let editor = InlineEditor(controller: self, setup: setup)
         inline = editor
         editor.begin()
@@ -366,6 +372,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     func selectionChanged(typing: Bool) {
         updateCaret(typing: typing)
+        autocomplete.selectionChanged()
         let loc = textView.selectedRange().location
         let line = lineIndex.lineNumber(at: loc)
         if line != lastCaretLine { lastCaretLine = line; ruler.needsDisplay = true }

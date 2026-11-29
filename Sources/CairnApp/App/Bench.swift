@@ -283,6 +283,52 @@ enum Bench {
         check("⌃` again hides it and returns focus to the editor", await waitUntil(3) { !term.visible && window.firstResponder is CairnTextView })
         term.shutdown()
 
+        // 6. Autocomplete with the offline provider: ghost text, type-through, Esc, Tab, undo, multi-line.
+        Autocomplete.allowDemo = true
+        Autocomplete.delay = 0.2
+        agent.selectedID = "demo"
+        ws.open(file)
+        _ = await waitUntil(5) { ws.activeDocument?.controller?.textView.window != nil }
+        if let c = ws.activeDocument?.controller, let doc = ws.activeDocument {
+            c.focus()
+            _ = await waitUntil(3) { window.firstResponder === c.textView }
+            let firstLineEnd = NSMaxRange(c.lineIndex.range(ofLine: 1)!) - 1
+            c.textView.setSelectedRange(NSRange(location: firstLineEnd, length: 0))
+            await post("!", to: window)
+            check("a pause at the end of a line shows a suggestion", await waitUntil(5) { c.autocomplete.isShowing })
+            let typed = c.text
+            check("the suggestion is not in the text", !typed.contains("suggested by the offline demo"))
+            await post(" ", to: window)
+            check("typing what it shows keeps it", c.autocomplete.isShowing && c.autocomplete.suggestion == " // suggested by the offline demo")
+            let beforeEsc = c.text
+            await key(53, "\u{1b}", to: window)
+            check("Esc dismisses it", !c.autocomplete.isShowing && c.text == beforeEsc)
+            await wait(0.6)
+            check("no new suggestion until the text changes", !c.autocomplete.isShowing)
+            await post("x", to: window)
+            _ = await waitUntil(5) { c.autocomplete.isShowing }
+            let beforeTab = c.text
+            await key(48, "\t", to: window)
+            check("Tab inserts it", c.text.components(separatedBy: "\n")[0].hasSuffix("x  // suggested by the offline demo") && !c.autocomplete.isShowing)
+            c.undo.undo()
+            check("one undo removes it", c.text == beforeTab)
+            // A fresh line under code: a two-line suggestion in a gap under the caret's line.
+            let end = NSMaxRange(c.lineIndex.range(ofLine: 1)!) - 1
+            c.textView.setSelectedRange(NSRange(location: end, length: 0))
+            await post("\n", to: window)
+            check("multi-line suggestion", await waitUntil(5) { c.autocomplete.suggestion?.contains("\n") == true })
+            let caret = c.textView.selectedRange().location
+            let style = c.textView.textStorage?.attribute(.paragraphStyle, at: caret - 1 < 0 ? 0 : min(caret, c.textView.string.utf16.count - 1), effectiveRange: nil) as? NSParagraphStyle
+            check("a gap opens under the line for the extra lines", (style?.paragraphSpacing ?? 0) > 0)
+            await key(53, "\u{1b}", to: window)
+            let after = c.textView.textStorage?.attribute(.paragraphStyle, at: min(caret, c.textView.string.utf16.count - 1), effectiveRange: nil) as? NSParagraphStyle
+            check("the gap closes on Esc", (after?.paragraphSpacing ?? 1) == 0)
+            doc.isDirty = false
+        } else {
+            check("autocomplete", false)
+        }
+        Autocomplete.allowDemo = false
+
         print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
         for d in ws.documents.values { d.isDirty = false }
         exit(failures == 0 ? 0 : 1)
@@ -347,6 +393,35 @@ enum Bench {
                 await shot("inline-diff")
                 c.inline?.reject()
             }
+        }
+        // Autocomplete: a one-line suggestion, then a two-line one on a fresh line.
+        if let line = Int(env["CAIRN_SHOT_AUTOCOMPLETE"] ?? ""),
+           let code = ws.tabs.first(where: { if case .document(let u) = $0.content { return u.pathExtension == "swift" }; return false }) {
+            ws.activeTab = code.id
+            ws.rightPanel = nil
+            ws.agent.selectedID = "demo"
+            Autocomplete.allowDemo = true
+            Autocomplete.delay = 0.1
+            await wait(0.6)
+            if let c = ws.activeDocument?.controller, let r = c.lineIndex.range(ofLine: line) {
+                NSApp.activate(ignoringOtherApps: true)
+                c.focus()
+                await wait(0.3)
+                var end = NSMaxRange(r)
+                if end > r.location, (c.text as NSString).character(at: end - 1) == 0x0A { end -= 1 }
+                c.textView.setSelectedRange(NSRange(location: end, length: 0))
+                c.textView.insertText(" ", replacementRange: c.textView.selectedRange())
+                _ = await waitUntil(5) { c.autocomplete.isShowing }
+                await shot("autocomplete-line")
+                c.autocomplete.dismiss()
+                c.textView.insertNewline(nil)
+                _ = await waitUntil(5) { c.autocomplete.isShowing }
+                await shot("autocomplete-block")
+                c.autocomplete.dismiss()
+                c.undo.undo(); c.undo.undo()
+                ws.activeDocument?.isDirty = false
+            }
+            Autocomplete.allowDemo = false
         }
         // The agent's changes in the editor and in the review tab.
         if env["CAIRN_SHOT_AGENT_FILE"] != nil, let code = ws.tabs.first(where: { if case .document(let u) = $0.content { return u.pathExtension == "swift" }; return false }),

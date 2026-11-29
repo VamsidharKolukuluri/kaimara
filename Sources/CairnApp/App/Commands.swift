@@ -3,6 +3,7 @@ import SwiftUI
 /// Menu bar commands. Every one is also reachable from the ⌘K palette.
 struct CairnCommands: Commands {
     @ObservedObject var app: AppModel
+    @AppStorage("editor.autocomplete") private var autocomplete = true
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -17,6 +18,7 @@ struct CairnCommands: Commands {
             Divider()
             Button("Edit with Agent…") { app.workspace?.startInlineEdit() }
                 .keyboardShortcut("i")
+            Toggle("Autocomplete", isOn: $autocomplete)
         }
         CommandMenu("Go") {
             Button("Command Palette…") { app.palette(.all) }.keyboardShortcut("k")

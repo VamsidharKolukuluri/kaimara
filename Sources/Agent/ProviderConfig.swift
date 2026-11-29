@@ -29,6 +29,21 @@ public struct ProviderConfig: Codable, Equatable, Identifiable, Sendable {
     public var includeUsage: Bool
     /// OpenAI-compatible only: whether a key is expected (false for local servers).
     public var usesAPIKey: Bool
+    /// Model for inline autocomplete; nil picks a fast one for the provider.
+    public var completionModel: String?
+
+    /// Autocomplete wants speed over depth: a small, fast model where the
+    /// provider has one. Nil when the provider is too slow to suggest while
+    /// typing (the Claude Code CLI starts a process per request).
+    public var autocompleteModel: String? {
+        if let m = completionModel?.trimmingCharacters(in: .whitespaces), !m.isEmpty { return m }
+        switch kind {
+        case .anthropic: return "claude-haiku-5-5"
+        case .gemini: return "gemini-2.5-flash"
+        case .claudeCode: return nil
+        case .demo, .openAICompatible: return model
+        }
+    }
 
     public var keychainAccount: String { "provider." + id }
 

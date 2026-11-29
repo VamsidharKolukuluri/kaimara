@@ -213,3 +213,60 @@ import Testing
         #expect(step.call?.input["command"]?.stringValue == "swift test")
     }
 }
+
+@Suite struct CompletionTests {
+    func ctx(_ prefix: String, _ suffix: String = "\n") -> Completion.Context {
+        Completion.Context(path: "a.swift", language: "Swift", prefix: prefix, suffix: suffix)
+    }
+
+    @Test func suggestsOnlyAtLineEnds() {
+        let t = "let a = foo(\n    \nb\n\n" as NSString
+        #expect(Completion.shouldSuggest(text: t, caret: 12))           // end of "let a = foo("
+        #expect(!Completion.shouldSuggest(text: t, caret: 4))           // mid-line
+        #expect(Completion.shouldSuggest(text: t, caret: 17))           // indented fresh line under code
+        #expect(!Completion.shouldSuggest(text: t, caret: 21))          // blank line under a blank line
+        #expect(!Completion.shouldSuggest(text: "" as NSString, caret: 0))
+        #expect(Completion.shouldSuggest(text: "x)  " as NSString, caret: 2))   // only spaces after
+        #expect(!Completion.shouldSuggest(text: "f()" as NSString, caret: 2))
+    }
+
+    @Test func contextCutsAtLines() {
+        let t = (1...50).map { "line \($0)" }.joined(separator: "\n") as NSString
+        let caret = t.range(of: "line 25").location + 7
+        let c = Completion.context(text: t, caret: caret, path: "f", language: "Plain Text", maxBefore: 30, maxAfter: 20)
+        #expect(c.prefix.hasSuffix("line 25"))
+        #expect(c.prefix.hasPrefix("line "))
+        #expect(c.linePrefix == "line 25")
+        #expect(c.suffix.hasPrefix("\nline 26"))
+        #expect(c.suffix.hasSuffix("\n"))
+    }
+
+    @Test func cleanMakesRepliesInsertable() {
+        let c = ctx("func f() {\n    let total = ", "\n}\n")
+        #expect(Completion.clean("xs.reduce(0, +)", context: c) == "xs.reduce(0, +)")
+        // Echo of the typed line, fences, trailing blank lines.
+        #expect(Completion.clean("```swift\n    let total = xs.reduce(0, +)\n```\n", context: c) == "xs.reduce(0, +)")
+        #expect(Completion.clean("let total = 1\n\n", context: c) == "1")
+        // A closing brace that is already after the caret.
+        #expect(Completion.clean("0\n    return total\n}", context: c) == "0\n    return total")
+        #expect(Completion.clean("  \n\n", context: c) == "")
+        // Indentation already typed on a fresh line is not repeated.
+        let fresh = ctx("if x {\n    ", "\n}")
+        #expect(Completion.clean("    print(x)", context: fresh) == "print(x)")
+        // Long replies are cut.
+        let long = (1...20).map { "l\($0)" }.joined(separator: "\n")
+        #expect(Completion.clean(long, context: ctx("a")).components(separatedBy: "\n").count == Completion.maxLines)
+    }
+
+    @Test func requestAndDemo() async throws {
+        let c = ctx("let a = 1\n", "\n")
+        let r = Completion.request(model: "demo", context: c)
+        #expect(r.system?.hasPrefix(Completion.marker) == true)
+        #expect(r.messages[0].text.contains("<before_cursor>\nlet a = 1\n</before_cursor>"))
+        var reply = ""
+        for try await e in DemoProvider(chunkDelay: .zero).stream(r) { if case .textDelta(let t) = e { reply += t } }
+        #expect(Completion.clean(reply, context: c) == "// Suggested by the offline demo.\n// Tab accepts, Esc dismisses.")
+        #expect(ProviderConfig.defaults.first { $0.kind == .anthropic }?.autocompleteModel == "claude-haiku-5-5")
+        #expect(ProviderConfig.defaults.first { $0.kind == .claudeCode }?.autocompleteModel == nil)
+    }
+}

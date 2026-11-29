@@ -33,17 +33,20 @@ final class CairnTextView: NSTextView {
         let widthChanged = abs(newSize.width - frame.width) > 0.5
         super.setFrameSize(newSize)
         overlay.frame = bounds
-        if widthChanged, let c = controller, c.inline != nil || c.agentChanges.hasChanges {
+        if widthChanged, let c = controller, c.inline != nil || c.agentChanges.hasChanges || c.autocomplete.isShowing {
             DispatchQueue.main.async {
                 c.inline?.relayout()
                 c.agentChanges.render()
+                c.autocomplete.render()
             }
         }
     }
 
-    /// Esc in the editor cancels or rejects an inline edit.
+    /// Esc in the editor cancels or rejects an inline edit, or dismisses a suggestion.
     override func cancelOperation(_ sender: Any?) {
-        if let inline = controller?.inline { inline.reject() } else { super.cancelOperation(sender) }
+        if let inline = controller?.inline { inline.reject() }
+        else if controller?.autocomplete.dismiss() == true {}
+        else { super.cancelOperation(sender) }
     }
 
     /// The caret only shows (and blinks) when it would natively: key window,
@@ -63,6 +66,7 @@ final class CairnTextView: NSTextView {
 
     override func resignFirstResponder() -> Bool {
         let ok = super.resignFirstResponder()
+        if ok { controller?.autocomplete.dismiss() }
         DispatchQueue.main.async { self.windowStateChanged() }
         return ok
     }
@@ -113,6 +117,8 @@ final class CairnTextView: NSTextView {
     }
 
     override func insertTab(_ sender: Any?) {
+        // Tab accepts an autocomplete suggestion when one is showing.
+        if controller?.autocomplete.accept() == true { return }
         insertText("    ", replacementRange: selectedRange())
     }
 
