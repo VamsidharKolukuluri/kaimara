@@ -12,6 +12,8 @@ public enum AgentEvent: Sendable {
     /// Changes made since the turn's checkpoint, for per-hunk review.
     case review(TurnReview)
     case error(String)
+    /// Progress from an agent that runs itself (Claude Code), for display.
+    case activity(ProviderActivity)
     case turnFinished(turn: Int)
 }
 
@@ -206,6 +208,8 @@ public actor AgentSession {
                         content.append(.opaque(provider: p, block: b))
                     case .usage(let u):
                         stepUsage = stepUsage + u
+                    case .activity(let a):
+                        emit(.activity(a))
                     case .session, .stop:
                         break
                     }

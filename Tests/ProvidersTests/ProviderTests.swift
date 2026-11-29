@@ -203,17 +203,6 @@ import Testing
         #expect(throws: ProviderError.self) { try parseAll(ClaudeCodeStreamParser(), try Fixture.lines("claude-code-error.jsonl")) }
     }
 
-    @Test func argumentsIncludeResumeAfterFirstTurn() {
-        let p = ClaudeCodeProvider(executable: URL(fileURLWithPath: "/usr/bin/false"), workspace: URL(fileURLWithPath: "/tmp"))
-        let req = ChatRequest(model: "default", messages: [.user("first"), .assistant("ok"), .user("second")])
-        var args = p.arguments(for: req)
-        #expect(args[0] == "-p" && args[1] == "second")
-        #expect(args.contains("stream-json") && !args.contains("--resume") && !args.contains("--model"))
-        p.sessionID = "abc"
-        args = p.arguments(for: ChatRequest(model: "sonnet", messages: [.user("x")]))
-        #expect(args.contains("--resume") && args.contains("abc") && args.contains("sonnet"))
-    }
-
     @Test func processFailureSurfacesError() async throws {
         // `/usr/bin/false` exits immediately with no output.
         let p = ClaudeCodeProvider(executable: URL(fileURLWithPath: "/usr/bin/false"), workspace: URL(fileURLWithPath: "/tmp"))

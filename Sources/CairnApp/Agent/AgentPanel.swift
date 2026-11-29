@@ -31,11 +31,21 @@ struct AgentPanel: View {
                     .padding(12)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
+            if let perm = agent.pendingPermission {
+                PermissionCard(request: perm.0, answer: perm.1, agent: agent)
+                    .padding(12)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            if agent.isRunning && agent.pendingPermission == nil && agent.pendingApproval == nil {
+                StatusLine(agent: agent).transition(.opacity)
+            }
             Rectangle().fill(p.hairline).frame(height: 1)
             ContextChip(agent: agent, ws: agent.workspace, caret: agent.workspace.caret, terminal: agent.workspace.terminal)
             AgentInput(agent: agent)
         }
         .animation(Motion.quick, value: agent.pendingApproval?.0.id)
+        .animation(Motion.quick, value: agent.pendingPermission?.0.id)
+        .animation(Motion.quick, value: agent.isRunning)
     }
 
     private var providerBar: some View {
@@ -52,7 +62,7 @@ struct AgentPanel: View {
                 })
             }
             Spacer()
-            Text(agent.costText).font(.system(size: 11)).foregroundStyle(p.dim).monospacedDigit()
+            Text(agent.config.kind == .claudeCode ? agent.planUsageText : agent.costText).font(.system(size: 11)).foregroundStyle(p.dim).monospacedDigit()
                 .contentTransition(.numericText())
                 .animation(Motion.quick, value: agent.costText)
         }
@@ -69,7 +79,7 @@ struct AgentPanel: View {
                             ConnectCard(agent: agent)
                         }
                     }
-                    ForEach(agent.items) { item in
+                    ForEach(agent.items.filter { !agent.isNested($0) }) { item in
                         ChatItemView(item: item, agent: agent)
                             .id(item.id)
                             .transition(.opacity.combined(with: .move(edge: .bottom)))
@@ -125,11 +135,13 @@ struct ChatItemView: View {
         case .assistant(let t):
             AssistantMessage(text: t, agent: agent)
         case .tool(let call, let output):
-            ToolCard(call: call, output: output)
+            StepView(call: call, output: output, agent: agent)
         case .review(let r):
             ReviewCard(review: r, agent: agent)
         case .error(let e):
             Text(e).font(.system(size: 12)).foregroundStyle(Color(nsColor: p.lane(4))).textSelection(.enabled)
+        case .thinking(let t):
+            ThinkingView(text: t)
         }
     }
 }

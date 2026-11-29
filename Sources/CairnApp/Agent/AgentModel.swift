@@ -12,6 +12,8 @@ struct ChatItem: Identifiable {
         case tool(ToolCall, ToolOutput?)
         case review(TurnReview)
         case error(String)
+        /// What the model shared of its thinking (Claude Code).
+        case thinking(String)
     }
     let id = UUID()
     var kind: Kind
@@ -33,6 +35,16 @@ final class PanelApproval: ApprovalHandler, @unchecked Sendable {
     }
 }
 
+/// The running turn, for the status line ("✻ Thinking… (12s · esc to interrupt)").
+struct TurnActivity: Equatable {
+    enum Phase: Equatable { case working, thinking, tool(String), waiting }
+    var started: Date?
+    var phase: Phase = .working
+    var thinkingTokens = 0
+    var outputTokens = 0
+    var model: String?
+}
+
 @MainActor
 final class AgentModel: ObservableObject {
     unowned let workspace: WorkspaceModel
@@ -43,6 +55,20 @@ final class AgentModel: ObservableObject {
     @Published var providers: [ProviderConfig]
     @Published var selectedID: String { didSet { UserDefaults.standard.set(selectedID, forKey: "agent.provider"); session = nil } }
     @Published var pendingApproval: (ApprovalRequest, (Bool) -> Void)?
+    /// A permission question from Claude Code, answered in the panel as in its terminal UI.
+    @Published var pendingPermission: (PermissionRequest, (PermissionDecision) -> Void)?
+    /// Live progress of the running turn (the status line under the transcript).
+    @Published private(set) var activity = TurnActivity()
+    /// Plan usage reported by Claude Code (subscription windows).
+    @Published private(set) var rateLimit: RateLimit?
+    /// Slash commands Claude Code offers (built-in, custom, skills).
+    @Published private(set) var claudeCommands: [String] = []
+    /// Tool calls made inside a subagent, by call id → parent call id.
+    @Published private(set) var toolParents: [String: String] = [:]
+    /// The Claude Code process for this conversation (kept across turns).
+    private var claudeProvider: ClaudeCodeProvider?
+    /// Claude Code's session id, carried across a provider rebuild or a resume.
+    private var claudeSessionID: String?
     /// Exact commands the user said to run without asking again, this session.
     @Published var alwaysAllowed: Set<String> = []
     /// Agent edits and runs commands; Plan and Ask only read.
@@ -123,14 +149,22 @@ final class AgentModel: ObservableObject {
     func send(_ prompt: String) {
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isRunning else { return }
+        // Cairn's own commands; anything else starting with "/" goes to Claude Code as typed.
         if text.hasPrefix("/"), runSlashCommand(text) { return }
         let cfg = config
-        // The Claude Code CLI enforces read-only itself (plan permission mode): rebuild it when that changes.
-        if cfg.kind == .claudeCode, session != nil, sessionReadOnly != !mode.canEdit { session = nil }
+        // Claude Code switches mode in place (plan ↔ default), as Shift-Tab does in its terminal.
+        claudeProvider?.permissionMode = mode.canEdit ? "default" : "plan"
         do {
             if session == nil {
                 sessionReadOnly = !mode.canEdit
                 let provider = try cfg.makeProvider(secrets: secrets, workspace: workspace.root, readOnly: sessionReadOnly)
+                claudeProvider?.shutdown()
+                claudeProvider = nil
+                if let cc = provider as? ClaudeCodeProvider {
+                    cc.sessionID = claudeSessionID
+                    cc.permissionHandler = { [weak self] req in await self?.askPermission(req) ?? .deny(message: "Cairn closed.") }
+                    claudeProvider = cc
+                }
                 var tools = ToolRegistry()
                 // Approved commands run in the terminal panel, in plain view.
                 tools.register(RunCommandTool(timeout: 600, runner: TerminalCommandRunner(terminal: workspace.terminal)))
@@ -154,12 +188,15 @@ final class AgentModel: ObservableObject {
         lastTurnMode = mode
         let restore = pendingRestore
         pendingRestore = nil
+        activity = TurnActivity(started: Date())
         runTask = Task {
             await session.setMode(mode)
             if let r = restore { await session.restore(r.messages, turn: r.turns) }
             for await event in session.send(text, context: context.isEmpty ? nil : context) { handle(event) }
             flushText()
             isRunning = false
+            activity = TurnActivity()
+            if let id = claudeProvider?.sessionID { claudeSessionID = id }
             loadCheckpoints()
             workspace.scheduleStatus()
             await saveConversation(session: session, firstPrompt: text)
@@ -178,6 +215,7 @@ final class AgentModel: ObservableObject {
         c.updated = Date()
         c.providerID = config.id
         c.model = config.model
+        if let id = claudeSessionID { c.externalSessionID = id }
         c.transcript = items.compactMap { item -> Conversation.Entry? in
             switch item.kind {
             case .user(let t): .user(t)
@@ -185,6 +223,7 @@ final class AgentModel: ObservableObject {
             case .tool(let call, let out): .tool(call, out)
             case .error(let e): .error(e)
             case .review(let r): .changes(turn: r.turn, files: r.files.map(\.path))
+            case .thinking: nil
             }
         }
         conversation = c
@@ -199,6 +238,9 @@ final class AgentModel: ObservableObject {
         guard !isRunning, let c = try? conversationStore.load(id) else { return }
         stop()
         conversation = c
+        claudeSessionID = c.externalSessionID
+        claudeProvider?.sessionID = c.externalSessionID
+        claudeProvider?.shutdown()
         accepted = []; pending = [:]
         items = c.transcript.map { e in
             switch e {
@@ -361,6 +403,11 @@ final class AgentModel: ObservableObject {
     func newConversation() {
         stop()
         conversation = nil
+        // A new Claude Code session too (the old one stays resumable from history).
+        claudeSessionID = nil
+        claudeProvider?.shutdown()
+        claudeProvider?.sessionID = nil
+        toolParents = [:]
         pendingRestore = ([], 0)
         items = []
         accepted = []
@@ -382,6 +429,7 @@ final class AgentModel: ObservableObject {
             }
         case .toolCall(let c):
             flushText()
+            activity.phase = .tool(c.name)
             items.append(ChatItem(kind: .tool(c, nil)))
         case .toolResult(let id, let output):
             if let i = items.lastIndex(where: { if case .tool(let c, _) = $0.kind { return c.id == id }; return false }),
@@ -391,8 +439,9 @@ final class AgentModel: ObservableObject {
                 // Claude Code reports results for tool calls it ran itself.
                 items.append(ChatItem(kind: .tool(ToolCall(id: id, name: "tool", input: .null), output)))
             }
-        case .usage(_, let m):
+        case .usage(let u, let m):
             meter = m
+            activity.outputTokens += u.outputTokens
         case .review(let r):
             flushText()
             pending[r.turn] = r.files
@@ -403,6 +452,64 @@ final class AgentModel: ObservableObject {
             items.append(ChatItem(kind: .error(e)))
         case .turnFinished:
             flushText()
+        case .activity(let a):
+            apply(a)
+        }
+    }
+
+    private func apply(_ a: ProviderActivity) {
+        switch a {
+        case .requesting:
+            activity.phase = .working
+        case .thinking(let n):
+            activity.phase = .thinking
+            activity.thinkingTokens = max(activity.thinkingTokens, n)
+        case .thinkingText(let t):
+            flushText()
+            if case .thinking(let old)? = items.last?.kind { items[items.count - 1].kind = .thinking(old + t) }
+            else { items.append(ChatItem(kind: .thinking(t))) }
+        case .rateLimit(let r):
+            rateLimit = r
+        case .commands(let c):
+            claudeCommands = c
+        case .model(let m):
+            activity.model = m
+        case .permission:
+            break
+        case .toolParent(let id, let parent):
+            toolParents[id] = parent
+        }
+    }
+
+    /// For a Claude plan: how much of the current usage window is used
+    /// (cost in dollars means little on a subscription).
+    var planUsageText: String {
+        guard let r = rateLimit else { return "" }
+        let window = ["five_hour": "5-hour", "seven_day": "weekly", "seven_day_opus": "weekly Opus"][r.window] ?? r.window
+        if let u = r.utilization { return "\(Int((u * 100).rounded()))% of \(window) limit" }
+        return r.status == "allowed" ? "" : "\(window) limit reached"
+    }
+
+    /// Steps a subagent took inside the Task call `id`.
+    func children(of id: String) -> [ChatItem] {
+        items.filter { if case .tool(let c, _) = $0.kind { return toolParents[c.id] == id }; return false }
+    }
+
+    /// Whether an item is drawn under its parent Task instead of at the top level.
+    func isNested(_ item: ChatItem) -> Bool {
+        if case .tool(let c, _) = item.kind { return toolParents[c.id] != nil }
+        return false
+    }
+
+    /// Shows Claude Code's permission question and waits for the answer.
+    private func askPermission(_ req: PermissionRequest) async -> PermissionDecision {
+        await withCheckedContinuation { cont in
+            activity.phase = .waiting
+            pendingPermission = (req, { [weak self] decision in
+                self?.pendingPermission = nil
+                self?.activity.phase = .working
+                cont.resume(returning: decision)
+            })
         }
     }
 

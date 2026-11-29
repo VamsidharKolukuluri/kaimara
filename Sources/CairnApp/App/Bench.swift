@@ -660,6 +660,33 @@ enum Bench {
             ws.agent.mode = .agent
             ws.agent.newConversation()
         }
+        // A real Claude Code turn (uses the signed-in plan; Haiku): the
+        // permission card, then the finished steps. Settings are restored after.
+        if let prompt = env["CAIRN_SHOT_CLAUDE"] {
+            let agent = ws.agent
+            let (oldID, oldModel) = (agent.selectedID, agent.providers.first { $0.id == "claude-code" }?.model)
+            ws.rightPanel = .agent
+            agent.selectedID = "claude-code"
+            agent.setModel(env["CAIRN_SHOT_CLAUDE_MODEL"] ?? "haiku")
+            agent.mode = .agent
+            agent.newConversation()
+            await wait(0.5)
+            agent.send(prompt)
+            if await waitUntil(90, { agent.pendingPermission != nil }) {
+                await wait(0.4)
+                await shot("claude-permission")
+                agent.pendingPermission?.1(.allow(remember: []))
+            }
+            _ = await waitUntil(90) {
+                if agent.pendingPermission != nil { agent.pendingPermission?.1(.allow(remember: [])) }
+                return !agent.isRunning
+            }
+            await wait(0.6)
+            await shot("claude-done")
+            agent.newConversation()
+            if let oldModel { agent.setModel(oldModel) }
+            agent.selectedID = oldID
+        }
         // Find in the open file.
         if let q = env["CAIRN_SHOT_FIND"], let f = env["CAIRN_SHOT_FIND_FILE"] {
             ws.rightPanel = nil

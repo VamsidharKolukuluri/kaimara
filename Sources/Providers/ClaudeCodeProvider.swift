@@ -1,91 +1,279 @@
 import Foundation
 
-/// Drives the Claude Code CLI (`claude -p --output-format stream-json`) in the
-/// workspace directory. Claude Code runs its own tool loop and edits files
-/// itself, so this provider reports `executesToolsItself` and the agent only
-/// displays its tool activity. Checkpoints and review still apply: the turn
-/// is snapshotted before the CLI starts and its edits are diffed afterwards.
+/// A question Claude Code asks before using a tool (write a file, run a
+/// command…), answered by the host the way the terminal asks the user.
+public struct PermissionRequest: Sendable, Equatable, Identifiable {
+    public let id: String
+    public let toolName: String
+    public let input: JSONValue
+    /// Short description from Claude Code (e.g. the file name).
+    public let description: String?
+    /// Ready-made "don't ask again" rules or modes Claude Code suggests.
+    public let suggestions: [JSONValue]
+    public let toolUseID: String?
+    public init(id: String, toolName: String, input: JSONValue, description: String? = nil,
+                suggestions: [JSONValue] = [], toolUseID: String? = nil) {
+        self.id = id; self.toolName = toolName; self.input = input; self.description = description
+        self.suggestions = suggestions; self.toolUseID = toolUseID
+    }
+}
+
+public enum PermissionDecision: Sendable, Equatable {
+    /// Allow; `remember` are suggestions to apply (e.g. accept edits for the session).
+    case allow(remember: [JSONValue])
+    /// Deny, telling Claude why or what to do instead.
+    case deny(message: String)
+}
+
+/// Drives Claude Code the way the editor extensions do: one long-running
+/// `claude -p --input-format stream-json --output-format stream-json`
+/// process per conversation, messages written to its stdin, its events read
+/// from stdout. Permission prompts come back to the host
+/// (`--permission-prompt-tool stdio`), Esc interrupts the turn without ending
+/// the session, and the permission mode changes in place. Claude Code runs
+/// its own tools and edits files itself (`executesToolsItself`); Cairn shows
+/// the activity and still checkpoints and reviews each turn.
 public final class ClaudeCodeProvider: ChatProvider, @unchecked Sendable {
     public let providerID = "claude-code"
     public var executesToolsItself: Bool { true }
 
     public let executable: URL
     public let workspace: URL
-    /// Passed as `--permission-mode`. `acceptEdits` lets it edit files
-    /// without prompting (there is no TTY to prompt on); other tools such as
-    /// Bash are denied unless allowed via `extraArguments`.
-    public var permissionMode: String
     public var extraArguments: [String]
+    /// Answers permission prompts. Without one, anything that asks is denied.
+    public var permissionHandler: (@Sendable (PermissionRequest) async -> PermissionDecision)?
 
     private let lock = NSLock()
     private var _sessionID: String?
+    private var _permissionMode: String
+    private var _appliedMode: String?
+    private var _process: Process?
+    private var _stdin: FileHandle?
+    private var _lines: AsyncThrowingStream<String, Error>.Iterator?
+    private var _stderr = ""
+    /// The turn reading output now; the next one waits for it.
+    private var _turn: Task<Void, Never>?
+
     public var sessionID: String? {
         get { lock.lock(); defer { lock.unlock() }; return _sessionID }
         set { lock.lock(); _sessionID = newValue; lock.unlock() }
     }
 
-    public init(executable: URL, workspace: URL, permissionMode: String = "acceptEdits", extraArguments: [String] = []) {
+    /// `default` (ask before edits and commands, as in the terminal),
+    /// `acceptEdits`, `plan` or `bypassPermissions`. Applied before the next message.
+    public var permissionMode: String {
+        get { lock.lock(); defer { lock.unlock() }; return _permissionMode }
+        set { lock.lock(); _permissionMode = newValue; lock.unlock() }
+    }
+
+    public var isRunning: Bool { lock.lock(); defer { lock.unlock() }; return _process?.isRunning == true }
+
+    public init(executable: URL, workspace: URL, permissionMode: String = "default", extraArguments: [String] = []) {
         self.executable = executable; self.workspace = workspace
-        self.permissionMode = permissionMode; self.extraArguments = extraArguments
+        self._permissionMode = permissionMode; self.extraArguments = extraArguments
     }
 
     public static func locate() -> URL? { locateExecutable("claude") }
 
-    /// Command-line arguments for one turn.
-    public func arguments(for request: ChatRequest) -> [String] {
-        let prompt = request.messages.last { $0.role == .user }?.text ?? ""
-        var args = ["-p", prompt, "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+    /// Arguments that start the session process.
+    public func arguments(model: String, system: String?) -> [String] {
+        var args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+                    "--include-partial-messages", "--permission-prompt-tool", "stdio",
                     "--permission-mode", permissionMode]
-        let model = request.model.trimmingCharacters(in: .whitespaces)
+        let model = model.trimmingCharacters(in: .whitespaces)
         if !model.isEmpty && model != "default" { args += ["--model", model] }
-        if let s = request.system, !s.isEmpty { args += ["--append-system-prompt", s] }
+        if let system, !system.isEmpty { args += ["--append-system-prompt", system] }
         if let sessionID { args += ["--resume", sessionID] }
         return args + extraArguments
     }
 
-    public func stream(_ request: ChatRequest) -> AsyncThrowingStream<StreamEvent, Error> {
-        let args = arguments(for: request)
-        return AsyncThrowingStream { continuation in
-            let process = Process()
-            process.executableURL = executable
-            process.arguments = args
-            process.currentDirectoryURL = workspace
-            var env = ProcessInfo.processInfo.environment
-            env["PATH"] = (env["PATH"].map { $0 + ":" } ?? "") + "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
-            env.merge(CairnProfile.cliEnvironment) { _, new in new }
-            process.environment = env
-            let out = Pipe(), err = Pipe()
-            process.standardOutput = out
-            process.standardError = err
-            process.standardInput = FileHandle.nullDevice
+    /// The JSON line that sends one user message.
+    public static func userMessageLine(_ text: String) -> String {
+        JSONValue.object(["type": .string("user"),
+                          "message": .object(["role": .string("user"), "content": .string(text)])]).serialized()
+    }
 
-            let task = Task { [weak self] in
-                var parser = ClaudeCodeStreamParser()
+    /// The JSON line answering a permission prompt.
+    public static func permissionResponseLine(requestID: String, input: JSONValue, decision: PermissionDecision) -> String {
+        let body: JSONValue
+        switch decision {
+        case .allow(let remember):
+            var o: [String: JSONValue] = ["behavior": .string("allow"), "updatedInput": input]
+            if !remember.isEmpty { o["updatedPermissions"] = .array(remember) }
+            body = .object(o)
+        case .deny(let message):
+            body = .object(["behavior": .string("deny"), "message": .string(message.isEmpty ? "The user declined." : message)])
+        }
+        return JSONValue.object(["type": .string("control_response"),
+                                 "response": .object(["subtype": .string("success"), "request_id": .string(requestID),
+                                                      "response": body])]).serialized()
+    }
+
+    static func controlRequestLine(_ subtype: String, _ extra: [String: JSONValue] = [:]) -> String {
+        var req = extra
+        req["subtype"] = .string(subtype)
+        return JSONValue.object(["type": .string("control_request"), "request_id": .string(UUID().uuidString),
+                                 "request": .object(req)]).serialized()
+    }
+
+    // MARK: Process
+
+    private func ensureProcess(model: String, system: String?) throws {
+        lock.lock()
+        let running = _process?.isRunning == true
+        lock.unlock()
+        if running { return }
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = arguments(model: model, system: system)
+        process.currentDirectoryURL = workspace
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = (env["PATH"].map { $0 + ":" } ?? "") + "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+        env.merge(CairnProfile.cliEnvironment) { _, new in new }
+        process.environment = env
+        let inPipe = Pipe(), out = Pipe(), err = Pipe()
+        process.standardInput = inPipe
+        process.standardOutput = out
+        process.standardError = err
+        // Lines from stdout, shared across turns.
+        let (stream, cont) = AsyncThrowingStream<String, Error>.makeStream()
+        Task.detached {
+            do { for try await line in out.fileHandleForReading.bytes.lines { cont.yield(line) } } catch {}
+            cont.finish()
+        }
+        err.fileHandleForReading.readabilityHandler = { [weak self] h in
+            let d = h.availableData
+            // Empty means the end: stop listening, or this fires in a tight loop.
+            if d.isEmpty { h.readabilityHandler = nil; return }
+            guard let self else { return }
+            self.lock.lock()
+            self._stderr = String((self._stderr + String(decoding: d, as: UTF8.self)).suffix(2000))
+            self.lock.unlock()
+        }
+        try process.run()
+        lock.lock()
+        _process = process
+        _stdin = inPipe.fileHandleForWriting
+        _lines = stream.makeAsyncIterator()
+        _appliedMode = _permissionMode
+        lock.unlock()
+        write(Self.controlRequestLine("initialize"))
+    }
+
+    private func write(_ line: String) {
+        let h = lock.withLock { _stdin }
+        try? h?.write(contentsOf: Data((line + "\n").utf8))
+    }
+
+    private func nextLine() async throws -> String? {
+        guard var it = lock.withLock({ _lines }) else { return nil }
+        let line = try await it.next()
+        lock.withLock { _lines = it }
+        return line
+    }
+
+    /// Ends the session process (a new one resumes the same session).
+    public func shutdown() {
+        lock.lock()
+        let p = _process
+        try? _stdin?.close()
+        _process = nil; _stdin = nil; _lines = nil
+        lock.unlock()
+        if p?.isRunning == true { p?.terminate() }
+    }
+
+    /// Esc: stops the current turn; the session stays open.
+    public func interrupt() {
+        guard isRunning else { return }
+        write(Self.controlRequestLine("interrupt"))
+    }
+
+    deinit { shutdown() }
+
+    // MARK: Turns
+
+    public func stream(_ request: ChatRequest) -> AsyncThrowingStream<StreamEvent, Error> {
+        let prompt = request.messages.last { $0.role == .user }?.text ?? ""
+        return AsyncThrowingStream { continuation in
+            let stopped = Flag()
+            // Detached and never cancelled: reading the shared output must not
+            // be cut off mid-turn. A stop sets the flag; the turn then
+            // interrupts Claude Code and reads on, quietly, to its result.
+            let previous = lock.withLock { _turn }
+            let turn = Task.detached { [weak self] in
+                await previous?.value
+                guard let self else { continuation.finish(); return }
                 do {
-                    try process.run()
-                    for try await line in out.fileHandleForReading.bytes.lines {
-                        for e in try parser.consume(line: line) {
-                            if case .session(let id) = e { self?.sessionID = id }
-                            continuation.yield(e)
-                        }
-                    }
-                    process.waitUntilExit()
-                    let stderr = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-                    if !parser.sawResult {
-                        throw ProviderError.process("claude exited with status \(process.terminationStatus) without a result. \(stderr.prefix(800))")
-                    }
-                    for e in try parser.finish() { continuation.yield(e) }
+                    try await self.runTurn(prompt: prompt, request: request, stopped: stopped) { continuation.yield($0) }
                     continuation.finish()
                 } catch {
-                    if process.isRunning { process.terminate() }
                     continuation.finish(throwing: error)
                 }
             }
-            continuation.onTermination = { _ in
-                task.cancel()
-                if process.isRunning { process.terminate() }
+            lock.withLock { _turn = turn }
+            continuation.onTermination = { [weak self] reason in
+                guard case .cancelled = reason, !stopped.isSet else { return }
+                stopped.set()
+                self?.interrupt()
             }
         }
+    }
+
+    private func runTurn(prompt: String, request: ChatRequest, stopped: Flag,
+                         yield: (StreamEvent) -> Void) async throws {
+        if stopped.isSet { return }
+        try ensureProcess(model: request.model, system: request.system)
+        // A mode change since the last message (Plan ↔ Agent).
+        let (mode, applied) = lock.withLock { () -> (String, String?) in
+            let m = _permissionMode, a = _appliedMode
+            _appliedMode = m
+            return (m, a)
+        }
+        if mode != applied { write(Self.controlRequestLine("set_permission_mode", ["mode": .string(mode)])) }
+        write(Self.userMessageLine(prompt))
+        var parser = ClaudeCodeStreamParser()
+        while let line = try await nextLine() {
+            if let req = Self.permissionRequest(in: line) {
+                let decision = stopped.isSet ? .deny(message: "Interrupted.")
+                    : await permissionHandler?(req) ?? .deny(message: "No one is here to approve this.")
+                write(Self.permissionResponseLine(requestID: req.id, input: req.input, decision: decision))
+                if !stopped.isSet {
+                    if case .allow = decision { yield(.activity(.permission(toolUseID: req.toolUseID, allowed: true))) }
+                    else { yield(.activity(.permission(toolUseID: req.toolUseID, allowed: false))) }
+                }
+                continue
+            }
+            let events = try parser.consume(line: line)
+            if !stopped.isSet {
+                for e in events {
+                    if case .session(let id) = e { sessionID = id }
+                    yield(e)
+                }
+            }
+            if parser.sawResult { break }
+        }
+        if stopped.isSet { return }
+        if !parser.sawResult {
+            let (err, status) = lock.withLock { () -> (String, Int32?) in
+                (_stderr, _process?.isRunning == false ? _process?.terminationStatus : nil)
+            }
+            shutdown()
+            throw ProviderError.process("Claude Code stopped\(status.map { " (exit status \($0))" } ?? "") without finishing the turn. \(err.suffix(800))")
+        }
+        for e in try parser.finish() { yield(e) }
+    }
+
+    /// A `can_use_tool` control request, if `line` is one.
+    public static func permissionRequest(in line: String) -> PermissionRequest? {
+        guard line.contains("control_request"), let o = try? JSONValue.parse(line),
+              o["type"]?.stringValue == "control_request",
+              o["request"]?["subtype"]?.stringValue == "can_use_tool",
+              let id = o["request_id"]?.stringValue else { return nil }
+        let r = o["request"]
+        return PermissionRequest(id: id, toolName: r?["tool_name"]?.stringValue ?? "tool",
+                                 input: r?["input"] ?? .object([:]), description: r?["description"]?.stringValue,
+                                 suggestions: r?["permission_suggestions"]?.arrayValue ?? [],
+                                 toolUseID: r?["tool_use_id"]?.stringValue)
     }
 }
 
@@ -106,18 +294,46 @@ public struct ClaudeCodeStreamParser: StreamParser {
     public mutating func consume(line: String) throws -> [StreamEvent] {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         guard trimmed.hasPrefix("{"), let event = try? JSONValue.parse(trimmed) else { return [] }
+        // Events from a subagent (inside a Task call) carry their parent's id.
+        let parent = event["parent_tool_use_id"]?.stringValue
         switch event["type"]?.stringValue {
         case "system":
-            if event["subtype"]?.stringValue == "init", let id = event["session_id"]?.stringValue { return [.session(id: id)] }
-            return []
+            switch event["subtype"]?.stringValue {
+            case "init":
+                var out: [StreamEvent] = []
+                if let id = event["session_id"]?.stringValue { out.append(.session(id: id)) }
+                if let cmds = event["slash_commands"]?.arrayValue { out.append(.activity(.commands(cmds.compactMap(\.stringValue)))) }
+                if let m = event["model"]?.stringValue { out.append(.activity(.model(m))) }
+                return out
+            case "status":
+                return event["status"]?.stringValue == "requesting" ? [.activity(.requesting)] : []
+            case "thinking_tokens":
+                return [.activity(.thinking(estimatedTokens: event["estimated_tokens"]?.intValue ?? 0))]
+            default:
+                return []
+            }
+        case "rate_limit_event":
+            let info = event["rate_limit_info"]
+            let window = info?["rateLimitType"]?.stringValue ?? "five_hour"
+            let util = info?["unifiedWindows"]?[window]?["utilization"]?.doubleValue ?? info?["utilization"]?.doubleValue
+            let reset = (info?["resetsAt"]?.doubleValue).map { Date(timeIntervalSince1970: $0) }
+            return [.activity(.rateLimit(RateLimit(window: window, utilization: util, resetsAt: reset,
+                                                   status: info?["status"]?.stringValue ?? "allowed")))]
         case "stream_event":
+            guard parent == nil else { return [] }
             let e = event["event"]
             switch e?["type"]?.stringValue {
             case "message_start": streamedMessageText = false
+            case "content_block_start":
+                if e?["content_block"]?["type"]?.stringValue == "thinking" { return [.activity(.thinking(estimatedTokens: 0))] }
             case "content_block_delta":
-                if e?["delta"]?["type"]?.stringValue == "text_delta", let t = e?["delta"]?["text"]?.stringValue {
+                let d = e?["delta"]
+                if d?["type"]?.stringValue == "text_delta", let t = d?["text"]?.stringValue {
                     streamedMessageText = true
                     return [.textDelta(t)]
+                }
+                if d?["type"]?.stringValue == "thinking_delta", let t = d?["thinking"]?.stringValue, !t.isEmpty {
+                    return [.activity(.thinkingText(t))]
                 }
             default: break
             }
@@ -127,11 +343,12 @@ public struct ClaudeCodeStreamParser: StreamParser {
             for block in event["message"]?["content"]?.arrayValue ?? [] {
                 switch block["type"]?.stringValue {
                 case "text":
-                    if !streamedMessageText, let t = block["text"]?.stringValue { out.append(.textDelta(t)) }
+                    if parent == nil, !streamedMessageText, let t = block["text"]?.stringValue { out.append(.textDelta(t)) }
                 case "tool_use":
                     let id = block["id"]?.stringValue ?? UUID().uuidString
                     let name = block["name"]?.stringValue ?? "tool"
                     toolNames[id] = name
+                    if let parent { out.append(.activity(.toolParent(toolUseID: id, parentID: parent))) }
                     out.append(.toolCall(ToolCall(id: id, name: name, input: block["input"] ?? .object([:]))))
                 default: break
                 }
@@ -146,7 +363,7 @@ public struct ClaudeCodeStreamParser: StreamParser {
                                                           isError: block["is_error"]?.boolValue ?? false)))
             }
             // A new assistant message follows tool results.
-            streamedMessageText = false
+            if parent == nil { streamedMessageText = false }
             return out
         case "result":
             sawResult = true
@@ -191,4 +408,12 @@ public func locateExecutable(_ name: String) -> URL? {
         if FileManager.default.isExecutableFile(atPath: p) { return URL(fileURLWithPath: p) }
     }
     return nil
+}
+
+/// A one-way switch shared between threads.
+final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var isSet: Bool { lock.withLock { value } }
+    func set() { lock.withLock { value = true } }
 }

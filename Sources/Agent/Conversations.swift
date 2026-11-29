@@ -22,6 +22,8 @@ public struct Conversation: Codable, Identifiable, Sendable, Equatable {
     public var turns: Int
     public var messages: [ChatMessage]
     public var transcript: [Entry]
+    /// Claude Code's own session id, so a resumed conversation continues there.
+    public var externalSessionID: String?
 
     public init(id: UUID = UUID(), title: String, created: Date = Date(), updated: Date = Date(), providerID: String,
                 model: String, turns: Int, messages: [ChatMessage], transcript: [Entry]) {

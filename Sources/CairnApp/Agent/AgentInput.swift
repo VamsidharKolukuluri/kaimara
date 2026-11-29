@@ -32,7 +32,14 @@ struct AgentInput: View {
             return FuzzyMatch.rank(q, agent.fileList, limit: 8) { $0 }.map { .file($0.0) }
         }
         if t.hasPrefix("/"), t.startIndex == agent.draft.startIndex {
-            return AgentModel.slashCommands.filter { $0.name.hasPrefix(t.lowercased()) }.map { .command($0.name, $0.help) }
+            let ours = AgentModel.slashCommands.filter { $0.name.hasPrefix(t.lowercased()) }.map { Suggestion.command($0.name, $0.help) }
+            // With Claude, its own commands too (built-in, custom, skills), as in its terminal.
+            guard agent.config.kind == .claudeCode else { return ours }
+            let taken = Set(AgentModel.slashCommands.map(\.name))
+            let theirs = agent.claudeCommands.map { "/" + $0 }
+                .filter { $0.lowercased().hasPrefix(t.lowercased()) && !taken.contains($0) }
+                .prefix(30).map { Suggestion.command($0, "Claude Code") }
+            return Array((ours + theirs).prefix(40))
         }
         return []
     }
@@ -52,6 +59,12 @@ struct AgentInput: View {
                 .lineLimit(1...8)
                 .focused($focused)
                 .onSubmit(send)
+                .onKeyPress(.escape) {
+                    // Esc interrupts a running turn, as in Claude Code's terminal.
+                    guard agent.isRunning, agent.pendingPermission == nil else { return .ignored }
+                    agent.stop()
+                    return .handled
+                }
                 .onKeyPress(.upArrow) { move(-1, list) }
                 .onKeyPress(.downArrow) { move(1, list) }
                 .onKeyPress(.tab) { list.isEmpty ? .ignored : { accept(list[min(highlighted, list.count - 1)]); return .handled }() }

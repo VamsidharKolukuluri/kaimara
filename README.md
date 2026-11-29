@@ -279,12 +279,41 @@ and Gemini (Gemini CLI) are listed as coming next.
 
 | Provider | Needs | Notes |
 |---|---|---|
-| Claude (your plan) | signing in (Claude Code) | runs `claude -p --output-format stream-json` in the folder; Claude Code runs its own tools, Cairn shows them and still checkpoints the turn |
+| Claude (your plan) | signing in (Claude Code) | one live Claude Code session per conversation, like the editor extensions (see below) |
 | Anthropic API | API key | Messages API, streaming, tool use |
 | OpenAI API, DeepSeek, OpenRouter | API key | OpenAI-compatible chat completions |
 | Gemini API | API key | `streamGenerateContent` with function calling |
 | Ollama, LM Studio | nothing (on this Mac) | `http://localhost:11434/v1`, `http://localhost:1234/v1` |
 | Offline demo | nothing | deterministic; drives the real tool loop (lists, reads, edits a Markdown file) so you can try review and rewind offline |
+
+**Claude in Cairn works like Claude Code in the terminal** — Cairn keeps one
+`claude -p --input-format stream-json --output-format stream-json
+--permission-prompt-tool stdio` process per conversation and talks to it
+both ways, as the VS Code extension does:
+
+- Steps read as in the terminal: `● Bash(swift test)` then `⎿` and the first
+  lines of output (click for all), `Update(file)` with its diff, the todo
+  list as a checklist, a subagent's steps nested under its Task, and
+  "✻ Thinking" with whatever thinking the model shares.
+- A status line says what is actually happening, not a random verb:
+  "Running a command… (12s · ↓ 1.2k tokens · esc to interrupt)".
+- Permission questions come to Cairn: "Make this edit to src/a.swift?" with
+  the diff, or "Run this command?", answered with 1 *Yes*, 2 *Yes, and don't
+  ask again* (Claude Code's own suggestion: all edits this session, or a rule
+  such as `Bash(npm test)`), or 3 *No, and tell Claude what to do differently*.
+- **Esc** interrupts the turn; the session stays open for the next message.
+- **/** lists Claude Code's own commands too (`/compact`, `/init`, custom
+  commands, skills); they're passed through as typed.
+- Plan and Ask switch Claude Code's permission mode in place (`plan`), Agent
+  is its `default` mode (it asks before edits and commands).
+- The bar shows plan usage ("48% of 5-hour limit") instead of a dollar cost.
+- New Conversation starts a new Claude Code session; a saved conversation
+  resumes its own session (`--resume`). Every turn still gets a checkpoint
+  and the review card.
+
+`CAIRN_LIVE_CLAUDE=1 swift test --filter ClaudeCodeLive` checks this against
+the real `claude` (Haiku, a scratch folder): a permission prompt, a second
+message in the same session, and an interrupt.
 
 **A fresh profile** — `Scripts/fresh-app.sh` opens "Cairn (fresh)", a copy of
 the built app with its own bundle id: separate settings, keys (Keychain
@@ -315,7 +344,7 @@ Every module except the app target is covered by `swift test`.
 
 ## Tests
 
-`swift test` runs **206 tests** (Swift Testing), all offline, in about 3 s:
+`swift test` runs **213 tests** (Swift Testing), all offline, in about 3 s:
 
 - **GitKit** — porcelain v2 and diff parsing; stage/unstage/discard per hunk
   against temp repos (including paths with spaces and Unicode, binary files,

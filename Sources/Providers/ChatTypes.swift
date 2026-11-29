@@ -110,7 +110,39 @@ public enum StreamEvent: Sendable, Equatable {
     case usage(Usage)
     /// Provider-side session identifier (Claude Code), for resuming.
     case session(id: String)
+    /// What an agent that runs itself (Claude Code) is doing, for display.
+    case activity(ProviderActivity)
     case stop(StopReason)
+}
+
+/// Progress from an agent that runs its own loop, shown like its terminal UI.
+public enum ProviderActivity: Sendable, Equatable {
+    /// Waiting on the model.
+    case requesting
+    /// Thinking, with Claude Code's running estimate of thinking tokens.
+    case thinking(estimatedTokens: Int)
+    /// Visible thinking text, when the model shares it.
+    case thinkingText(String)
+    /// Plan usage (Claude subscription windows).
+    case rateLimit(RateLimit)
+    /// The slash commands the agent offers (built-in, custom, skills).
+    case commands([String])
+    case model(String)
+    /// A permission prompt was answered.
+    case permission(toolUseID: String?, allowed: Bool)
+    /// A tool call made by a subagent (Task) belongs under its parent call.
+    case toolParent(toolUseID: String, parentID: String)
+}
+
+public struct RateLimit: Sendable, Equatable {
+    /// e.g. "five_hour", "seven_day".
+    public var window: String
+    public var utilization: Double?
+    public var resetsAt: Date?
+    public var status: String
+    public init(window: String, utilization: Double?, resetsAt: Date?, status: String) {
+        self.window = window; self.utilization = utilization; self.resetsAt = resetsAt; self.status = status
+    }
 }
 
 public enum ProviderError: Error, Equatable, CustomStringConvertible, LocalizedError {

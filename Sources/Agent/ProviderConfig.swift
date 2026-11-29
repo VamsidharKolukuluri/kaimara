@@ -119,7 +119,7 @@ public struct ProviderConfig: Codable, Equatable, Identifiable, Sendable {
             guard let exe = ClaudeCodeProvider.locate() else {
                 throw ProviderError.process("Claude Code isn't installed. Open Settings › Accounts to install it and sign in.")
             }
-            return ClaudeCodeProvider(executable: exe, workspace: workspace, permissionMode: readOnly ? "plan" : "acceptEdits")
+            return ClaudeCodeProvider(executable: exe, workspace: workspace, permissionMode: readOnly ? "plan" : "default")
         }
     }
 
