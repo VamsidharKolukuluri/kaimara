@@ -46,6 +46,17 @@ public struct UsageMeter: Sendable, Equatable {
     public var hasUnpricedUsage: Bool { byModel.values.contains { $0.costUSD == nil && ($0.usage.inputTokens + $0.usage.outputTokens) > 0 } }
 }
 
+/// How much the agent may do in a turn, as in the editor extensions:
+/// `agent` edits files and runs commands (with approval); `plan` and `ask`
+/// only read (no checkpoint is needed), `plan` ending in a step-by-step plan.
+public enum AgentMode: String, CaseIterable, Sendable, Codable {
+    case agent, plan, ask
+    public var label: String { switch self { case .agent: "Agent"; case .plan: "Plan"; case .ask: "Ask" } }
+    public var canEdit: Bool { self == .agent }
+    /// Tools that only look.
+    public static let readOnlyTools: Set<String> = ["list_files", "read_file", "search_text"]
+}
+
 /// A provider-agnostic agent conversation over one workspace.
 ///
 /// Each `send` is one *turn*: the working tree is checkpointed first, the
@@ -63,6 +74,8 @@ public actor AgentSession {
     public private(set) var messages: [ChatMessage] = []
     public private(set) var meter = UsageMeter()
     public private(set) var turn = 0
+    public private(set) var mode: AgentMode = .agent
+    public func setMode(_ m: AgentMode) { mode = m }
     public let checkpoints: CheckpointStore?
 
     public init(workspace: Workspace, provider: ChatProvider, model: String, tools: ToolRegistry = ToolRegistry(),
@@ -98,11 +111,25 @@ public actor AgentSession {
         Use the tools to inspect files before changing them. Make changes only with propose_edit, \
         using an exact, unique old_string copied from read_file output without the line-number prefix. \
         A <context> block before the user's message says which file, lines and tabs they are looking at \
-        and what is uncommitted; "this", "here" and "the selection" refer to it. \
+        and what is uncommitted, plus <file> blocks for files the user @-mentioned; "this", "here" and \
+        "the selection" refer to it. \
         Edits are applied immediately and the user reviews each hunk afterwards; the working tree was \
         checkpointed before this turn, so the user can rewind. run_command needs the user's approval; \
-        prefer reading files over running commands. Keep replies short and concrete.
+        prefer reading files over running commands. Keep replies short and concrete.\(modeNote)
         """
+    }
+
+    private var modeNote: String {
+        switch mode {
+        case .agent: ""
+        case .plan: "\n\nPLAN MODE: do not change anything. Read what you need, then reply with a short, numbered plan of the changes (files, what changes, how to verify). The user will switch to Agent mode to carry it out."
+        case .ask: "\n\nASK MODE: do not change anything. Answer the question, reading files as needed, and point to file paths and line numbers."
+        }
+    }
+
+    /// The tools offered this turn: all of them, or only the ones that look.
+    var offeredTools: [ToolSpec] {
+        mode.canEdit ? tools.specs : tools.specs.filter { AgentMode.readOnlyTools.contains($0.name) }
     }
 
     /// Runs one turn. The stream finishes when the turn is complete.
@@ -119,7 +146,7 @@ public actor AgentSession {
         turn += 1
         let thisTurn = turn
         var checkpoint: Checkpoint?
-        if let checkpoints {
+        if let checkpoints, mode.canEdit {
             do {
                 let label = "Turn \(thisTurn): " + prompt.prefix(80)
                 checkpoint = try checkpoints.create(label: String(label))
@@ -152,7 +179,7 @@ public actor AgentSession {
         for _ in 0..<maxStepsPerTurn {
             try Task.checkCancellation()
             let request = ChatRequest(model: model, system: systemPrompt, messages: messages,
-                                      tools: provider.executesToolsItself ? [] : tools.specs, maxTokens: maxTokens)
+                                      tools: provider.executesToolsItself ? [] : offeredTools, maxTokens: maxTokens)
             var content: [ContentPart] = []
             var calls: [ToolCall] = []
             var stepUsage = Usage()
@@ -202,7 +229,9 @@ public actor AgentSession {
             for call in calls {
                 try Task.checkCancellation()
                 let output: ToolOutput
-                if let tool = tools.tool(named: call.name) {
+                if !mode.canEdit && !AgentMode.readOnlyTools.contains(call.name) {
+                    output = ToolOutput("Error: \(call.name) is not available in \(mode.label) mode; only reading is allowed.", isError: true)
+                } else if let tool = tools.tool(named: call.name) {
                     output = await tool.run(call, workspace: workspace, approval: approval)
                 } else {
                     output = ToolOutput("Error: unknown tool \(call.name)", isError: true)

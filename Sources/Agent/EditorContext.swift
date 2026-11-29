@@ -18,13 +18,27 @@ public struct EditorContext: Sendable, Equatable {
     public var changes: [String]
     /// The last lines of the terminal the user has open (title, text).
     public var terminal: (title: String, text: String)?
+    /// Files (or line ranges) the user @-mentioned.
+    public var attachments: [Attachment] = []
+
+    public struct Attachment: Sendable, Equatable {
+        public var path: String
+        public var firstLine: Int
+        public var text: String
+        public var truncated: Bool
+        public init(path: String, firstLine: Int, text: String, truncated: Bool = false) {
+            self.path = path; self.firstLine = firstLine; self.text = text; self.truncated = truncated
+        }
+    }
 
     public init(activeFile: String? = nil, language: String? = nil, caretLine: Int? = nil,
                 selection: (text: String, firstLine: Int)? = nil, excerpt: (text: String, firstLine: Int)? = nil,
-                openFiles: [String] = [], changes: [String] = [], terminal: (title: String, text: String)? = nil) {
+                openFiles: [String] = [], changes: [String] = [], terminal: (title: String, text: String)? = nil,
+                attachments: [Attachment] = []) {
         self.activeFile = activeFile; self.language = language; self.caretLine = caretLine
         self.selection = selection; self.excerpt = excerpt; self.openFiles = openFiles; self.changes = changes
         self.terminal = terminal
+        self.attachments = attachments
     }
 
     public static func == (a: EditorContext, b: EditorContext) -> Bool {
@@ -33,9 +47,10 @@ public struct EditorContext: Sendable, Equatable {
             && a.excerpt?.text == b.excerpt?.text && a.excerpt?.firstLine == b.excerpt?.firstLine
             && a.openFiles == b.openFiles && a.changes == b.changes
             && a.terminal?.title == b.terminal?.title && a.terminal?.text == b.terminal?.text
+            && a.attachments == b.attachments
     }
 
-    public var isEmpty: Bool { activeFile == nil && openFiles.isEmpty && changes.isEmpty && terminal == nil }
+    public var isEmpty: Bool { activeFile == nil && openFiles.isEmpty && changes.isEmpty && terminal == nil && attachments.isEmpty }
 
     /// Terminal output is capped separately, by lines and characters (the end is kept).
     public static let maxTerminalLines = 40
@@ -61,6 +76,7 @@ public struct EditorContext: Sendable, Equatable {
         }
         if !changes.isEmpty { parts.append("\(changes.count) changed \(changes.count == 1 ? "file" : "files")") }
         if terminal != nil { parts.append("terminal") }
+        if !attachments.isEmpty { parts.append(attachments.count == 1 ? "1 attached file" : "\(attachments.count) attached files") }
         return parts.joined(separator: " · ")
     }
 
@@ -92,6 +108,13 @@ public struct EditorContext: Sendable, Equatable {
             out.append("Last lines in the user's terminal (\(t.title)):")
             out.append(Self.tail(t.text))
         }
+        for a in attachments {
+            let n = Self.lineCount(a.text)
+            let range = a.firstLine == 1 && !a.truncated ? "" : " lines=\"\(a.firstLine)-\(a.firstLine + n - 1)\""
+            out.append("<file path=\"\(a.path)\"\(range)>")
+            out.append(Self.numbered(a.text, from: a.firstLine, cap: .max) + (a.truncated ? "\n    … (truncated)" : ""))
+            out.append("</file>")
+        }
         out.append("</context>")
         return out.joined(separator: "\n")
     }
@@ -108,14 +131,14 @@ public struct EditorContext: Sendable, Equatable {
     }
 
     /// Lines formatted like read_file output ("    12\tcode"), cut at the character cap.
-    static func numbered(_ text: String, from first: Int) -> String {
+    static func numbered(_ text: String, from first: Int, cap: Int = maxCodeCharacters) -> String {
         var lines = text.components(separatedBy: "\n")
         if text.hasSuffix("\n") { lines.removeLast() }
         var out: [String] = []
         var used = 0
         for (i, l) in lines.enumerated() {
             used += l.count + 8
-            if used > maxCodeCharacters { out.append("    … (\(lines.count - i) more lines)"); break }
+            if used > cap { out.append("    … (\(lines.count - i) more lines)"); break }
             out.append(String(repeating: " ", count: max(0, 6 - String(first + i).count)) + "\(first + i)\t\(l)")
         }
         return out.joined(separator: "\n")

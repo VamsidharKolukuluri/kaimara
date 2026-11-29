@@ -1,4 +1,5 @@
 import AppKit
+import Agent
 import SwiftTerm
 import GitKit
 import PDFKit
@@ -391,6 +392,36 @@ enum Bench {
         }
         try? FileManager.default.removeItem(at: outDir)
 
+        // 9. Agent like the editor extensions: slash commands, Plan mode, @-mentions, ⌘L.
+        agent.newConversation()
+        agent.selectedID = "demo"
+        agent.send("/plan")
+        check("/plan switches to Plan mode", agent.mode == .plan && agent.items.isEmpty)
+        let checkpointsBefore = agent.checkpoints.count
+        let readmeBefore = try? String(contentsOf: readme, encoding: .utf8)
+        agent.send("Add a short note to the README")
+        _ = await waitUntil(20) { !agent.isRunning && agent.items.count > 1 }
+        let planText = agent.items.compactMap { if case .assistant(let t) = $0.kind { return t }; return nil }.joined()
+        check("Plan mode answers with a plan", planText.contains("## Plan for README.md"))
+        check("Plan mode changes nothing and makes no checkpoint",
+              (try? String(contentsOf: readme, encoding: .utf8)) == readmeBefore && agent.checkpoints.count == checkpointsBefore)
+        check("a plan offers to be implemented", agent.lastTurnMode == .plan)
+        agent.send("/agent")
+        check("/agent switches back", agent.mode == .agent)
+        ws.open(file)
+        _ = await waitUntil(5) { ws.activeDocument?.controller != nil }
+        if let c = ws.activeDocument?.controller {
+            c.textView.setSelectedRange(NSRange(location: 0, length: (c.text as NSString).length))
+            agent.draft = ""
+            agent.addSelectionToChat()
+            check("⌘L puts the selection in the prompt as a mention", agent.draft.hasPrefix("@main.swift:1-") && ws.rightPanel == .agent)
+        }
+        var mentionCtx = EditorContext()
+        mentionCtx.attachments = Mentions.attachments(for: Mentions.parse("see @README.md"), in: Agent.Workspace(root: ws.root))
+        check("an @-mention attaches the file", mentionCtx.rendered().contains("<file path=\"README.md\">"))
+        agent.draft = ""
+        agent.newConversation()
+
         print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
         for d in ws.documents.values { d.isDirty = false }
         exit(failures == 0 ? 0 : 1)
@@ -484,6 +515,22 @@ enum Bench {
                 ws.activeDocument?.isDirty = false
             }
             Autocomplete.allowDemo = false
+        }
+        // The agent panel: a plan with a code block, then the @ file picker.
+        if env["CAIRN_SHOT_PLAN"] != nil {
+            ws.rightPanel = .agent
+            ws.agent.selectedID = "demo"
+            ws.agent.mode = .plan
+            ws.agent.send("Add a short note to the README")
+            _ = await waitUntil(20) { !ws.agent.isRunning && ws.agent.items.count > 1 }
+            await shot("agent-plan")
+            ws.agent.draft = "Explain @"
+            ws.agent.loadFileList()
+            ws.agent.focusRequest += 1
+            await shot("agent-mention")
+            ws.agent.draft = ""
+            ws.agent.mode = .agent
+            ws.agent.newConversation()
         }
         // LaTeX: source and the built preview side by side.
         if let tex = ws.tabs.first(where: { if case .document(let u) = $0.content { return u.pathExtension == "tex" }; return false }) {

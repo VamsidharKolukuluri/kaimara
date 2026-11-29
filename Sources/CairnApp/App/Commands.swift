@@ -26,13 +26,15 @@ struct CairnCommands: Commands {
             Divider()
             Button("Edit with Agent…") { app.workspace?.startInlineEdit() }
                 .keyboardShortcut("i")
+            Button("Add Selection to Chat") { app.workspace?.agent.addSelectionToChat() }
+                .keyboardShortcut("l")
             Toggle("Autocomplete", isOn: $autocomplete)
         }
         CommandMenu("Go") {
             Button("Command Palette…") { app.palette(.all) }.keyboardShortcut("k")
             Button("Command Palette ") { app.palette(.commands) }.keyboardShortcut("p", modifiers: [.command, .shift])
             Button("Open File…") { app.palette(.files) }.keyboardShortcut("p")
-            Button("Go to Line…") { app.palette(.goToLine) }.keyboardShortcut("l")
+            Button("Go to Line…") { app.palette(.goToLine) }.keyboardShortcut("g", modifiers: .control)
             Divider()
             Button("Next Tab") { app.workspace?.selectTab(offset: 1) }.keyboardShortcut("]", modifiers: [.command, .shift])
             Button("Previous Tab") { app.workspace?.selectTab(offset: -1) }.keyboardShortcut("[", modifiers: [.command, .shift])

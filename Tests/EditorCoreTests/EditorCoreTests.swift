@@ -71,7 +71,7 @@ import Testing
 @Suite struct HighlighterTests {
     let h = SyntaxHighlighter()
 
-    @Test(arguments: SourceLanguage.allCases.filter { $0 != .plainText })
+    @Test(arguments: SourceLanguage.allCases.filter { $0 != .plainText && $0 != .latex })
     func queriesCompile(_ lang: SourceLanguage) {
         #expect(h.queryCompiles(lang), "highlight query for \(lang) does not compile")
     }

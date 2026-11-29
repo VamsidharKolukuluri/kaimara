@@ -95,6 +95,19 @@ Revert. Marks follow the file on disk, so they hide while the buffer has
 unsaved edits and come back after a save; they never touch the text, undo
 history or dirty state.
 
+**Agent modes, mentions and commands** — like the editor extensions (Claude
+Code, Cursor, Codex): a switch under the prompt picks **Agent** (edits files,
+runs commands with approval), **Plan** (reads, then proposes a numbered plan;
+*Implement this plan* carries it out) or **Ask** (reads and answers). In Plan
+and Ask only the reading tools are offered, any other call is refused, and no
+checkpoint is made; the Claude Code CLI runs in its own plan mode. Type **@**
+for a file picker (fuzzy), or `@path:12-20` for lines; mentioned files are
+attached to the message. **⌘L** puts the selection in the prompt as such a
+mention. **/** lists commands: `/new`, `/agent`, `/plan`, `/ask`,
+`/model <name>`, `/review`, `/terminal`. Replies render Markdown (headings,
+lists, inline code) and code blocks have **Copy** and **Insert** (at the
+cursor, one undo step). Go to Line moved to ⌃G.
+
 **Editor context for the agent** — each message carries a short
 `<context>` block: the active file and caret line, the selected lines (or
 about 40 lines around the caret), numbered like `read_file` output, the open
@@ -248,7 +261,7 @@ Every module except the app target is covered by `swift test`.
 
 ## Tests
 
-`swift test` runs **180 tests** (Swift Testing), all offline, in about 3 s:
+`swift test` runs **185 tests** (Swift Testing), all offline, in about 3 s:
 
 - **GitKit** — porcelain v2 and diff parsing; stage/unstage/discard per hunk
   against temp repos (including paths with spaces and Unicode, binary files,
@@ -306,7 +319,10 @@ path creates the folders and opens the file, an existing name is refused, a
 rename moves the file and its tab follows, and ⌃⇥ / ⌃⇧⇥ switch tabs; then
 export: Markdown to PDF and HTML, no Export for code, a LaTeX file builds a
 preview, an error is reported on its line, the export is a real PDF, and
-nothing is built next to the source. All 72 steps pass. It brings the app to the front and types
+nothing is built next to the source; then the agent: `/plan` switches mode, a
+Plan turn answers with a plan, changes nothing and makes no checkpoint,
+`/agent` switches back, ⌘L puts the selection in the prompt as a mention, and
+an @-mention attaches the file. All 79 steps pass. It brings the app to the front and types
 into it, so leave the machine alone while it runs.
 
 ## Performance

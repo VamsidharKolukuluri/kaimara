@@ -154,7 +154,7 @@ struct CommandPalette: View {
         c += [
             .init(id: "c:save", kind: .command, title: "Save", shortcut: "⌘S") { ws.saveActive() },
             .init(id: "c:close", kind: .command, title: "Close Tab", shortcut: "⌘W") { ws.closeActive() },
-            .init(id: "c:line", kind: .command, title: "Go to Line…", shortcut: "⌘L") { query = ":" },
+            .init(id: "c:line", kind: .command, title: "Go to Line…", shortcut: "⌃G") { query = ":" },
             .init(id: "c:find", kind: .command, title: "Find in File", shortcut: "⌘F") {
                 let item = NSMenuItem(); item.tag = Int(NSFindPanelAction.showFindPanel.rawValue)
                 ws.activeDocument?.controller?.textView.performFindPanelAction(item)
@@ -165,6 +165,13 @@ struct CommandPalette: View {
             .init(id: "c:history", kind: .command, title: "Git History", shortcut: "⇧⌘H") { ws.show(.history) },
             .init(id: "c:newconv", kind: .command, title: "Agent: New Conversation") { ws.agent.newConversation() },
             .init(id: "c:review", kind: .command, title: "Review Agent Changes", shortcut: "⇧⌘R") { ws.show(.agentChanges) },
+            .init(id: "c:addselection", kind: .command, title: "Add Selection to Chat", detail: "As an @-mention", shortcut: "⌘L") {
+                DispatchQueue.main.async { ws.agent.addSelectionToChat() }
+            },
+            .init(id: "c:mode", kind: .command, title: "Agent Mode: \(ws.agent.mode == .agent ? "Plan" : "Agent")",
+                  detail: "Agent edits; Plan only reads and proposes") {
+                ws.agent.mode = ws.agent.mode == .agent ? .plan : .agent
+            },
             .init(id: "c:exportpdf", kind: .command, title: "Export as PDF…", detail: "Markdown or LaTeX", shortcut: "⇧⌘E") {
                 DispatchQueue.main.async { ws.exportActive(.pdf) }
             },

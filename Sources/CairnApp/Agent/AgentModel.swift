@@ -45,6 +45,19 @@ final class AgentModel: ObservableObject {
     @Published var pendingApproval: (ApprovalRequest, (Bool) -> Void)?
     /// Exact commands the user said to run without asking again, this session.
     @Published var alwaysAllowed: Set<String> = []
+    /// Agent edits and runs commands; Plan and Ask only read.
+    @Published var mode: AgentMode = AgentMode(rawValue: UserDefaults.standard.string(forKey: "agent.mode") ?? "") ?? .agent {
+        didSet { UserDefaults.standard.set(mode.rawValue, forKey: "agent.mode") }
+    }
+    /// The prompt being typed (here so ⌘L and slash commands can change it).
+    @Published var draft = ""
+    /// Bumped to ask the panel to focus its input.
+    @Published var focusRequest = 0
+    /// Workspace files for the @ picker, loaded on first use.
+    @Published private(set) var fileList: [String] = []
+    private var sessionReadOnly = false
+    /// The mode the latest turn ran in (a Plan turn offers "Implement this plan").
+    @Published private(set) var lastTurnMode: AgentMode = .agent
     /// Hunks the user accepted, keyed by ReviewController.key.
     @Published var accepted: Set<String> = []
     /// Current pending diffs per turn (after accepts/rejects).
@@ -98,10 +111,14 @@ final class AgentModel: ObservableObject {
     func send(_ prompt: String) {
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isRunning else { return }
+        if text.hasPrefix("/"), runSlashCommand(text) { return }
         let cfg = config
+        // The Claude Code CLI enforces read-only itself (plan permission mode): rebuild it when that changes.
+        if cfg.kind == .claudeCode, session != nil, sessionReadOnly != !mode.canEdit { session = nil }
         do {
             if session == nil {
-                let provider = try cfg.makeProvider(secrets: secrets, workspace: workspace.root)
+                sessionReadOnly = !mode.canEdit
+                let provider = try cfg.makeProvider(secrets: secrets, workspace: workspace.root, readOnly: sessionReadOnly)
                 var tools = ToolRegistry()
                 // Approved commands run in the terminal panel, in plain view.
                 tools.register(RunCommandTool(timeout: 600, runner: TerminalCommandRunner(terminal: workspace.terminal)))
@@ -116,9 +133,13 @@ final class AgentModel: ObservableObject {
         items.append(ChatItem(kind: .user(text)))
         isRunning = true
         rewoundTo = nil
-        let context = includeContext ? currentContext() : nil
+        var context = includeContext ? currentContext() : EditorContext()
+        context.attachments = Mentions.attachments(for: Mentions.parse(text), in: Workspace(root: workspace.root))
+        let mode = self.mode
+        lastTurnMode = mode
         runTask = Task {
-            for await event in session.send(text, context: context) { handle(event) }
+            await session.setMode(mode)
+            for await event in session.send(text, context: context.isEmpty ? nil : context) { handle(event) }
             flushText()
             isRunning = false
             loadCheckpoints()
@@ -127,6 +148,81 @@ final class AgentModel: ObservableObject {
     }
 
     func stop() { runTask?.cancel() }
+
+    // MARK: Slash commands, mentions, ⌘L
+
+    struct SlashCommand: Identifiable {
+        let name: String, help: String
+        var id: String { name }
+    }
+    static let slashCommands: [SlashCommand] = [
+        .init(name: "/new", help: "Start a new conversation"),
+        .init(name: "/agent", help: "Agent mode: edits files, runs commands with approval"),
+        .init(name: "/plan", help: "Plan mode: reads, then proposes a plan"),
+        .init(name: "/ask", help: "Ask mode: reads and answers, changes nothing"),
+        .init(name: "/model", help: "Switch model, e.g. /model claude-sonnet-5-5"),
+        .init(name: "/review", help: "Review the agent's changes"),
+        .init(name: "/terminal", help: "Show the terminal"),
+    ]
+
+    /// Runs a slash command; false when the text isn't one (it is then sent as is).
+    func runSlashCommand(_ text: String) -> Bool {
+        let parts = text.split(separator: " ", maxSplits: 1).map(String.init)
+        let arg = parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : ""
+        switch parts[0].lowercased() {
+        case "/new", "/clear": newConversation()
+        case "/agent": mode = .agent
+        case "/plan": mode = .plan
+        case "/ask": mode = .ask
+        case "/model":
+            guard !arg.isEmpty else { items.append(ChatItem(kind: .error("Usage: /model <name>. Now: \(config.model)"))); return true }
+            setModel(arg)
+        case "/review": workspace.show(.agentChanges)
+        case "/terminal": if !workspace.terminal.visible { workspace.toggleTerminal() }
+        default: return false
+        }
+        return true
+    }
+
+    func loadFileList() {
+        guard fileList.isEmpty else { return }
+        let root = workspace.root
+        Task {
+            let files = await Task.detached(priority: .userInitiated) { (try? Workspace(root: root).listFiles(limit: 50_000)) ?? [] }.value
+            fileList = files
+        }
+    }
+
+    /// ⌘L: puts the selected lines (or the caret's line) into the prompt as an @-mention.
+    func addSelectionToChat() {
+        guard let doc = workspace.activeDocument, let c = doc.controller else { return }
+        let sel = c.textView.selectedRange()
+        let first = c.lineIndex.lineNumber(at: sel.location)
+        var last = c.lineIndex.lineNumber(at: NSMaxRange(sel))
+        if sel.length > 0, last > first, (c.text as NSString).character(at: NSMaxRange(sel) - 1) == 0x0A { last -= 1 }
+        let token = Mentions.Mention(path: workspace.relativePath(doc.url), lines: sel.length > 0 ? first...last : nil).token
+        if !draft.isEmpty && !draft.hasSuffix(" ") { draft += " " }
+        draft += token + " "
+        if workspace.rightPanel != .agent { withAnimation(Motion.panel) { workspace.rightPanel = .agent } }
+        focusRequest += 1
+    }
+
+    /// A code block's Insert: at the caret (replacing the selection) of the active editor, as one undo step.
+    func insertIntoEditor(_ code: String) {
+        guard let c = workspace.activeDocument?.controller, c.inline == nil else { NSSound.beep(); return }
+        let tv = c.textView
+        tv.breakUndoCoalescing()
+        tv.insertText(code, replacementRange: tv.selectedRange())
+        tv.breakUndoCoalescing()
+        c.undo.setActionName("Insert from Agent")
+        c.focus()
+    }
+
+    /// After a plan: switch to Agent mode and carry it out.
+    func implementPlan() {
+        mode = .agent
+        send("Implement the plan above.")
+    }
 
     /// The chip's text: same facts as `currentContext()`, without copying any
     /// text (it re-renders as the caret moves, so it must stay cheap).

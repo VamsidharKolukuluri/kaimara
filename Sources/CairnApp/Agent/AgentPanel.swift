@@ -6,8 +6,6 @@ import SwiftUI
 struct AgentPanel: View {
     @ObservedObject var agent: AgentModel
     @EnvironmentObject var theme: ThemeStore
-    @State private var prompt = ""
-    @FocusState private var inputFocused: Bool
 
     var body: some View {
         let p = theme.palette
@@ -33,25 +31,21 @@ struct AgentPanel: View {
             }
             Rectangle().fill(p.hairline).frame(height: 1)
             ContextChip(agent: agent, ws: agent.workspace, caret: agent.workspace.caret, terminal: agent.workspace.terminal)
-            input
+            AgentInput(agent: agent)
         }
         .animation(Motion.quick, value: agent.pendingApproval?.0.id)
     }
 
     private var providerBar: some View {
         let p = theme.palette
-        return HStack(spacing: 8) {
-            Menu {
-                ForEach(agent.providers) { cfg in
-                    Button(cfg.name) { agent.selectedID = cfg.id }
-                }
-            } label: { Text(agent.config.name).font(.system(size: 12)) }
-                .menuStyle(.borderlessButton).fixedSize()
+        return HStack(spacing: 4) {
+            QuietMenuButton(title: agent.config.name, items: agent.providers.map { cfg in
+                (cfg.name, cfg.id == agent.selectedID, { agent.selectedID = cfg.id })
+            })
             if !agent.config.suggestedModels.isEmpty && agent.config.kind != .demo {
-                Menu {
-                    ForEach(agent.config.suggestedModels, id: \.self) { m in Button(m) { agent.setModel(m) } }
-                } label: { Text(agent.config.model).font(.system(size: 12)).foregroundStyle(p.dim) }
-                    .menuStyle(.borderlessButton).fixedSize()
+                QuietMenuButton(title: agent.config.model, dim: true, items: agent.config.suggestedModels.map { m in
+                    (m, m == agent.config.model, { agent.setModel(m) })
+                })
             }
             Spacer()
             Text(agent.costText).font(.system(size: 11)).foregroundStyle(p.dim).monospacedDigit()
@@ -72,6 +66,10 @@ struct AgentPanel: View {
                             .id(item.id)
                             .transition(.opacity.combined(with: .move(edge: .bottom)))
                     }
+                    if !agent.isRunning, agent.lastTurnMode == .plan, case .assistant? = agent.items.last?.kind {
+                        QuietButton(title: "Implement this plan", symbol: "hammer") { agent.implementPlan() }
+                            .help("Switch to Agent mode and carry out the plan")
+                    }
                     Color.clear.frame(height: 1).id("bottom")
                 }
                 .padding(14)
@@ -87,31 +85,6 @@ struct AgentPanel: View {
         return 0
     }
 
-    private var input: some View {
-        let p = theme.palette
-        return HStack(alignment: .bottom, spacing: 8) {
-            TextField("Ask the agent…", text: $prompt, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(.system(size: 13))
-                .lineLimit(1...6)
-                .focused($inputFocused)
-                .onSubmit(send)
-            if agent.isRunning {
-                Button { agent.stop() } label: { Image(systemName: "stop.circle") }
-                    .buttonStyle(.plain).foregroundStyle(p.dim).help("Stop")
-            } else {
-                Button(action: send) { Image(systemName: "arrow.up.circle.fill").font(.system(size: 17)) }
-                    .buttonStyle(.plain).foregroundStyle(prompt.isEmpty ? p.dim.opacity(0.5) : p.tint)
-                    .disabled(prompt.isEmpty)
-            }
-        }
-        .padding(12)
-    }
-
-    private func send() {
-        agent.send(prompt)
-        prompt = ""
-    }
 }
 
 struct BreathingDot: View {
@@ -142,9 +115,7 @@ struct ChatItemView: View {
                 .background(RoundedRectangle(cornerRadius: 8).fill(p.tint.opacity(0.1)))
                 .frame(maxWidth: .infinity, alignment: .trailing)
         case .assistant(let t):
-            Text(LocalizedStringKey(t)).font(.system(size: 13)).textSelection(.enabled)
-                .lineSpacing(3)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            AssistantMessage(text: t, agent: agent)
         case .tool(let call, let output):
             ToolCard(call: call, output: output)
         case .review(let r):

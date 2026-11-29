@@ -270,3 +270,34 @@ import Testing
         #expect(ProviderConfig.defaults.first { $0.kind == .claudeCode }?.autocompleteModel == nil)
     }
 }
+
+@Suite struct MentionsTests {
+    @Test func parsesPathsAndLineRanges() {
+        let m = Mentions.parse("look at @src/a.swift:10-12 and @README.md, also @src/a.swift:10-12 not me@x.com (@b.py:7)")
+        #expect(m == [.init(path: "src/a.swift", lines: 10...12), .init(path: "README.md"), .init(path: "b.py", lines: 7...7)])
+        #expect(m[0].token == "@src/a.swift:10-12" && m[2].token == "@b.py:7")
+    }
+
+    @Test func attachesReadableFilesOnly() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-mention-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try "one\ntwo\nthree\n".write(to: dir.appendingPathComponent("f.txt"), atomically: true, encoding: .utf8)
+        let ws = Workspace(root: dir)
+        let a = Mentions.attachments(for: Mentions.parse("@f.txt:2-3 @missing.txt @../etc/passwd"), in: ws)
+        #expect(a == [.init(path: "f.txt", firstLine: 2, text: "two\nthree")])
+        let r = EditorContext(attachments: a).rendered()
+        #expect(r.contains("<file path=\"f.txt\" lines=\"2-3\">\n     2\ttwo\n     3\tthree\n</file>"))
+        #expect(EditorContext(attachments: a).summary == "1 attached file")
+    }
+}
+
+@Suite struct ReplyTextTests {
+    @Test func splitsProseAndCode() {
+        let s = "Here:\n```swift\nlet a = 1\n```\nDone.\n```py\nprint(1"
+        #expect(ReplyText.segments(s) == [
+            .text("Here:"), .code(language: "swift", code: "let a = 1"), .text("Done."), .code(language: "py", code: "print(1"),
+        ])
+        #expect(ReplyText.segments("plain") == [.text("plain")])
+    }
+}

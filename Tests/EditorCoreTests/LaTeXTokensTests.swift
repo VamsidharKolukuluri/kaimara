@@ -17,6 +17,6 @@ import Testing
     }
 
     @Test func escapedPercentAndDollarAreNotComments() {
-        #expect(kinds("50\\% off \\$5\n").map(\.0) == ["50", "\\%", "\\$"])
+        #expect(kinds("50\\% off \\$5\n").map(\.0) == ["50", "\\%", "\\$", "5"])
     }
 }

@@ -113,6 +113,21 @@ public struct DemoProvider: ChatProvider {
                     guard let tab = line.firstIndex(of: "\t") else { return String(line) }
                     return String(line[line.index(after: tab)...])
                 } ?? ""
+            // Plan / Ask mode (no editing tools offered): answer with a plan instead of an edit.
+            if !request.tools.contains(where: { $0.name == "propose_edit" }) {
+                return Step(text: """
+                ## Plan for \(path)
+                1. Keep the first line, `\(firstLine.prefix(40))`, as it is.
+                2. Add a short note under it that says what the file is for.
+                3. Check the preview, then commit.
+
+                The note would read:
+                ```markdown
+                \(noteLine(prompt))
+                ```
+                Switch to **Agent** mode (or press *Implement this plan*) to make the change.
+                """, call: nil)
+            }
             if result.isError || firstLine.isEmpty || result.content == "(empty file)" {
                 return Step(text: "That file is empty, so I'll create a note instead.",
                             call: ToolCall(id: "demo-3", name: "propose_edit", input: [

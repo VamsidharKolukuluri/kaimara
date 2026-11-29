@@ -383,3 +383,35 @@ func call(_ id: String, _ name: String, _ input: JSONValue) -> StreamEvent { .to
         #expect(label == "Turn 1: fix this")
     }
 }
+
+@Suite struct AgentModeTests {
+    @Test func planModeOnlyReadsAndMakesNoCheckpoint() async throws {
+        let s = try Sandbox()
+        let provider = ScriptedProvider([
+            [call("e", "propose_edit", ["path": "README.md", "old_string": "", "new_string": "x"]), .stop(.toolUse)],
+            [.textDelta("1. Do it"), .stop(.endTurn)],
+        ])
+        let session = AgentSession(workspace: s.workspace, provider: provider, model: "m", approval: AutoApproval(allow: true))
+        await session.setMode(.plan)
+        let events = await run(session, "plan it")
+        #expect(provider.requests[0].tools.map(\.name) == ["list_files", "read_file", "search_text"])
+        #expect(provider.requests[0].system?.contains("PLAN MODE") == true)
+        #expect(events.results.first?.isError == true && events.results.first?.content.contains("Plan mode") == true)
+        #expect(events.review == nil)
+        #expect(events.checkpoint == nil)
+    }
+}
+
+@Suite struct DemoPlanTests {
+    @Test func demoPlansInPlanMode() async throws {
+        let s = try Sandbox()
+        let session = AgentSession(workspace: s.workspace, provider: DemoProvider(chunkDelay: .zero), model: "demo", approval: AutoApproval(allow: true))
+        await session.setMode(.plan)
+        let events = await run(session, "Add a note")
+        let text = events.compactMap { if case .textDelta(let t) = $0 { return t }; return nil }.joined()
+        #expect(text.contains("## Plan for README.md"))
+        #expect(text.contains("```markdown"))
+        #expect(events.review == nil)
+        #expect(s.read("README.md") == "# Project\n\nIntro.\n")
+    }
+}
