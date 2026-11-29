@@ -7,6 +7,11 @@ struct CairnCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
+            Button("New File") { app.workspace?.beginNewItem(folder: false) }.keyboardShortcut("n")
+                .disabled(app.workspace == nil)
+            Button("New Folder") { app.workspace?.beginNewItem(folder: true) }.keyboardShortcut("n", modifiers: [.command, .option])
+                .disabled(app.workspace == nil)
+            Divider()
             Button("Open Folder…") { app.chooseFolder() }.keyboardShortcut("o")
             Button("Close Folder") { app.closeFolder() }.disabled(app.workspace == nil)
         }

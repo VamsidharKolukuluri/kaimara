@@ -8,19 +8,98 @@ struct FileTreeView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
+            HStack(spacing: 2) {
                 Text(ws.name).font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.palette.dim)
+                    .lineLimit(1)
                 Spacer()
+                QuietButton(symbol: "plus", help: "New File  ⌘N") { ws.beginNewItem(folder: false, in: ws.root) }
+                QuietButton(symbol: "folder.badge.plus", help: "New Folder  ⌥⌘N") { ws.beginNewItem(folder: true, in: ws.root) }
             }
-            .padding(.leading, 16).padding(.top, 40).padding(.bottom, 8)
+            .padding(.leading, 16).padding(.trailing, 8).padding(.top, 34).padding(.bottom, 4)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
+                    if let n = ws.naming, !isRename(n), realPath(n.parent) == realPath(ws.root) {
+                        NamingRow(ws: ws, naming: n, depth: 0)
+                    }
                     ForEach(ws.rootNode.children ?? []) { node in
                         FileRow(node: node, ws: ws, depth: 0)
                     }
                 }
                 .padding(.horizontal, 8).padding(.bottom, 12)
             }
+            .contextMenu {
+                Button("New File") { ws.beginNewItem(folder: false, in: ws.root) }
+                Button("New Folder") { ws.beginNewItem(folder: true, in: ws.root) }
+                Divider()
+                Button("Reveal in Finder") { ws.revealInFinder(ws.root) }
+            }
+        }
+    }
+}
+
+private func isRename(_ n: WorkspaceModel.Naming) -> Bool {
+    if case .rename = n.kind { return true }
+    return false
+}
+
+/// The name being typed in the tree: for a new file or folder (its own row,
+/// at the top of the folder), or a rename (in place of the name).
+struct NamingRow: View {
+    @ObservedObject var ws: WorkspaceModel
+    let naming: WorkspaceModel.Naming
+    let depth: Int
+    @EnvironmentObject var theme: ThemeStore
+    @State private var text = ""
+    @State private var error: String?
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let p = theme.palette
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 5) {
+                Image(systemName: icon).font(.system(size: 10, weight: .medium)).foregroundStyle(p.tint).frame(width: 10)
+                TextField("", text: $text, prompt: Text(prompt).foregroundStyle(p.dim.opacity(0.7)))
+                    .textFieldStyle(.plain).font(.system(size: 12.5)).foregroundStyle(p.fg)
+                    .focused($focused)
+                    .onSubmit { error = ws.commitNaming(text); if error != nil { focused = true } }
+                    .onExitCommand { ws.cancelNaming() }
+                    .onChange(of: text) { error = nil }
+                    .onChange(of: focused) { if !focused && ws.naming == naming { ws.cancelNaming() } }
+            }
+            .padding(.leading, CGFloat(depth) * 12 + 4).padding(.trailing, 6).padding(.vertical, 3)
+            .background(RoundedRectangle(cornerRadius: 5).fill(p.fg.opacity(0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 5).stroke((error == nil ? p.tint : Color(nsColor: p.lane(4))).opacity(0.5), lineWidth: 1))
+            if let error {
+                Text(error).font(.system(size: 11)).foregroundStyle(Color(nsColor: p.lane(4)))
+                    .padding(.leading, CGFloat(depth) * 12 + 19).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .onAppear {
+            if case .rename(let u) = naming.kind { text = u.lastPathComponent }
+            DispatchQueue.main.async {
+                focused = true
+                // Select the name without its extension, as Finder does.
+                if case .rename(let u) = naming.kind, let editor = NSApp.keyWindow?.firstResponder as? NSTextView {
+                    let stem = (u.lastPathComponent as NSString).deletingPathExtension
+                    editor.setSelectedRange(NSRange(location: 0, length: (stem as NSString).length))
+                }
+            }
+        }
+    }
+
+    private var icon: String {
+        switch naming.kind {
+        case .newFile: "doc"
+        case .newFolder: "folder"
+        case .rename: "pencil"
+        }
+    }
+
+    private var prompt: String {
+        switch naming.kind {
+        case .newFile: "File name (a/b.swift makes folders)"
+        case .newFolder: "Folder name"
+        case .rename: "New name"
         }
     }
 }
@@ -35,7 +114,11 @@ struct FileRow: View {
     var body: some View {
         let p = theme.palette
         let active = ws.activeContent == .document(node.url.standardizedFileURL)
+        let renaming: Bool = { if case .rename(let u)? = ws.naming?.kind { return realPath(u) == realPath(node.url) }; return false }()
         VStack(alignment: .leading, spacing: 0) {
+            if renaming, let n = ws.naming {
+                NamingRow(ws: ws, naming: n, depth: depth)
+            } else {
             HStack(spacing: 5) {
                 Image(systemName: node.isDirectory ? "chevron.right" : "")
                     .font(.system(size: 8, weight: .semibold))
@@ -67,12 +150,30 @@ struct FileRow: View {
                     ws.open(node.url)
                 }
             }
+            .contextMenu { menu }
+            }
             if node.isDirectory && node.isExpanded {
+                if let n = ws.naming, !isRename(n), realPath(n.parent) == realPath(node.url) {
+                    NamingRow(ws: ws, naming: n, depth: depth + 1)
+                }
                 ForEach(node.children ?? []) { child in
                     FileRow(node: child, ws: ws, depth: depth + 1)
                 }
             }
         }
+    }
+
+    @ViewBuilder private var menu: some View {
+        let folder = node.isDirectory ? node.url : node.url.deletingLastPathComponent()
+        Button("New File") { ws.beginNewItem(folder: false, in: folder) }
+        Button("New Folder") { ws.beginNewItem(folder: true, in: folder) }
+        Divider()
+        Button("Rename…") { ws.beginRename(node.url) }
+        Button("Move to Trash") { ws.trash(node.url) }
+        Divider()
+        Button("Reveal in Finder") { ws.revealInFinder(node.url) }
+        Button("Copy Path") { ws.copyPath(node.url, relative: false) }
+        Button("Copy Relative Path") { ws.copyPath(node.url, relative: true) }
     }
 
     private func badgeColor(_ b: String) -> Color {

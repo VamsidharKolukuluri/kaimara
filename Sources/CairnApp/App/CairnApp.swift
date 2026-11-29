@@ -111,7 +111,18 @@ final class AppModel: ObservableObject {
             .filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
+    private var keyMonitor: Any?
+
     private init() {
+        // ⌃⇥ / ⌃⇧⇥ switch tabs from anywhere in the window, the terminal included
+        // (menu key equivalents can't hold Tab with Control reliably).
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
+            guard event.keyCode == 48, mods == [.control] || mods == [.control, .shift],
+                  let ws = AppModel.shared.workspace else { return event }
+            ws.selectTab(offset: mods.contains(.shift) ? -1 : 1)
+            return nil
+        }
         let env = ProcessInfo.processInfo.environment
         if let path = env["CAIRN_OPEN"] {
             open(folder: URL(fileURLWithPath: path))

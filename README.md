@@ -128,6 +128,13 @@ are off for these commands, and the panel opens without taking focus. While
 a shell is showing, its last 40 lines go into the agent's context, so "fix
 this error" works after a failed build.
 
+**Files and tabs** — **+** and a folder button next to the project name (and
+⌘N / ⌥⌘N) create a file or folder: the name is typed in place in the tree,
+and a path like `src/util/a.swift` makes the folders in between. Right-click
+any item for New File, New Folder, Rename, Move to Trash, Reveal in Finder and
+Copy Path; open tabs follow a rename. ⌃⇥ / ⌃⇧⇥ (or ⇧⌘] / ⇧⌘[) switch tabs,
+from the terminal too.
+
 **⌘K palette** — files (fuzzy), every command, themes, recent folders, `:` for
 a line, `>` for commands only. ⌘P opens files, ⇧⌘P commands.
 
@@ -273,7 +280,10 @@ not run, and ⌃` hides the panel and returns focus to the editor; then
 autocomplete: a suggestion appears after a pause, is not in the text, survives
 typing what it shows, Esc dismisses it (and it stays quiet until the text
 changes), Tab inserts it and one undo removes it, and a fresh line gets a
-two-line suggestion whose gap closes on Esc. All 59 steps pass. It brings the app to the front and types
+two-line suggestion whose gap closes on Esc; then files: New File with a
+path creates the folders and opens the file, an existing name is refused, a
+rename moves the file and its tab follows, and ⌃⇥ / ⌃⇧⇥ switch tabs. All 67
+steps pass. It brings the app to the front and types
 into it, so leave the machine alone while it runs.
 
 ## Performance

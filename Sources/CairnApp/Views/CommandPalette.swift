@@ -165,6 +165,12 @@ struct CommandPalette: View {
             .init(id: "c:history", kind: .command, title: "Git History", shortcut: "⇧⌘H") { ws.show(.history) },
             .init(id: "c:newconv", kind: .command, title: "Agent: New Conversation") { ws.agent.newConversation() },
             .init(id: "c:review", kind: .command, title: "Review Agent Changes", shortcut: "⇧⌘R") { ws.show(.agentChanges) },
+            .init(id: "c:newfile", kind: .command, title: "New File", detail: "In the current file's folder", shortcut: "⌘N") {
+                DispatchQueue.main.async { ws.beginNewItem(folder: false) }
+            },
+            .init(id: "c:newfolder", kind: .command, title: "New Folder", shortcut: "⌥⌘N") {
+                DispatchQueue.main.async { ws.beginNewItem(folder: true) }
+            },
             .init(id: "c:autocomplete", kind: .command,
                   title: Autocomplete.isEnabled ? "Turn Autocomplete Off" : "Turn Autocomplete On",
                   detail: "Ghost-text suggestions; Tab accepts") {

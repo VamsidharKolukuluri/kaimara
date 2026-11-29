@@ -180,6 +180,8 @@ final class WorkspaceModel: ObservableObject {
     let caret = CaretStatus()
     @Published var showSidebar = true
     @Published var rightPanel: RightPanel? = nil
+    /// A file or folder name being typed in the file tree.
+    @Published var naming: Naming?
     @Published var markdownMode: MarkdownMode = .split
     /// Bumped when refs or HEAD change, so the history view reloads.
     @Published var refsVersion = 0

@@ -329,6 +329,27 @@ enum Bench {
         }
         Autocomplete.allowDemo = false
 
+        // 7. Files from the tree: a new file in a new folder, a rename the open tab follows; ⌃⇥ switches tabs.
+        ws.beginNewItem(folder: false, in: ws.root)
+        check("New File starts a name in the tree", ws.naming?.kind == .newFile)
+        let err = ws.commitNaming("notes/todo.md")
+        let created = ws.root.appendingPathComponent("notes/todo.md")
+        check("typing a path creates the folder and file", err == nil && FileManager.default.fileExists(atPath: created.path))
+        check("the new file opens in a tab", ws.activeContent == .document(created.standardizedFileURL))
+        check("the tree shows it", ws.rootNode.children?.first { $0.name == "notes" }?.children?.contains { $0.name == "todo.md" } == true)
+        check("an existing name is refused", { ws.beginNewItem(folder: false, in: ws.root); defer { ws.cancelNaming() }; return ws.commitNaming("README.md") != nil }())
+        ws.beginRename(created)
+        _ = ws.commitNaming("done.md")
+        let renamed = ws.root.appendingPathComponent("notes/done.md").standardizedFileURL
+        check("rename moves the file and the tab follows", FileManager.default.fileExists(atPath: renamed.path)
+              && !FileManager.default.fileExists(atPath: created.path) && ws.activeContent == .document(renamed))
+        let before = ws.activeTab
+        await key(48, "\t", .control, to: window)
+        check("⌃⇥ goes to the next tab", ws.activeTab != before)
+        await key(48, "\t", [.control, .shift], to: window)
+        check("⌃⇧⇥ comes back", ws.activeTab == before)
+        try? FileManager.default.removeItem(at: ws.root.appendingPathComponent("notes"))
+
         print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
         for d in ws.documents.values { d.isDirty = false }
         exit(failures == 0 ? 0 : 1)
