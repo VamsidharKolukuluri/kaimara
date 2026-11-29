@@ -16,17 +16,13 @@ struct MarkdownSplit: View {
         VStack(spacing: 0) {
             HStack {
                 Spacer()
-                Picker("", selection: $ws.markdownMode) {
-                    Image(systemName: "doc.plaintext").tag(WorkspaceModel.MarkdownMode.editor).help("Editor only")
-                    Image(systemName: "rectangle.split.2x1").tag(WorkspaceModel.MarkdownMode.split).help("Split")
-                    Image(systemName: "eye").tag(WorkspaceModel.MarkdownMode.preview).help("Preview only")
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 120)
-                .controlSize(.small)
+                QuietSegments(options: [
+                    .init(.editor, symbol: "doc.plaintext", help: "Editor only"),
+                    .init(.split, symbol: "rectangle.split.2x1", help: "Editor and preview"),
+                    .init(.preview, symbol: "eye", help: "Preview only"),
+                ], selection: $ws.markdownMode)
             }
-            .padding(.horizontal, 12).padding(.vertical, 5)
+            .padding(.horizontal, 12).padding(.vertical, 6)
             HStack(spacing: 0) {
                 if ws.markdownMode != .preview {
                     EditorHost(controller: controller, ws: ws)

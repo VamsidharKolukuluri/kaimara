@@ -127,26 +127,24 @@ struct PDFViewer: View {
     var body: some View {
         let p = theme.palette
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Button { controller.view.zoomOut(nil) } label: { Image(systemName: "minus.magnifyingglass") }
-                Button { controller.view.zoomIn(nil) } label: { Image(systemName: "plus.magnifyingglass") }
-                Button("Fit Width") { controller.fitWidth() }
-                TextField("Page", text: $pageText).frame(width: 44).textFieldStyle(.roundedBorder)
-                    .onSubmit { if let n = Int(pageText) { controller.go(toPage: n) } }
-                Text("of \(controller.pageCount)").foregroundStyle(p.dim)
-                Spacer()
-                TextField("Find", text: $search).textFieldStyle(.roundedBorder).frame(width: 160)
-                    .onSubmit { controller.find(search) }
-                Picker("", selection: $modeRaw) {
-                    ForEach(PDFTone_Mode.allCases, id: \.rawValue) { Text($0.rawValue).tag($0.rawValue) }
+            HStack(spacing: 6) {
+                QuietButton(symbol: "minus.magnifyingglass", help: "Zoom Out") { controller.view.zoomOut(nil) }
+                QuietButton(symbol: "plus.magnifyingglass", help: "Zoom In") { controller.view.zoomIn(nil) }
+                QuietButton(title: "Fit Width", symbol: "arrow.left.and.right") { controller.fitWidth() }
+                QuietField(prompt: "Page", symbol: nil, text: $pageText, clearable: false, alignment: .center) {
+                    if let n = Int(pageText) { controller.go(toPage: n) }
                 }
-                .labelsHidden().fixedSize()
-                Button(controller.editorURL == nil ? "Open in Preview" : "Open in PDF Editor") { controller.openExternally() }
+                .frame(width: 48)
+                Text("of \(controller.pageCount)").font(.system(size: 11.5)).foregroundStyle(p.dim)
+                Spacer()
+                QuietField(prompt: "Find", text: $search) { controller.find(search) }
+                    .frame(width: 170)
+                QuietSegments(options: PDFTone_Mode.allCases.map { .init($0.rawValue, title: $0.rawValue) }, selection: $modeRaw)
+                QuietButton(title: controller.editorURL == nil ? "Open in Preview" : "Open in PDF Editor", symbol: "arrow.up.forward.app") {
+                    controller.openExternally()
+                }
             }
-            .buttonStyle(.borderless)
-            .controlSize(.small)
-            .font(.system(size: 11.5))
-            .padding(.horizontal, 12).padding(.vertical, 6)
+            .padding(.horizontal, 12).frame(height: 40)
             Rectangle().fill(p.hairline).frame(height: 1)
             PDFKitHost(controller: controller, url: url)
         }
