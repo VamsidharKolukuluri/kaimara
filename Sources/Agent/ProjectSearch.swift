@@ -110,6 +110,22 @@ public struct ProjectSearch: Sendable {
         return (out as String, all.count)
     }
 
+    /// Every match in `text`, in file (UTF-16) coordinates, matched line by
+    /// line (so `^` and `$` mean the line), up to `limit`.
+    public func ranges(in text: String, limit: Int = 20_000) -> [NSRange] {
+        var out: [NSRange] = []
+        var offset = 0
+        for raw in text.components(separatedBy: "\n") {
+            let line = raw.hasSuffix("\r") ? String(raw.dropLast()) : raw
+            for r in matches(in: line) {
+                out.append(NSRange(location: r.location + offset, length: r.length))
+                if out.count >= limit { return out }
+            }
+            offset += (raw as NSString).length + 1
+        }
+        return out
+    }
+
     public struct Edit: Sendable, Equatable {
         public let range: NSRange
         public let text: String

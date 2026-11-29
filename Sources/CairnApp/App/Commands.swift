@@ -22,6 +22,14 @@ struct CairnCommands: Commands {
             Button("Save") { app.workspace?.saveActive() }.keyboardShortcut("s")
             Button("Close Tab") { app.workspace?.closeActive() }.keyboardShortcut("w")
         }
+        // Cairn's own find bar (highlights every match) instead of AppKit's.
+        CommandGroup(replacing: .textEditing) {
+            Button("Find…") { app.workspace?.showFind() }.keyboardShortcut("f")
+            Button("Find and Replace…") { app.workspace?.showFind(replace: true) }.keyboardShortcut("f", modifiers: [.command, .option])
+            Button("Find Next") { app.workspace?.find.next() }.keyboardShortcut("g")
+            Button("Find Previous") { app.workspace?.find.previous() }.keyboardShortcut("g", modifiers: [.command, .shift])
+            Button("Use Selection for Find") { app.workspace?.showFind() }.keyboardShortcut("e")
+        }
         CommandGroup(after: .pasteboard) {
             Divider()
             Button("Edit with Agent…") { app.workspace?.startInlineEdit() }
@@ -35,7 +43,7 @@ struct CairnCommands: Commands {
             Button("Command Palette ") { app.palette(.commands) }.keyboardShortcut("p", modifiers: [.command, .shift])
             Button("Open File…") { app.palette(.files) }.keyboardShortcut("p")
             Button("Search in Project…") { app.workspace?.showSearch() }.keyboardShortcut("f", modifiers: [.command, .shift])
-            Button("Replace in Project…") { app.workspace.map { $0.search.showReplace = true; $0.showSearch() } }.keyboardShortcut("h", modifiers: [.command, .shift])
+            Button("Replace in Project…") { app.workspace.map { $0.search.showReplace = true; $0.showSearch() } }.keyboardShortcut("f", modifiers: [.command, .shift, .option])
             Button("Show Files") { app.workspace.map { ws in withAnimation(Motion.panel) { ws.showSidebar = true; ws.sidebarMode = .files } } }.keyboardShortcut("1", modifiers: [.command, .shift])
             Button("Go to Line…") { app.palette(.goToLine) }.keyboardShortcut("g", modifiers: .control)
             Divider()

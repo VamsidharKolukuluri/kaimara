@@ -152,10 +152,18 @@ show (saved or not), with *Aa* (match case), *ab* (whole word) and *.**
 (regular expression) chips and, under **…**, files to include and exclude
 (`src/**, *.md`; `*.min.js, build`). Results list each file with its
 matching lines, matches picked out; a click opens the file with the match
-selected. **Replace** (the chevron, or ⇧⌘H) previews each change inline and
+selected, and while Search is showing its matches are highlighted in the open
+file too. **Replace** (the chevron, or ⌥⇧⌘F) previews each change inline and
 replaces one match, one file or everything (⌥⌘↩, after a confirmation); in
 regex mode `$1` refers to groups. Open files change through the editor (one
 ⌘Z), others on disk.
+
+**Find in the file** — ⌘F opens a small find bar at the top right of the
+editor (the selection becomes the query; ⌘E too). Every match is highlighted
+in the text and the current one more strongly, with "3 of 12", ↩ / ⇧↩ (or
+⌘G / ⇧⌘G) for next and previous, and the same *Aa*, *ab* and *.** options.
+⌥⌘F opens it with Replace: replace one (↩) or all (⌥⌘↩), each one ⌘Z.
+Highlights follow edits; Esc closes the bar and clears them.
 
 **Clock and focus timer** — the time of day sits at the right of the status
 bar (the date on hover), beside a Pomodoro timer: 25-minute focus sessions,
@@ -284,7 +292,7 @@ Every module except the app target is covered by `swift test`.
 
 ## Tests
 
-`swift test` runs **200 tests** (Swift Testing), all offline, in about 3 s:
+`swift test` runs **201 tests** (Swift Testing), all offline, in about 3 s:
 
 - **GitKit** — porcelain v2 and diff parsing; stage/unstage/discard per hunk
   against temp repos (including paths with spaces and Unicode, binary files,
@@ -347,7 +355,10 @@ Plan turn answers with a plan, changes nothing and makes no checkpoint,
 `/agent` switches back, ⌘L puts the selection in the prompt as a mention, and
 an @-mention attaches the file; then Search in the sidebar: whole word,
 files to include, a result opens with the match selected, and replace on disk
-and in an open editor (undone in one step). All 92 steps pass. It brings the app to the front and types
+and in an open editor (undone in one step); then find in the file: ⌘F
+highlights every match, next and previous wrap, whole word, replace all and
+one undo, closing clears the highlights, and project search highlights its
+matches in the open file. All 101 steps pass. It brings the app to the front and types
 into it, so leave the machine alone while it runs.
 
 ## Performance

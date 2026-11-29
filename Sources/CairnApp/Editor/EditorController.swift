@@ -1,3 +1,4 @@
+import Agent
 import AppKit
 import EditorCore
 import MarkdownRender
@@ -21,6 +22,8 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     private var glow = false
 
     var onTextChange: (() -> Void)?
+    /// After every edit (find and search highlights follow the text).
+    var onEdit: (() -> Void)?
     /// The inline edit (⌘I) in progress, if any.
     var inline: InlineEditor?
     var currentPalette: Palette { palette }
@@ -74,8 +77,8 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         textView.isRichText = false
         textView.importsGraphics = false
         textView.allowsUndo = true
-        textView.usesFindBar = true
-        textView.isIncrementalSearchingEnabled = true
+        // Find is Cairn's own bar (FindBar), which highlights every match.
+        textView.usesFindBar = false
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false
         textView.isAutomaticTextReplacementEnabled = false
@@ -159,6 +162,11 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         inline?.decorate()
         agentChanges.render()
         autocomplete.render()
+        if !findHighlights.isEmpty || findCurrent != nil {
+            let (h, c) = (findHighlights, findCurrent)
+            findHighlights = []; findCurrent = nil
+            setFindHighlights(h, current: c)
+        }
     }
 
     func applyIfChanged(palette: Palette, glow: Bool) {
@@ -212,6 +220,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         }
         ruler.needsDisplay = true
         onTextChange?()
+        onEdit?()
         agentChanges.textChanged()
         autocomplete.textChanged()
     }
@@ -269,6 +278,53 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         let natural = ceil(font.ascender - font.descender + font.leading)
         let r = rect?.offsetBy(dx: o.x, dy: o.y) ?? NSRect(x: 0, y: o.y, width: 0, height: ceil(natural * 1.5))
         return NSRect(x: 0, y: r.minY, width: textView.bounds.width, height: max(r.height, ceil(natural * 1.5)))
+    }
+
+    // MARK: Find highlights
+
+    /// Matches highlighted in the text (find bar or project search), and the current one.
+    private(set) var findHighlights: [NSRange] = []
+    private(set) var findCurrent: NSRange?
+
+    /// Paints `ranges` behind the text (rendering attributes: no undo, no
+    /// change to the document), the current match stronger.
+    func setFindHighlights(_ ranges: [NSRange], current: NSRange?) {
+        guard let tlm = textView.textLayoutManager, let tcm = tlm.textContentManager else { return }
+        if ranges.isEmpty && current == nil && findHighlights.isEmpty && findCurrent == nil { return }
+        tlm.removeRenderingAttribute(.backgroundColor, for: tcm.documentRange)
+        findHighlights = ranges
+        findCurrent = current
+        let length = (textView.string as NSString).length
+        let match = palette.accent.withAlphaComponent(0.22)
+        let strong = palette.accent.withAlphaComponent(0.5)
+        // Walk forward from the previous location instead of from the start each time.
+        var loc = tcm.documentRange.location
+        var at = 0
+        for r in ranges.sorted(by: { $0.location < $1.location }) where NSMaxRange(r) <= length && r.location >= at {
+            guard let s = tcm.location(loc, offsetBy: r.location - at), let e = tcm.location(s, offsetBy: r.length),
+                  let tr = NSTextRange(location: s, end: e) else { break }
+            tlm.addRenderingAttribute(.backgroundColor, value: r == current ? strong : match, for: tr)
+            loc = s; at = r.location
+        }
+        if let current, !ranges.contains(current), NSMaxRange(current) <= length, let tr = textRange(current) {
+            tlm.addRenderingAttribute(.backgroundColor, value: strong, for: tr)
+        }
+        ruler.needsDisplay = true
+    }
+
+    /// Applies replacements as one undo step (left unsaved, like typing).
+    @discardableResult
+    func applyEdits(_ edits: [ProjectSearch.Edit], actionName: String = "Replace") -> Int {
+        guard !edits.isEmpty else { return 0 }
+        let tv = textView
+        tv.undoManager?.beginUndoGrouping()
+        for e in edits.sorted(by: { $0.range.location > $1.range.location }) where tv.shouldChangeText(in: e.range, replacementString: e.text) {
+            tv.textStorage?.replaceCharacters(in: e.range, with: e.text)
+            tv.didChangeText()
+        }
+        tv.undoManager?.endUndoGrouping()
+        tv.undoManager?.setActionName(actionName)
+        return edits.count
     }
 
     func flash(range: NSRange) {

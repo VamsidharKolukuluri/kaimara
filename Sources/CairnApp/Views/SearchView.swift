@@ -28,6 +28,8 @@ final class SearchModel: ObservableObject {
     private var task: Task<Void, Never>?
     /// Text of files open in an editor (saved or not), by relative path.
     var unsaved: () -> [String: String] = { [:] }
+    /// Called when new results (or none) arrive.
+    var onResults: () -> Void = {}
 
     struct Group: Identifiable, Equatable {
         let path: String
@@ -45,7 +47,7 @@ final class SearchModel: ObservableObject {
     func schedule(delay: Int = 180) {
         task?.cancel()
         let opts = options, root = root, limit = limit, unsaved = unsaved()
-        guard !opts.query.isEmpty else { groups = []; total = 0; error = nil; searching = false; search = nil; return }
+        guard !opts.query.isEmpty else { groups = []; total = 0; error = nil; searching = false; search = nil; onResults(); return }
         searching = true
         task = Task {
             try? await Task.sleep(for: .milliseconds(delay))
@@ -71,6 +73,7 @@ final class SearchModel: ObservableObject {
                 error = (e as? WorkspaceError)?.description == "invalid regular expression" ? "Invalid regular expression." : "\(e)"
                 groups = []; total = 0; search = nil
             }
+            onResults()
         }
     }
 
@@ -95,17 +98,7 @@ extension WorkspaceModel {
         let url = root.appendingPathComponent(path).standardizedFileURL
         let with = search.replacement
         if let c = documents[url]?.controller {
-            let edits = s.edits(in: c.text, with: with, line: line, match: match)
-            guard !edits.isEmpty else { return 0 }
-            let tv = c.textView
-            tv.undoManager?.beginUndoGrouping()
-            for e in edits.sorted(by: { $0.range.location > $1.range.location }) where tv.shouldChangeText(in: e.range, replacementString: e.text) {
-                tv.textStorage?.replaceCharacters(in: e.range, with: e.text)
-                tv.didChangeText()
-            }
-            tv.undoManager?.endUndoGrouping()
-            tv.undoManager?.setActionName("Replace")
-            return edits.count
+            return c.applyEdits(s.edits(in: c.text, with: with, line: line, match: match))
         }
         guard let data = try? Data(contentsOf: url) else { return 0 }
         let text = String(decoding: data, as: UTF8.self)
@@ -184,9 +177,9 @@ struct SearchSidebar: View {
                     .frame(width: 18)
                     VStack(spacing: 6) {
                         field(.query, "Search", text: $model.query) {
-                            SmallToggle(label: "Aa", help: "Match Case", isOn: $model.caseSensitive)
-                            SmallToggle(label: "ab", underline: true, help: "Match Whole Word", isOn: $model.wholeWord)
-                            SmallToggle(label: ".*", help: "Use Regular Expression", isOn: $model.regex)
+                            FindToggle(label: "Aa", help: "Match Case", isOn: $model.caseSensitive)
+                            FindToggle(label: "ab", underline: true, help: "Match Whole Word", isOn: $model.wholeWord)
+                            FindToggle(label: ".*", help: "Use Regular Expression", isOn: $model.regex)
                         }
                         if model.showReplace {
                             HStack(spacing: 4) {
@@ -298,30 +291,6 @@ struct SearchSidebar: View {
         if n == 0 { return "No results" }
         let more = model.groups.reduce(0) { $0 + $1.hits.count } >= model.limit ? "+" : ""
         return "\(n)\(more) result\(n == 1 ? "" : "s") in \(f) file\(f == 1 ? "" : "s")"
-    }
-}
-
-/// A tiny on/off chip inside a field (Aa, ab, .*).
-private struct SmallToggle: View {
-    let label: String
-    var underline = false
-    let help: String
-    @Binding var isOn: Bool
-    @EnvironmentObject var theme: ThemeStore
-    @State private var hover = false
-
-    var body: some View {
-        let p = theme.palette
-        Button { isOn.toggle() } label: {
-            Text(label).font(.system(size: 10.5, weight: .semibold, design: .monospaced)).underline(underline)
-                .foregroundStyle(isOn ? p.tint : (hover ? p.fg : p.dim))
-                .frame(width: 20, height: 18)
-                .background(RoundedRectangle(cornerRadius: 4).fill(isOn ? p.tint.opacity(0.16) : p.fg.opacity(hover ? 0.07 : 0)))
-        }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
-        .help(help)
-        .animation(Motion.quick, value: isOn)
     }
 }
 

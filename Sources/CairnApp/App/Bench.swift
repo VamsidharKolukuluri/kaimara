@@ -486,6 +486,51 @@ enum Bench {
         ws.search.query = ""
         ws.sidebarMode = .files
 
+        // 10b. Find in the file (⌘F): every match highlighted, next, replace, undo.
+        let findURL = ws.root.appendingPathComponent("find-me.txt")
+        try? "one two one\ntwo one\n".write(to: findURL, atomically: true, encoding: .utf8)
+        ws.open(findURL)
+        _ = await waitUntil(3) { ws.activeDocument?.controller?.textView.window != nil }
+        let findDoc = ws.activeDocument
+        let fc = findDoc?.controller
+        fc?.textView.setSelectedRange(NSRange(location: 0, length: 0))
+        ws.showFind()
+        await wait(0.3)
+        window.makeFirstResponder(nil)
+        ws.find.query = "one"
+        check("⌘F finds every match in the file", ws.find.visible && ws.find.matches.count == 3 && ws.find.current == 0)
+        check("the matches are highlighted in the text", fc?.findHighlights.count == 3 && fc?.findCurrent == NSRange(location: 0, length: 3))
+        ws.find.next()
+        check("next moves to the second match", fc?.textView.selectedRange() == NSRange(location: 8, length: 3) && ws.find.current == 1)
+        ws.find.previous()
+        ws.find.previous()
+        check("previous wraps to the last match", ws.find.current == 2)
+        ws.find.wholeWord = true
+        ws.find.query = "on"
+        check("whole word finds none for a part of a word", ws.find.matches.isEmpty && ws.find.summary == "No results")
+        ws.find.wholeWord = false
+        ws.find.query = "one"
+        ws.find.replacement = "1"
+        ws.find.replaceAll()
+        check("replace all in the file", fc?.text == "1 two 1\ntwo 1\n" && ws.find.matches.isEmpty)
+        fc?.textView.undoManager?.undo()
+        _ = await waitUntil(2) { ws.find.matches.count == 3 }
+        check("one undo restores it and the highlights", fc?.text == "one two one\ntwo one\n" && fc?.findHighlights.count == 3)
+        ws.find.close()
+        check("closing the bar clears the highlights", fc?.findHighlights.isEmpty == true)
+        ws.showSearch()
+        await wait(0.3)
+        window.makeFirstResponder(nil)
+        ws.search.query = "two"
+        _ = await waitUntil(5) { !ws.search.searching && !ws.search.groups.isEmpty }
+        check("project search highlights its matches in the open file", await waitUntil(2) { fc?.findHighlights.count == 2 })
+        ws.search.query = ""
+        ws.sidebarMode = .files
+        _ = await waitUntil(2) { fc?.findHighlights.isEmpty == true }
+        findDoc?.isDirty = false
+        if let t = ws.tabs.first(where: { $0.content == .document(findURL.standardizedFileURL) }) { ws.close(t.id) }
+        try? FileManager.default.removeItem(at: findURL)
+
         // 11. Conversations are saved after each turn and can be resumed.
         let convStore = ConversationStore(project: ws.root)
         agent.newConversation()
@@ -614,6 +659,19 @@ enum Bench {
             ws.agent.draft = ""
             ws.agent.mode = .agent
             ws.agent.newConversation()
+        }
+        // Find in the open file.
+        if let q = env["CAIRN_SHOT_FIND"], let f = env["CAIRN_SHOT_FIND_FILE"] {
+            ws.rightPanel = nil
+            ws.open(ws.root.appendingPathComponent(f))
+            _ = await waitUntil(3) { ws.activeDocument?.controller?.textView.window != nil }
+            ws.showFind(replace: env["CAIRN_SHOT_REPLACE"] != nil)
+            await wait(0.3)
+            ws.find.query = q
+            if let r = env["CAIRN_SHOT_REPLACE"] { ws.find.replacement = r }
+            await wait(0.5)
+            await shot("find")
+            ws.find.close()
         }
         // Search in the project.
         if let q = env["CAIRN_SHOT_SEARCH"] {

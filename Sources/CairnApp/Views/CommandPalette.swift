@@ -156,8 +156,7 @@ struct CommandPalette: View {
             .init(id: "c:close", kind: .command, title: "Close Tab", shortcut: "⌘W") { ws.closeActive() },
             .init(id: "c:line", kind: .command, title: "Go to Line…", shortcut: "⌃G") { query = ":" },
             .init(id: "c:find", kind: .command, title: "Find in File", shortcut: "⌘F") {
-                let item = NSMenuItem(); item.tag = Int(NSFindPanelAction.showFindPanel.rawValue)
-                ws.activeDocument?.controller?.textView.performFindPanelAction(item)
+                DispatchQueue.main.async { ws.showFind() }
             },
             .init(id: "c:files", kind: .command, title: "Toggle Files", shortcut: "⌘B") { withAnimation(Motion.panel) { ws.showSidebar.toggle() } },
             .init(id: "c:git", kind: .command, title: "Source Control", shortcut: "⇧⌘G") { withAnimation(Motion.panel) { ws.rightPanel = ws.rightPanel == .git ? nil : .git } },
@@ -168,7 +167,10 @@ struct CommandPalette: View {
             .init(id: "c:search", kind: .command, title: "Search in Project", shortcut: "⇧⌘F") {
                 DispatchQueue.main.async { ws.showSearch() }
             },
-            .init(id: "c:replace", kind: .command, title: "Replace in Project", shortcut: "⇧⌘H") {
+            .init(id: "c:findreplace", kind: .command, title: "Find and Replace in File", shortcut: "⌥⌘F") {
+                DispatchQueue.main.async { ws.showFind(replace: true) }
+            },
+            .init(id: "c:replace", kind: .command, title: "Replace in Project", shortcut: "⌥⇧⌘F") {
                 DispatchQueue.main.async { ws.search.showReplace = true; ws.showSearch() }
             },
             .init(id: "c:focus", kind: .command, title: "Focus Timer: Start or Pause", detail: "Pomodoro") {

@@ -174,16 +174,19 @@ final class WorkspaceModel: ObservableObject {
     let rootNode: FileNode
     let git: Git?
     @Published var tabs: [Tab] = []
-    @Published var activeTab: UUID?
+    @Published var activeTab: UUID? {
+        didSet { if activeTab != oldValue { DispatchQueue.main.async { [weak self] in self?.activeEditorChanged() } } }
+    }
     @Published var documents: [URL: Document] = [:]
     @Published var status = RepoStatus()
     @Published var branches: [Branch] = []
     @Published var gitError: String?
     /// Separate object so caret moves re-render only the status bar.
     let caret = CaretStatus()
-    @Published var showSidebar = true
+    @Published var showSidebar = true { didSet { if showSidebar != oldValue { refreshEditorHighlights() } } }
     /// What the left panel shows.
-    @Published var sidebarMode: SidebarMode = .files
+    @Published var sidebarMode: SidebarMode = .files { didSet { if sidebarMode != oldValue { refreshEditorHighlights() } } }
+    var highlightRefresh: DispatchWorkItem?
     @Published var rightPanel: RightPanel? = nil
     /// A file or folder name being typed in the file tree.
     @Published var naming: Naming?
@@ -211,7 +214,13 @@ final class WorkspaceModel: ObservableObject {
             for (url, d) in documents { if let c = d.controller { out[relativePath(url)] = c.text } }
             return out
         }
+        m.onResults = { [weak self] in self?.refreshEditorHighlights() }
         return m
+    }()
+    lazy var find: FindModel = {
+        let f = FindModel()
+        f.onChange = { [weak self] in self?.refreshEditorHighlights() }
+        return f
     }()
 
     /// ⇧⌘F: Search in the sidebar, focused; a selection in the editor becomes the query.

@@ -85,9 +85,26 @@ struct EmptyEditor: View {
 struct DocumentView: View {
     @ObservedObject var doc: Document
     @ObservedObject var ws: WorkspaceModel
+    @ObservedObject var find: FindModel
     @EnvironmentObject var theme: ThemeStore
 
+    init(doc: Document, ws: WorkspaceModel) {
+        self.doc = doc; self.ws = ws; self.find = ws.find
+    }
+
     var body: some View {
+        content
+            .overlay(alignment: .topTrailing) {
+                if find.visible, let c = doc.controller, find.controller === c {
+                    FindBar(model: find)
+                        .padding(.top, 8).padding(.trailing, 22)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
+            .animation(Motion.quick, value: find.visible)
+    }
+
+    @ViewBuilder private var content: some View {
         switch doc.kind {
         case .code:
             if let c = doc.editor(palette: theme.palette, glow: theme.glowEnabled) {
@@ -151,7 +168,9 @@ struct EditorHost: NSViewRepresentable {
         sv.autoresizingMask = [.width, .height]
         container.addSubview(sv)
         controller.onCaretMove = { [weak ws] line, col in ws?.caret.update(line: line, column: col) }
+        controller.onEdit = { [weak ws, weak controller] in if let controller { ws?.editorEdited(controller) } }
         DispatchQueue.main.async { [weak ws] in
+            ws?.activeEditorChanged()
             ws?.pushAgentChanges()
             controller.focus()
             controller.highlightVisible(force: true)

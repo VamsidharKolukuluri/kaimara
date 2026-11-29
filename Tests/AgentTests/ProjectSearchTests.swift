@@ -66,4 +66,11 @@ struct ProjectSearchTests {
         #expect(ProjectSearch.apply(s.edits(in: text, with: "0", line: 2), to: text) == "foo bo\nz0")
         #expect(ProjectSearch.apply(s.edits(in: text, with: "0", line: 1, match: 1), to: text) == "foo b0\nzoo")
     }
+
+    @Test func rangesInFileCoordinates() throws {
+        let s = try ProjectSearch(.init(query: "^a", regex: true))
+        #expect(s.ranges(in: "ab\nba\nax") == [NSRange(location: 0, length: 1), NSRange(location: 6, length: 1)])
+        #expect(try ProjectSearch(.init(query: "é")).ranges(in: "éé\né") == [NSRange(location: 0, length: 1), NSRange(location: 1, length: 1), NSRange(location: 3, length: 1)])
+        #expect(try ProjectSearch(.init(query: "x")).ranges(in: "xxxx", limit: 2).count == 2)
+    }
 }
