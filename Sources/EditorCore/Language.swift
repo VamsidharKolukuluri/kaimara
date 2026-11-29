@@ -2,7 +2,7 @@ import Foundation
 
 /// Languages the editor knows how to highlight. Detection is by file name.
 public enum SourceLanguage: String, CaseIterable, Sendable {
-    case swift, python, javascript, typescript, tsx, json, c, go, rust
+    case swift, python, javascript, typescript, tsx, json, c, go, rust, latex
     case plainText
 
     public static func detect(fileName: String) -> SourceLanguage {
@@ -23,6 +23,7 @@ public enum SourceLanguage: String, CaseIterable, Sendable {
         case "c", "h": return .c
         case "go": return .go
         case "rs": return .rust
+        case "tex", "ltx", "latex", "sty", "cls": return .latex
         default: return .plainText
         }
     }
@@ -62,6 +63,7 @@ public enum SourceLanguage: String, CaseIterable, Sendable {
         case .c: "C"
         case .go: "Go"
         case .rust: "Rust"
+        case .latex: "LaTeX"
         case .plainText: "Plain Text"
         }
     }

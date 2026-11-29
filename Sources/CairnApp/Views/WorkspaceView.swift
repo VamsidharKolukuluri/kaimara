@@ -93,7 +93,11 @@ struct DocumentView: View {
             if let c = doc.editor(palette: theme.palette, glow: theme.glowEnabled) {
                 VStack(spacing: 0) {
                     AgentChangesStrip(agent: ws.agent, doc: doc, path: ws.relativePath(doc.url), controller: c)
-                    EditorHost(controller: c, ws: ws)
+                    if doc.isLaTeX {
+                        LaTeXSplit(doc: doc, controller: c, ws: ws, build: doc.latex)
+                    } else {
+                        EditorHost(controller: c, ws: ws)
+                    }
                 }
             } else { message }
         case .markdown:

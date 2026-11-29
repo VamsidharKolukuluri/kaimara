@@ -106,7 +106,7 @@ public final class SyntaxHighlighter: @unchecked Sendable {
         case .c: lang = Language(language: tree_sitter_c()); source = HighlightQueries.c
         case .go: lang = Language(language: tree_sitter_go()); source = HighlightQueries.go
         case .rust: lang = Language(language: tree_sitter_rust()); source = HighlightQueries.rust
-        case .plainText: return nil
+        case .plainText, .latex: return nil
         }
         guard let query = try? Query(language: lang, data: Data(source.utf8)) else { return nil }
         cache[language] = (lang, query)

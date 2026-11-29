@@ -47,7 +47,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         let ns = text as NSString
         isLarge = ns.length > 1_000_000
         lineIndex = LineIndex(ns: ns)
-        highlighter = (ns.length <= 5_000_000 && language != .plainText) ? IncrementalHighlighter(language: language) : nil
+        highlighter = (ns.length <= 5_000_000 && language != .plainText && language != .latex) ? IncrementalHighlighter(language: language) : nil
 
         scrollView = NSScrollView()
         scrollView.hasVerticalScroller = true
@@ -320,7 +320,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     /// Colours the visible lines plus about two screens of margin. Skips work
     /// when the viewport is still inside the last highlighted range.
     func highlightVisible(force: Bool, margin: Int = 150) {
-        guard (highlighter?.isEnabled ?? false) || (isMarkdown && !isLarge), let visible = visibleCharacterRange(),
+        guard (highlighter?.isEnabled ?? false) || (isMarkdown && !isLarge) || language == .latex, let visible = visibleCharacterRange(),
               let tlm = textView.textLayoutManager else { return }
         if !force, highlighted.length > 0, NSIntersectionRange(highlighted, visible) == visible { return }
         let firstLine = max(1, lineIndex.lineNumber(at: visible.location) - margin)
@@ -338,6 +338,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         }
         let tokens = isMarkdown
             ? MarkdownSourceTokens.tokens(in: textView.string).filter { NSIntersectionRange($0.range, range).length > 0 }
+            : language == .latex ? LaTeXTokens.tokens(in: textView.string as NSString, range: range)
             : highlighter?.tokens(in: range) ?? []
         tlm.removeRenderingAttribute(.foregroundColor, for: fullRange)
         tlm.removeRenderingAttribute(.shadow, for: fullRange)

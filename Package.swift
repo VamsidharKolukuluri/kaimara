@@ -8,6 +8,7 @@ import PackageDescription
 //          -> Providers   ChatProvider + Anthropic / OpenAI-compatible / Gemini / Claude Code
 //          -> GitKit      git CLI wrapper, porcelain v2 parsing, hidden-ref checkpoints
 //     -> EditorCore  text helpers + tree-sitter highlighting
+//     -> Typeset     LaTeX builds (Tectonic / latexmk / pdflatex) and error parsing
 //
 // Every library target is covered by `swift test`; the app target stays thin.
 let package = Package(
@@ -22,6 +23,7 @@ let package = Package(
         .library(name: "Themes", targets: ["Themes"]),
         .library(name: "MarkdownRender", targets: ["MarkdownRender"]),
         .library(name: "PDFTone", targets: ["PDFTone"]),
+        .library(name: "Typeset", targets: ["Typeset"]),
     ],
     dependencies: [
         // Grammars pinned to the tree-sitter ABI 14 releases that match
@@ -58,6 +60,7 @@ let package = Package(
         .target(name: "GitKit"),
         .target(name: "Themes", resources: [.copy("Themes")]),
         .target(name: "PDFTone"),
+        .target(name: "Typeset", dependencies: ["GitKit"]),
         .target(
             name: "MarkdownRender",
             dependencies: ["EditorCore", .product(name: "Markdown", package: "swift-markdown")]
@@ -66,7 +69,7 @@ let package = Package(
         .target(name: "Agent", dependencies: ["GitKit", "Providers"]),
         .executableTarget(
             name: "CairnApp",
-            dependencies: ["EditorCore", "GitKit", "Providers", "Agent", "Themes", "MarkdownRender", "PDFTone",
+            dependencies: ["EditorCore", "GitKit", "Providers", "Agent", "Themes", "MarkdownRender", "PDFTone", "Typeset",
                            .product(name: "SwiftTerm", package: "SwiftTerm")],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
@@ -74,6 +77,7 @@ let package = Package(
         .testTarget(name: "GitKitTests", dependencies: ["GitKit"]),
         .testTarget(name: "ThemesTests", dependencies: ["Themes"]),
         .testTarget(name: "PDFToneTests", dependencies: ["PDFTone"]),
+        .testTarget(name: "TypesetTests", dependencies: ["Typeset"]),
         .testTarget(name: "MarkdownRenderTests", dependencies: ["MarkdownRender", "EditorCore"]),
         .testTarget(
             name: "ProvidersTests",

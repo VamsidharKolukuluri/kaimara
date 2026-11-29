@@ -165,6 +165,12 @@ struct CommandPalette: View {
             .init(id: "c:history", kind: .command, title: "Git History", shortcut: "⇧⌘H") { ws.show(.history) },
             .init(id: "c:newconv", kind: .command, title: "Agent: New Conversation") { ws.agent.newConversation() },
             .init(id: "c:review", kind: .command, title: "Review Agent Changes", shortcut: "⇧⌘R") { ws.show(.agentChanges) },
+            .init(id: "c:exportpdf", kind: .command, title: "Export as PDF…", detail: "Markdown or LaTeX", shortcut: "⇧⌘E") {
+                DispatchQueue.main.async { ws.exportActive(.pdf) }
+            },
+            .init(id: "c:exporthtml", kind: .command, title: "Export as HTML…", detail: "Markdown") {
+                DispatchQueue.main.async { ws.exportActive(.html) }
+            },
             .init(id: "c:newfile", kind: .command, title: "New File", detail: "In the current file's folder", shortcut: "⌘N") {
                 DispatchQueue.main.async { ws.beginNewItem(folder: false) }
             },

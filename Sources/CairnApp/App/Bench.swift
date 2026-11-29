@@ -3,6 +3,7 @@ import SwiftTerm
 import GitKit
 import PDFKit
 import PDFTone
+import Typeset
 
 /// Self-driving measurements used by Scripts/measure.sh.
 ///
@@ -350,6 +351,46 @@ enum Bench {
         check("⌃⇧⇥ comes back", ws.activeTab == before)
         try? FileManager.default.removeItem(at: ws.root.appendingPathComponent("notes"))
 
+        // 8. Export: Markdown to PDF and HTML; LaTeX built, previewed, its errors located, exported.
+        let outDir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-export-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+        ws.open(readme)
+        _ = await waitUntil(5) { ws.activeDocument?.controller != nil }
+        check("Markdown offers PDF and HTML export", ws.exportFormats == [.pdf, .html])
+        if let md = ws.activeDocument {
+            let pdfURL = outDir.appendingPathComponent("readme.pdf"), htmlURL = outDir.appendingPathComponent("readme.html")
+            let pdfOK: Bool = await { do { try await ws.export(md, as: .pdf, to: pdfURL); return true } catch { return false } }()
+            check("Markdown exports to PDF", pdfOK && (PDFDocument(url: pdfURL)?.string?.contains("Demo") ?? false))
+            let htmlOK: Bool = await { do { try await ws.export(md, as: .html, to: htmlURL); return true } catch { return false } }()
+            check("Markdown exports to HTML", htmlOK && ((try? String(contentsOf: htmlURL, encoding: .utf8))?.contains("<h1>Demo</h1>") ?? false))
+        }
+        ws.open(file)
+        _ = await waitUntil(5) { ws.activeDocument?.controller != nil }
+        check("no Export for code files", ws.exportFormats.isEmpty)
+        let texURL = ws.root.appendingPathComponent("paper.tex")
+        try? "\\documentclass{article}\n\\begin{document}\nHello from Cairn, $e^{i\\pi}+1=0$.\n\\end{document}\n".write(to: texURL, atomically: true, encoding: .utf8)
+        ws.open(texURL)
+        _ = await waitUntil(5) { ws.activeDocument?.controller != nil }
+        if let tex = ws.activeDocument, tex.isLaTeX, let tc = tex.controller {
+            check("LaTeX offers PDF export", ws.exportFormats == [.pdf])
+            if TeX.findEngine() != nil {
+                check("LaTeX builds a preview", await waitUntil(60) { tex.latex.state == .built && tex.latex.pdf != nil })
+                tc.textView.setSelectedRange(NSRange(location: (tc.text as NSString).range(of: "Hello").location, length: 0))
+                tc.textView.insertText("\\nosuchcommand ", replacementRange: tc.textView.selectedRange())
+                _ = await tex.latex.build()
+                check("a LaTeX error is reported on its line", tex.latex.state == .failed && tex.latex.issues.contains { $0.line == 3 })
+                tc.undo.undo()
+                let texPDF = outDir.appendingPathComponent("paper.pdf")
+                let ok: Bool = await { do { try await ws.export(tex, as: .pdf, to: texPDF); return true } catch { return false } }()
+                check("LaTeX exports to PDF", ok && (PDFDocument(url: texPDF)?.string?.contains("Hello from Cairn") ?? false))
+                check("nothing built next to the source", !FileManager.default.fileExists(atPath: ws.root.appendingPathComponent("paper.pdf").path))
+            }
+            tex.isDirty = false
+        } else {
+            check("LaTeX opens as LaTeX", false)
+        }
+        try? FileManager.default.removeItem(at: outDir)
+
         print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
         for d in ws.documents.values { d.isDirty = false }
         exit(failures == 0 ? 0 : 1)
@@ -443,6 +484,14 @@ enum Bench {
                 ws.activeDocument?.isDirty = false
             }
             Autocomplete.allowDemo = false
+        }
+        // LaTeX: source and the built preview side by side.
+        if let tex = ws.tabs.first(where: { if case .document(let u) = $0.content { return u.pathExtension == "tex" }; return false }) {
+            ws.activeTab = tex.id
+            ws.rightPanel = nil
+            ws.markdownMode = .split
+            if let d = ws.activeDocument { _ = await waitUntil(60) { d.latex.state == .built || d.latex.state == .failed } }
+            await shot("latex")
         }
         // The agent's changes in the editor and in the review tab.
         if env["CAIRN_SHOT_AGENT_FILE"] != nil, let code = ws.tabs.first(where: { if case .document(let u) = $0.content { return u.pathExtension == "swift" }; return false }),

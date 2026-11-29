@@ -128,6 +128,23 @@ are off for these commands, and the panel opens without taking focus. While
 a shell is showing, its last 40 lines go into the agent's context, so "fix
 this error" works after a failed build.
 
+**Export** — Markdown and LaTeX files get an **Export** button at the top right
+(⇧⌘E, File menu, palette). Markdown exports to **PDF** (the preview's
+rendering in the light Paper theme, on paginated A4 or Letter pages by
+locale) or to a standalone **HTML** page with a small stylesheet that follows
+light and dark mode. An export saved inside the project opens in a tab.
+PDFs and code files have no Export button.
+
+**LaTeX** — `.tex` files open with the source beside a live PDF preview,
+built with Tectonic (or latexmk / pdfLaTeX, whichever is installed) a moment
+after typing stops and on save, from the editor's text, saved or not. Builds
+go to `~/Library/Caches/Cairn/latex`, never next to your files; `\input` and
+images resolve from the file's folder. Errors are listed under the preview
+with their line, and a click jumps there. The reading position survives
+rebuilds. LaTeX source is coloured (commands, environments, math, comments)
+and Export writes a fresh build. Without an engine, Cairn says how to get one
+(`brew install tectonic`).
+
 **Files and tabs** — **+** and a folder button next to the project name (and
 ⌘N / ⌥⌘N) create a file or folder: the name is typed in place in the tree,
 and a path like `src/util/a.swift` makes the folders in between. Right-click
@@ -231,7 +248,7 @@ Every module except the app target is covered by `swift test`.
 
 ## Tests
 
-`swift test` runs **173 tests** (Swift Testing), all offline, in about 3 s:
+`swift test` runs **180 tests** (Swift Testing), all offline, in about 3 s:
 
 - **GitKit** — porcelain v2 and diff parsing; stage/unstage/discard per hunk
   against temp repos (including paths with spaces and Unicode, binary files,
@@ -257,7 +274,11 @@ Every module except the app target is covered by `swift test`.
 - **EditorCore** — incremental line index vs full rescan on random edits,
   incremental and deferred tree-sitter reparses vs full parses, every embedded
   query compiles, caret blink/idle/glide timing, fuzzy matching.
-- **MarkdownRender** — structure and attributes of a fixture document
+- **Typeset** — TeX error parsing (Tectonic and classic logs), the build
+  folder, and a real build with an `\input` from the source folder (skipped
+  without an engine).
+- **MarkdownRender** — export to a paginated PDF (page size, text) and to
+  standalone HTML; structure and attributes of a fixture document
   (headings, emphasis, links, lists, task lists, code colouring, quote, table,
   rule, relative image).
 - **PDFTone** — image-rect extraction on generated PDFs (text only, text +
@@ -282,8 +303,10 @@ typing what it shows, Esc dismisses it (and it stays quiet until the text
 changes), Tab inserts it and one undo removes it, and a fresh line gets a
 two-line suggestion whose gap closes on Esc; then files: New File with a
 path creates the folders and opens the file, an existing name is refused, a
-rename moves the file and its tab follows, and ⌃⇥ / ⌃⇧⇥ switch tabs. All 67
-steps pass. It brings the app to the front and types
+rename moves the file and its tab follows, and ⌃⇥ / ⌃⇧⇥ switch tabs; then
+export: Markdown to PDF and HTML, no Export for code, a LaTeX file builds a
+preview, an error is reported on its line, the export is a real PDF, and
+nothing is built next to the source. All 72 steps pass. It brings the app to the front and types
 into it, so leave the machine alone while it runs.
 
 ## Performance

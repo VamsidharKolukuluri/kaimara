@@ -57,6 +57,9 @@ final class Document: ObservableObject, Identifiable {
     let url: URL
     var kind: DocumentKind
     let language: SourceLanguage
+    var isLaTeX: Bool { language == .latex }
+    /// The LaTeX build (preview and export), made on first use.
+    lazy var latex = LaTeXBuild(doc: self)
     @Published var isDirty = false
     @Published var loadError: String?
     private(set) var controller: EditorController?
@@ -324,6 +327,7 @@ final class WorkspaceModel: ObservableObject {
     func saveActive() {
         guard let doc = activeDocument else { return }
         do { try doc.save() } catch { NSAlert(error: error).runModal() }
+        if doc.isLaTeX { Task { await doc.latex.build() } }
         scheduleStatus()
         agent.refreshAllPending()
     }

@@ -14,6 +14,9 @@ struct CairnCommands: Commands {
             Divider()
             Button("Open Folder…") { app.chooseFolder() }.keyboardShortcut("o")
             Button("Close Folder") { app.closeFolder() }.disabled(app.workspace == nil)
+            Divider()
+            Button("Export as PDF…") { app.workspace?.exportActive(.pdf) }.keyboardShortcut("e", modifiers: [.command, .shift])
+            Button("Export as HTML…") { app.workspace?.exportActive(.html) }
         }
         CommandGroup(replacing: .saveItem) {
             Button("Save") { app.workspace?.saveActive() }.keyboardShortcut("s")
