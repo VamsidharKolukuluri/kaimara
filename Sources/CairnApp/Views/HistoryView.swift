@@ -90,20 +90,15 @@ struct HistoryView: View {
     var body: some View {
         let p = theme.palette
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Picker("", selection: $model.query.allBranches) {
-                    Text("All branches").tag(true)
-                    Text("Current").tag(false)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize().controlSize(.small)
-                Toggle("Checkpoints", isOn: $model.query.showCheckpoints).toggleStyle(.checkbox).controlSize(.small)
+            HStack(spacing: 10) {
+                QuietSegments(options: [(true, "All branches"), (false, "Current branch")], selection: $model.query.allBranches)
+                QuietToggleChip(title: "Checkpoints", symbol: "square.stack.3d.up", isOn: $model.query.showCheckpoints)
                     .help("Show Cairn's agent checkpoints (refs/cairn/*)")
                 Spacer()
-                TextField("Search message, author, hash", text: $model.search)
-                    .textFieldStyle(.roundedBorder).controlSize(.small).frame(width: 230)
+                QuietSearchField(prompt: "Search message, author, hash", text: $model.search)
+                    .frame(width: 240)
             }
-            .font(.system(size: 11.5))
-            .padding(.horizontal, 14).padding(.vertical, 7)
+            .padding(.horizontal, 14).frame(height: 40)
             Rectangle().fill(p.hairline).frame(height: 1)
             if ws.git == nil {
                 EmptyState(icon: "clock", text: "Not a git repository.")
@@ -298,5 +293,99 @@ struct CommitDetailsView: View {
             .frame(width: 300)
         }
         .padding(14)
+    }
+}
+
+// MARK: Quiet controls
+
+/// A segmented choice drawn like the rest of Cairn: plain words on a faint
+/// track, the chosen one lifted on a soft pill that glides between options.
+struct QuietSegments<Value: Hashable>: View {
+    let options: [(Value, String)]
+    @Binding var selection: Value
+    @EnvironmentObject var theme: ThemeStore
+    @Namespace private var pill
+    @State private var hover: Value?
+
+    var body: some View {
+        let p = theme.palette
+        HStack(spacing: 2) {
+            ForEach(options, id: \.0) { value, title in
+                let on = value == selection
+                Text(title)
+                    .font(.system(size: 11.5, weight: on ? .medium : .regular))
+                    .foregroundStyle(on ? p.fg : (hover == value ? p.fg.opacity(0.8) : p.dim))
+                    .padding(.horizontal, 10).frame(height: 22)
+                    .background {
+                        if on {
+                            RoundedRectangle(cornerRadius: 6)
+                                .fill(Color(nsColor: p.background))
+                                .shadow(color: .black.opacity(0.10), radius: 1.5, y: 0.5)
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.hairline.opacity(0.8), lineWidth: 0.5))
+                                .matchedGeometryEffect(id: "pill", in: pill)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { withAnimation(Motion.quick) { selection = value } }
+                    .onHover { hover = $0 ? value : (hover == value ? nil : hover) }
+            }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 8).fill(p.fg.opacity(0.05)))
+        .fixedSize()
+    }
+}
+
+/// An on/off chip: an icon and a word, tinted when on.
+struct QuietToggleChip: View {
+    let title: String
+    let symbol: String
+    @Binding var isOn: Bool
+    @EnvironmentObject var theme: ThemeStore
+    @State private var hover = false
+
+    var body: some View {
+        let p = theme.palette
+        HStack(spacing: 5) {
+            Image(systemName: symbol).font(.system(size: 10, weight: .medium))
+            Text(title).font(.system(size: 11.5, weight: isOn ? .medium : .regular))
+        }
+        .foregroundStyle(isOn ? p.tint : (hover ? p.fg.opacity(0.8) : p.dim))
+        .padding(.horizontal, 10).frame(height: 26)
+        .background(RoundedRectangle(cornerRadius: 8).fill(isOn ? p.tint.opacity(0.13) : p.fg.opacity(hover ? 0.06 : 0)))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(isOn ? p.tint.opacity(0.25) : p.hairline, lineWidth: 0.5))
+        .contentShape(Rectangle())
+        .onTapGesture { withAnimation(Motion.quick) { isOn.toggle() } }
+        .onHover { hover = $0 }
+        .animation(Motion.quick, value: hover)
+        .fixedSize()
+    }
+}
+
+/// A borderless search field on a faint fill, with a clear button.
+struct QuietSearchField: View {
+    let prompt: String
+    @Binding var text: String
+    @EnvironmentObject var theme: ThemeStore
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let p = theme.palette
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").font(.system(size: 10.5, weight: .medium)).foregroundStyle(p.dim)
+            TextField("", text: $text, prompt: Text(prompt).foregroundStyle(p.dim.opacity(0.8)))
+                .textFieldStyle(.plain).font(.system(size: 11.5)).foregroundStyle(p.fg)
+                .focused($focused)
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 10.5)).foregroundStyle(p.dim)
+                }
+                .buttonStyle(.plain).help("Clear")
+            }
+        }
+        .padding(.horizontal, 9).frame(height: 26)
+        .background(RoundedRectangle(cornerRadius: 8).fill(p.fg.opacity(focused ? 0.07 : 0.045)))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(focused ? p.tint.opacity(0.45) : .clear, lineWidth: 1))
+        .animation(Motion.quick, value: focused)
     }
 }
