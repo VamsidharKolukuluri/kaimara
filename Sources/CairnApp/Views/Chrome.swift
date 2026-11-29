@@ -51,9 +51,7 @@ struct FileTreeView: View {
                     if let n = ws.naming, !isRename(n), realPath(n.parent) == realPath(ws.root) {
                         NamingRow(ws: ws, naming: n, depth: 0)
                     }
-                    ForEach(ws.rootNode.children ?? []) { node in
-                        FileRow(node: node, ws: ws, depth: 0)
-                    }
+                    RootRows(node: ws.rootNode, ws: ws)
                 }
                 .padding(.horizontal, 8).padding(.bottom, 12)
             }
@@ -63,6 +61,19 @@ struct FileTreeView: View {
                 Divider()
                 Button("Reveal in Finder") { ws.revealInFinder(ws.root) }
             }
+        }
+    }
+}
+
+/// The top level of the tree. It observes the root node itself, so files
+/// created in the root folder from outside (the agent, a terminal) appear.
+private struct RootRows: View {
+    @ObservedObject var node: FileNode
+    @ObservedObject var ws: WorkspaceModel
+
+    var body: some View {
+        ForEach(node.children ?? []) { child in
+            FileRow(node: child, ws: ws, depth: 0)
         }
     }
 }

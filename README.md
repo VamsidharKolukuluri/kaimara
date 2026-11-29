@@ -415,7 +415,8 @@ files to include, a result opens with the match selected, and replace on disk
 and in an open editor (undone in one step); then find in the file: ⌘F
 highlights every match, next and previous wrap, whole word, replace all and
 one undo, closing clears the highlights, and project search highlights its
-matches in the open file. All 101 steps pass. It brings the app to the front and types
+matches in the open file; and a file written from outside the app appears in the
+tree and goes when deleted. All 103 steps pass. It brings the app to the front and types
 into it, so leave the machine alone while it runs.
 
 ## Performance

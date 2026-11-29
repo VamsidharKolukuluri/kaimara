@@ -31,9 +31,11 @@ final class FileNode: ObservableObject, Identifiable {
     }
 
     /// Re-reads loaded directories whose contents may have changed.
-    func refresh(changed dirs: Set<URL>) {
+    /// `dirs` are real paths (symlinks resolved), as FSEvents reports them;
+    /// nil re-reads every loaded directory.
+    func refresh(changed dirs: Set<String>?) {
         guard isDirectory, children != nil else { return }
-        if dirs.contains(url.standardizedFileURL) { loadChildren() }
+        if dirs?.contains(realPath(url)) ?? true { loadChildren() }
         children?.forEach { $0.refresh(changed: dirs) }
     }
 }
@@ -260,7 +262,7 @@ final class WorkspaceModel: ObservableObject {
         rootNode.loadChildren()
         rootNode.isExpanded = true
         git = Git.discoverRoot(from: root).map { Git(root: $0) }
-        watcher = FileWatcher(root: self.root) { [weak self] paths in self?.filesChanged(paths) }
+        watcher = FileWatcher(root: self.root) { [weak self] paths, rescan in self?.filesChanged(paths, rescan: rescan) }
         refreshGit()
         // @Published emits before the value changes: read it on the next turn of the run loop.
         agentPendingSub = agent.$pending.receive(on: RunLoop.main).sink { [weak self] _ in self?.pushAgentChanges() }
@@ -382,8 +384,8 @@ final class WorkspaceModel: ObservableObject {
 
     // MARK: File events
 
-    private func filesChanged(_ paths: [String]) {
-        var dirs = Set<URL>()
+    private func filesChanged(_ paths: [String], rescan: Bool = false) {
+        var dirs = Set<String>()
         var gitChanged = false, refsChanged = false
         var worktreeChanged = false
         for p in paths {
@@ -393,10 +395,13 @@ final class WorkspaceModel: ObservableObject {
                 continue
             }
             worktreeChanged = true
-            dirs.insert(URL(fileURLWithPath: p).deletingLastPathComponent().standardizedFileURL)
+            let url = URL(fileURLWithPath: p)
+            // The changed item's folder, and the item itself in case it is a folder.
+            dirs.insert(realPath(url.deletingLastPathComponent()))
+            dirs.insert(realPath(url))
         }
-        if worktreeChanged {
-            rootNode.refresh(changed: dirs)
+        if worktreeChanged || rescan {
+            rootNode.refresh(changed: rescan ? nil : dirs)
             for doc in documents.values { doc.reloadIfChangedOnDisk() }
             // Keep visible search results current (quietly, after a pause).
             if showSidebar, sidebarMode == .search, !search.query.isEmpty { search.schedule(delay: 600) }

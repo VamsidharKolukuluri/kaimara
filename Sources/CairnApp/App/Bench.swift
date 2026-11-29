@@ -340,6 +340,12 @@ enum Bench {
         check("typing a path creates the folder and file", err == nil && FileManager.default.fileExists(atPath: created.path))
         check("the new file opens in a tab", ws.activeContent == .document(created.standardizedFileURL))
         check("the tree shows it", ws.rootNode.children?.first { $0.name == "notes" }?.children?.contains { $0.name == "todo.md" } == true)
+        // A file written from outside the app (the agent's CLI, a terminal) appears on its own.
+        let outside = ws.root.appendingPathComponent("from-outside.txt")
+        try? "x\n".write(to: outside, atomically: true, encoding: .utf8)
+        check("a file created outside appears in the tree", await waitUntil(5) { ws.rootNode.children?.contains { $0.name == "from-outside.txt" } == true })
+        try? FileManager.default.removeItem(at: outside)
+        check("and goes when it is deleted", await waitUntil(5) { ws.rootNode.children?.contains { $0.name == "from-outside.txt" } == false })
         check("an existing name is refused", { ws.beginNewItem(folder: false, in: ws.root); defer { ws.cancelNaming() }; return ws.commitNaming("README.md") != nil }())
         ws.beginRename(created)
         _ = ws.commitNaming("done.md")
