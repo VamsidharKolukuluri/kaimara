@@ -346,7 +346,7 @@ func call(_ id: String, _ name: String, _ input: JSONValue) -> StreamEvent { .to
         let secrets = InMemorySecretStore()
         let ws = URL(fileURLWithPath: "/tmp")
         let anthropic = ProviderConfig.defaults.first { $0.id == "anthropic" }!
-        #expect(throws: ProviderError.missingAPIKey("Anthropic")) { try anthropic.makeProvider(secrets: secrets, workspace: ws) }
+        #expect(throws: ProviderError.missingAPIKey("Anthropic API")) { try anthropic.makeProvider(secrets: secrets, workspace: ws) }
         try secrets.setSecret("k", for: anthropic.keychainAccount)
         #expect(try anthropic.makeProvider(secrets: secrets, workspace: ws).providerID == "anthropic")
         let ollama = ProviderConfig.defaults.first { $0.id == "ollama" }!

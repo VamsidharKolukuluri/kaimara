@@ -4,56 +4,129 @@ import Providers
 import SwiftUI
 import Themes
 
-/// One short page: appearance, editor feel, and provider keys.
+/// One short page, in Cairn's own controls: how the agent reaches a model
+/// (signing in with a plan, or API keys), then appearance and the editor.
 struct SettingsView: View {
     @EnvironmentObject var app: AppModel
     @EnvironmentObject var theme: ThemeStore
-    @State private var keyDrafts: [String: String] = [:]
-    @State private var saved: String?
+    @ObservedObject private var accounts = AccountsModel.shared
 
+    var body: some View {
+        let p = theme.palette
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                if let profile = CairnProfile.name {
+                    Text("Profile “\(profile)”: separate settings, keys and sign-ins.")
+                        .font(.system(size: 11)).foregroundStyle(p.dim)
+                }
+                section("Sign in with your plan",
+                        note: "Use a subscription you already have. Sign-in happens in your browser (Google, email or SSO); the vendor's own tool keeps the session, Cairn never sees a password.") {
+                    VStack(spacing: 2) {
+                        ForEach(AccountService.allCases) { AccountRow(service: $0) }
+                    }
+                }
+                section("API keys", note: "Billed by the provider per use. Keys are kept in your login Keychain, never in files. Ollama and LM Studio run on this Mac and need no key.") {
+                    VStack(spacing: 6) {
+                        ForEach(ProviderConfig.defaults.filter { $0.group == .apiKey }) { APIKeyRow(config: $0) }
+                    }
+                }
+                section("Appearance") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        row("Light theme") {
+                            QuietMenuButton(title: name(theme.lightID), items: ThemeLibrary.bundled.filter { $0.appearance == .light }.map { t in
+                                (t.name, t.id == theme.lightID, { theme.lightID = t.id })
+                            })
+                        }
+                        row("Dark theme") {
+                            QuietMenuButton(title: name(theme.darkID), items: ThemeLibrary.bundled.filter { $0.appearance == .dark }.map { t in
+                                (t.name, t.id == theme.darkID, { theme.darkID = t.id })
+                            })
+                        }
+                        row("Neon glow") { QuietToggleChip(title: theme.glow ? "On" : "Off", symbol: "sparkles", isOn: $theme.glow) }
+                    }
+                }
+                section("Editor", note: "Reduce Motion in System Settings turns off caret fades and glides.") {
+                    row("Caret") {
+                        QuietSegments(options: [.init("smooth", title: "Smooth"), .init("classic", title: "Classic"), .init("solid", title: "Solid")],
+                                      selection: $app.caretStyleRaw)
+                    }
+                }
+            }
+            .padding(24)
+        }
+        .frame(width: 560, height: 600)
+        .background(p.panelBG)
+        .onAppear { accounts.refresh() }
+    }
+
+    private func name(_ id: String) -> String { ThemeLibrary.bundled.first { $0.id == id }?.name ?? id }
+
+    private func section<Content: View>(_ title: String, note: String? = nil, @ViewBuilder content: () -> Content) -> some View {
+        let p = theme.palette
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(p.dim)
+            content()
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 10).fill(p.fg.opacity(0.035)))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(p.hairline, lineWidth: 1))
+            if let note {
+                Text(note).font(.system(size: 11)).foregroundStyle(p.dim).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func row<Trailing: View>(_ label: String, @ViewBuilder trailing: () -> Trailing) -> some View {
+        HStack {
+            Text(label).font(.system(size: 12.5)).foregroundStyle(theme.palette.fg)
+            Spacer()
+            trailing()
+        }
+    }
+}
+
+/// An API key: whether one is saved, a field to paste a new one, remove.
+struct APIKeyRow: View {
+    let config: ProviderConfig
+    @EnvironmentObject var theme: ThemeStore
+    @State private var draft = ""
+    @State private var saved = false
+    @State private var justSaved = false
+    @FocusState private var focused: Bool
     private let secrets = KeychainSecretStore()
 
     var body: some View {
-        Form {
-            Section("Appearance") {
-                Picker("Light theme", selection: $theme.lightID) {
-                    ForEach(ThemeLibrary.bundled.filter { $0.appearance == .light }) { Text($0.name).tag($0.id) }
+        let p = theme.palette
+        HStack(spacing: 8) {
+            Text(config.name).font(.system(size: 12.5)).foregroundStyle(p.fg).frame(width: 110, alignment: .leading)
+            SecureField("", text: $draft, prompt: Text(saved ? "•••••••• saved" : "Paste key").foregroundStyle(p.dim.opacity(0.8)))
+                .textFieldStyle(.plain).font(.system(size: 12)).focused($focused)
+                .padding(.horizontal, 8).frame(height: 26)
+                .background(RoundedRectangle(cornerRadius: 6).fill(p.fg.opacity(focused ? 0.075 : 0.05)))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(focused ? p.tint.opacity(0.45) : .clear, lineWidth: 1))
+                .onSubmit(save)
+            if !draft.isEmpty {
+                QuietButton(title: "Save") { save() }
+            } else if saved {
+                if justSaved {
+                    Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(nsColor: p.lane(3)))
                 }
-                Picker("Dark theme", selection: $theme.darkID) {
-                    ForEach(ThemeLibrary.bundled.filter { $0.appearance == .dark }) { Text($0.name).tag($0.id) }
+                QuietButton(symbol: "trash", help: "Remove the key") {
+                    try? secrets.setSecret(nil, for: config.keychainAccount)
+                    saved = false
                 }
-                Toggle("Neon glow (Synthwave '84)", isOn: $theme.glow)
-            }
-            Section("Editor") {
-                Picker("Caret", selection: $app.caretStyleRaw) {
-                    Text("Smooth").tag("smooth")
-                    Text("Classic").tag("classic")
-                    Text("Solid").tag("solid")
-                }
-                .pickerStyle(.segmented)
-                Text("Reduce Motion in System Settings turns off caret fades and glides.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Agent providers") {
-                ForEach(ProviderConfig.defaults.filter { $0.kind == .anthropic || $0.kind == .gemini || ($0.kind == .openAICompatible && $0.usesAPIKey) }) { cfg in
-                    HStack {
-                        Text(cfg.name).frame(width: 110, alignment: .leading)
-                        SecureField(secrets.secret(for: cfg.keychainAccount) == nil ? "API key" : "•••••• (saved)",
-                                    text: Binding(get: { keyDrafts[cfg.id] ?? "" }, set: { keyDrafts[cfg.id] = $0 }))
-                        Button("Save") {
-                            let v = keyDrafts[cfg.id]?.trimmingCharacters(in: .whitespacesAndNewlines)
-                            try? secrets.setSecret(v?.isEmpty == true ? nil : v, for: cfg.keychainAccount)
-                            keyDrafts[cfg.id] = ""
-                            saved = cfg.name
-                        }
-                    }
-                }
-                Text("Keys are stored in your login Keychain, never in files. Ollama, LM Studio and the Claude Code CLI need no key.")
-                    .font(.caption).foregroundStyle(.secondary)
-                if let saved { Text("Saved key for \(saved).").font(.caption).foregroundStyle(.secondary) }
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 520, height: 520)
+        .onAppear { saved = !(secrets.secret(for: config.keychainAccount) ?? "").isEmpty }
+    }
+
+    private func save() {
+        let v = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !v.isEmpty else { return }
+        try? secrets.setSecret(v, for: config.keychainAccount)
+        draft = ""
+        saved = true
+        justSaved = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { justSaved = false }
     }
 }

@@ -45,10 +45,9 @@ public struct ConversationStore: Sendable {
     public init(directory: URL) { self.directory = directory }
 
     public init(project: URL) {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         var h: UInt64 = 1469598103934665603
         for b in project.resolvingSymlinksInPath().standardizedFileURL.path.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
-        self.init(directory: base.appendingPathComponent("Cairn/conversations/" + String(h, radix: 36)))
+        self.init(directory: CairnProfile.supportDirectory.appendingPathComponent("conversations/" + String(h, radix: 36)))
     }
 
     public struct Summary: Sendable, Equatable, Identifiable {

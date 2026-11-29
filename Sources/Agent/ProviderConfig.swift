@@ -10,7 +10,7 @@ public enum ProviderKind: String, Codable, CaseIterable, Sendable {
         case .anthropic: "Anthropic"
         case .openAICompatible: "OpenAI-compatible"
         case .gemini: "Google Gemini"
-        case .claudeCode: "Claude Code CLI"
+        case .claudeCode: "Claude (your plan)"
         }
     }
     public var needsAPIKey: Bool { self == .anthropic || self == .gemini }
@@ -47,6 +47,32 @@ public struct ProviderConfig: Codable, Equatable, Identifiable, Sendable {
 
     public var keychainAccount: String { "provider." + id }
 
+    /// How the provider is reached: signing in with a plan, an API key,
+    /// a model on this Mac, or the offline demo.
+    public enum Group: String, CaseIterable, Sendable {
+        case account, apiKey, local, demo
+        public var title: String {
+            switch self {
+            case .account: "Sign in with your plan"
+            case .apiKey: "API key"
+            case .local: "On this Mac"
+            case .demo: "Try it"
+            }
+        }
+    }
+
+    public var group: Group {
+        switch kind {
+        case .demo: .demo
+        case .claudeCode: .account
+        case .anthropic, .gemini: .apiKey
+        case .openAICompatible: usesAPIKey ? .apiKey : .local
+        }
+    }
+
+    /// The sign-in this provider needs, if it is reached through an account.
+    public var account: AccountService? { kind == .claudeCode ? .claude : nil }
+
     public init(id: String, kind: ProviderKind, name: String, baseURL: String = "", model: String,
                 suggestedModels: [String] = [], includeUsage: Bool = true, usesAPIKey: Bool = true) {
         self.id = id; self.kind = kind; self.name = name; self.baseURL = baseURL; self.model = model
@@ -55,9 +81,9 @@ public struct ProviderConfig: Codable, Equatable, Identifiable, Sendable {
 
     public static let defaults: [ProviderConfig] = [
         .init(id: "demo", kind: .demo, name: "Offline demo", model: "demo", suggestedModels: ["demo"], usesAPIKey: false),
-        .init(id: "anthropic", kind: .anthropic, name: "Anthropic", baseURL: "https://api.anthropic.com",
+        .init(id: "anthropic", kind: .anthropic, name: "Anthropic API", baseURL: "https://api.anthropic.com",
               model: "claude-opus-5-5", suggestedModels: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]),
-        .init(id: "openai", kind: .openAICompatible, name: "OpenAI", baseURL: "https://api.openai.com/v1",
+        .init(id: "openai", kind: .openAICompatible, name: "OpenAI API", baseURL: "https://api.openai.com/v1",
               model: "gpt-4.1-mini", suggestedModels: ["gpt-4.1-mini", "gpt-4.1", "gpt-4o-mini"]),
         .init(id: "deepseek", kind: .openAICompatible, name: "DeepSeek", baseURL: "https://api.deepseek.com/v1",
               model: "deepseek-chat", suggestedModels: ["deepseek-chat", "deepseek-reasoner"]),
@@ -67,9 +93,9 @@ public struct ProviderConfig: Codable, Equatable, Identifiable, Sendable {
               model: "llama3.2", suggestedModels: ["llama3.2", "qwen2.5-coder"], usesAPIKey: false),
         .init(id: "lmstudio", kind: .openAICompatible, name: "LM Studio (local)", baseURL: "http://localhost:1234/v1",
               model: "local-model", suggestedModels: [], usesAPIKey: false),
-        .init(id: "gemini", kind: .gemini, name: "Google Gemini", baseURL: "https://generativelanguage.googleapis.com",
+        .init(id: "gemini", kind: .gemini, name: "Gemini API", baseURL: "https://generativelanguage.googleapis.com",
               model: "gemini-2.5-flash", suggestedModels: ["gemini-2.5-flash", "gemini-2.5-pro"]),
-        .init(id: "claude-code", kind: .claudeCode, name: "Claude Code", model: "default",
+        .init(id: "claude-code", kind: .claudeCode, name: "Claude", model: "default",
               suggestedModels: ["default", "sonnet", "opus"], usesAPIKey: false),
     ]
 
@@ -91,7 +117,7 @@ public struct ProviderConfig: Codable, Equatable, Identifiable, Sendable {
             return GeminiProvider(apiKey: key, baseURL: try url())
         case .claudeCode:
             guard let exe = ClaudeCodeProvider.locate() else {
-                throw ProviderError.process("The `claude` CLI was not found on PATH, in /opt/homebrew/bin or ~/.local/bin.")
+                throw ProviderError.process("Claude Code isn't installed. Open Settings › Accounts to install it and sign in.")
             }
             return ClaudeCodeProvider(executable: exe, workspace: workspace, permissionMode: readOnly ? "plan" : "acceptEdits")
         }

@@ -114,6 +114,8 @@ final class AppModel: ObservableObject {
     private var keyMonitor: Any?
 
     private init() {
+        // Which accounts are signed in (checked in the background).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { AccountsModel.shared.refresh() }
         // ⌃⇥ / ⌃⇧⇥ switch tabs from anywhere in the window, the terminal included
         // (menu key equivalents can't hold Tab with Control reliably).
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in

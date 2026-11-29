@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Providers
 
 /// A child process attached to a pseudo-terminal, so commands behave as they
 /// do in a terminal (colours, progress bars, prompts) and their output can be
@@ -186,6 +187,8 @@ public enum PTYCommand {
         env["GIT_PAGER"] = "cat"
         env["MANPAGER"] = "cat"
         env["CLICOLOR"] = "1"
+        // A separate Cairn profile keeps its own CLI sign-ins (claude, codex).
+        env.merge(CairnProfile.cliEnvironment) { _, new in new }
         if env["LANG"] == nil { env["LANG"] = "en_US.UTF-8" }
         return env
     }

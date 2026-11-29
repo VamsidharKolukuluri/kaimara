@@ -281,9 +281,19 @@ private struct CodeBlock: View {
 
 /// A quiet button that opens a small menu of choices (provider, model).
 struct QuietMenuButton: View {
+    typealias Item = (title: String, checked: Bool, action: () -> Void)
     let title: String
     var dim = false
-    let items: [(title: String, checked: Bool, action: () -> Void)]
+    /// Items in sections; a section's title is shown as a small header.
+    let sections: [(title: String?, items: [Item])]
+
+    init(title: String, dim: Bool = false, items: [Item]) {
+        self.title = title; self.dim = dim; self.sections = [(nil, items)]
+    }
+
+    init(title: String, dim: Bool = false, sections: [(title: String?, items: [Item])]) {
+        self.title = title; self.dim = dim; self.sections = sections
+    }
     @EnvironmentObject var theme: ThemeStore
     @State private var hover = false
 
@@ -305,12 +315,16 @@ struct QuietMenuButton: View {
 
     private func show() {
         let menu = NSMenu()
-        for it in items {
-            let mi = NSMenuItem(title: it.title, action: #selector(MenuTarget.run(_:)), keyEquivalent: "")
-            mi.target = MenuTarget.shared
-            mi.state = it.checked ? .on : .off
-            mi.representedObject = it.action
-            menu.addItem(mi)
+        for (i, section) in sections.enumerated() where !section.items.isEmpty {
+            if i > 0, !menu.items.isEmpty { menu.addItem(.separator()) }
+            if let t = section.title { menu.addItem(NSMenuItem.sectionHeader(title: t)) }
+            for it in section.items {
+                let mi = NSMenuItem(title: it.title, action: #selector(MenuTarget.run(_:)), keyEquivalent: "")
+                mi.target = MenuTarget.shared
+                mi.state = it.checked ? .on : .off
+                mi.representedObject = it.action
+                menu.addItem(mi)
+            }
         }
         guard let event = NSApp.currentEvent, let view = event.window?.contentView else { return }
         menu.popUp(positioning: nil, at: view.convert(event.locationInWindow, from: nil), in: view)

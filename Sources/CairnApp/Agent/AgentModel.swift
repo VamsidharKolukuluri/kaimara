@@ -89,8 +89,13 @@ final class AgentModel: ObservableObject {
         self.workspace = workspace
         if let data = UserDefaults.standard.data(forKey: "agent.providers"),
            let saved = try? JSONDecoder().decode([ProviderConfig].self, from: data) {
-            // Keep user edits, add any new built-in entries.
-            providers = saved + ProviderConfig.defaults.filter { d in !saved.contains { $0.id == d.id } }
+            // Built-ins keep their current names and order (with the user's
+            // model choice); custom entries follow.
+            providers = ProviderConfig.defaults.map { d in
+                var c = d
+                if let s = saved.first(where: { $0.id == d.id }) { c.model = s.model; c.completionModel = s.completionModel }
+                return c
+            } + saved.filter { s in !ProviderConfig.defaults.contains { $0.id == s.id } }
         } else {
             providers = ProviderConfig.defaults
         }

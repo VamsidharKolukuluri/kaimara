@@ -259,16 +259,39 @@ does this for you).
 
 ## Providers
 
-Open the Agent panel (⇧⌘A) and pick a provider. Keys go in Settings (⌘,) and
-are stored in the login Keychain under the service `dev.cairn.api-keys`.
+Open the Agent panel (⇧⌘A) and pick a provider. The menu groups them by how
+they're reached: **Sign in with your plan**, **API key**, **On this Mac**, and
+the offline demo. Settings (⌘,) has both at the top. An empty agent panel
+offers to connect a model when the chosen one isn't ready (signed out, or no
+key).
+
+**Sign in with your plan** — use a subscription you already have, through the
+vendor's own CLI, so Cairn never handles a password or token. *Sign In…* runs
+the tool's browser sign-in (for Claude, `claude auth login`) in a small
+window: the vendor's page opens in your browser, where Google, email or SSO
+work; if the page shows a code, paste it into the window. Status comes from
+`claude auth status`; *Sign Out* runs `claude auth logout`. When the tool is
+missing, *Install…* runs its installer. Claude works today; ChatGPT (Codex)
+and Gemini (Gemini CLI) are listed as coming next.
+
+**API keys** are stored in the login Keychain under the service
+`dev.cairn.api-keys`.
 
 | Provider | Needs | Notes |
 |---|---|---|
+| Claude (your plan) | signing in (Claude Code) | runs `claude -p --output-format stream-json` in the folder; Claude Code runs its own tools, Cairn shows them and still checkpoints the turn |
+| Anthropic API | API key | Messages API, streaming, tool use |
+| OpenAI API, DeepSeek, OpenRouter | API key | OpenAI-compatible chat completions |
+| Gemini API | API key | `streamGenerateContent` with function calling |
+| Ollama, LM Studio | nothing (on this Mac) | `http://localhost:11434/v1`, `http://localhost:1234/v1` |
 | Offline demo | nothing | deterministic; drives the real tool loop (lists, reads, edits a Markdown file) so you can try review and rewind offline |
-| Anthropic | API key | Messages API, streaming, tool use |
-| OpenAI-compatible | key (not for local servers) | OpenAI, DeepSeek, OpenRouter, Ollama `http://localhost:11434/v1`, LM Studio `http://localhost:1234/v1` |
-| Google Gemini | API key | `streamGenerateContent` with function calling |
-| Claude Code | the `claude` CLI, logged in | runs `claude -p --output-format stream-json` in the folder; Claude Code runs its own tools, Cairn shows them and still checkpoints the turn |
+
+**A fresh profile** — `Scripts/fresh-app.sh` opens "Cairn (fresh)", a copy of
+the built app with its own bundle id: separate settings, keys (Keychain
+service `dev.cairn.api-keys.fresh`), conversations and CLI sign-ins
+(`CLAUDE_CONFIG_DIR` and `CODEX_HOME` under its own Application Support
+folder). Each run wipes them, so it starts as a new install would: no folder
+open, nothing signed in. The everyday Cairn is not touched.
 
 ## Architecture
 
@@ -292,7 +315,7 @@ Every module except the app target is covered by `swift test`.
 
 ## Tests
 
-`swift test` runs **201 tests** (Swift Testing), all offline, in about 3 s:
+`swift test` runs **206 tests** (Swift Testing), all offline, in about 3 s:
 
 - **GitKit** — porcelain v2 and diff parsing; stage/unstage/discard per hunk
   against temp repos (including paths with spaces and Unicode, binary files,

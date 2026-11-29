@@ -4,6 +4,7 @@ import Providers
 import SwiftUI
 
 struct AgentPanel: View {
+    @ObservedObject private var accounts = AccountsModel.shared
     @ObservedObject var agent: AgentModel
     @EnvironmentObject var theme: ThemeStore
 
@@ -40,9 +41,11 @@ struct AgentPanel: View {
     private var providerBar: some View {
         let p = theme.palette
         return HStack(spacing: 4) {
-            QuietMenuButton(title: agent.config.name, items: agent.providers.map { cfg in
-                (cfg.name, cfg.id == agent.selectedID, { agent.selectedID = cfg.id })
-            })
+            QuietMenuButton(title: agent.config.name, sections: ProviderConfig.Group.allCases.map { g in
+                (g.title, agent.providers.filter { $0.group == g }.map { cfg in
+                    (cfg.name, cfg.id == agent.selectedID, { agent.selectedID = cfg.id })
+                })
+            } + [(nil, [("Accounts and API Keys…", false, { openSettings() })])])
             if !agent.config.suggestedModels.isEmpty && agent.config.kind != .demo {
                 QuietMenuButton(title: agent.config.model, dim: true, items: agent.config.suggestedModels.map { m in
                     (m, m == agent.config.model, { agent.setModel(m) })
@@ -60,7 +63,11 @@ struct AgentPanel: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     if agent.items.isEmpty {
-                        EmptyState(icon: "sparkle", text: "Ask for a change. Every turn starts with a checkpoint, so you can always rewind.")
+                        if case .none = ConnectCard.need(agent.config, accounts: accounts) {
+                            EmptyState(icon: "sparkle", text: "Ask for a change. Every turn starts with a checkpoint, so you can always rewind.")
+                        } else {
+                            ConnectCard(agent: agent)
+                        }
                     }
                     ForEach(agent.items) { item in
                         ChatItemView(item: item, agent: agent)

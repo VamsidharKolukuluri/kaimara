@@ -52,6 +52,7 @@ public final class ClaudeCodeProvider: ChatProvider, @unchecked Sendable {
             process.currentDirectoryURL = workspace
             var env = ProcessInfo.processInfo.environment
             env["PATH"] = (env["PATH"].map { $0 + ":" } ?? "") + "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+            env.merge(CairnProfile.cliEnvironment) { _, new in new }
             process.environment = env
             let out = Pipe(), err = Pipe()
             process.standardOutput = out
@@ -181,7 +182,7 @@ public struct ClaudeCodeStreamParser: StreamParser {
 }
 
 /// Finds an executable on PATH or in common install locations.
-func locateExecutable(_ name: String) -> URL? {
+public func locateExecutable(_ name: String) -> URL? {
     var dirs = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
     dirs += ["/opt/homebrew/bin", "/usr/local/bin", NSHomeDirectory() + "/.local/bin",
              NSHomeDirectory() + "/.claude/local", "/usr/bin", "/bin"]

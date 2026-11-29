@@ -74,3 +74,25 @@ struct ProjectSearchTests {
         #expect(try ProjectSearch(.init(query: "x")).ranges(in: "xxxx", limit: 2).count == 2)
     }
 }
+
+@Suite("Accounts")
+struct AccountsTests {
+    @Test func claudeStatus() {
+        let signedIn = #"{"loggedIn": true, "authMethod": "claude.ai", "email": "a@b.c", "subscriptionType": "max"}"#
+        #expect(AccountStatus.parseClaude(Data(signedIn.utf8)) == .init(state: .signedIn, email: "a@b.c", plan: "Max"))
+        #expect(AccountStatus.parseClaude(Data(#"{"loggedIn": false, "authMethod": "none"}"#.utf8)).state == .signedOut)
+        #expect(AccountStatus.parseClaude(Data("nope".utf8)).state == .unknown)
+        #expect(AccountStatus(state: .signedIn, email: "a@b.c", plan: "Max").summary == "a@b.c · Max")
+    }
+
+    @Test func codexStatus() {
+        #expect(AccountStatus.parseCodex(status: 0, output: "Logged in using ChatGPT\n").plan == "ChatGPT")
+        #expect(AccountStatus.parseCodex(status: 1, output: "Not logged in\n").state == .signedOut)
+    }
+
+    @Test func urlInOutput() {
+        let t = "Opening browser… If it doesn't open, visit: https://claude.ai/oauth/authorize?code=true&x=1 then paste the code"
+        #expect(firstURL(in: t)?.host == "claude.ai")
+        #expect(firstURL(in: "no link here") == nil)
+    }
+}
