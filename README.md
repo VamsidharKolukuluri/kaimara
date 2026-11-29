@@ -141,6 +141,11 @@ are off for these commands, and the panel opens without taking focus. While
 a shell is showing, its last 40 lines go into the agent's context, so "fix
 this error" works after a failed build.
 
+**Search in the project** — ⇧⌘F opens a Search tab (a selection becomes the
+query): every file, honouring `.gitignore`, with *Aa* (match case) and *.**
+(regular expression) chips; results grouped by file with the match picked
+out; a click opens the file at the line.
+
 **Export** — Markdown and LaTeX files get an **Export** button at the top right
 (⇧⌘E, File menu, palette). Markdown exports to **PDF** (the preview's
 rendering in the light Paper theme, on paginated A4 or Letter pages by

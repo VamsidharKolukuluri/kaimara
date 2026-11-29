@@ -422,6 +422,19 @@ enum Bench {
         agent.draft = ""
         agent.newConversation()
 
+        // 10. Search in the project (⇧⌘F).
+        ws.showSearch()
+        check("⇧⌘F opens the Search tab", ws.activeContent == .search)
+        ws.search.query = "hello"
+        check("search finds the line", await waitUntil(5) { ws.search.groups.contains { $0.path == "main.swift" && $0.hits.contains { $0.text.contains("hello") } } })
+        ws.search.regex = true
+        ws.search.query = "pri+nt\\("
+        check("regex search", await waitUntil(5) { ws.search.total > 0 && ws.search.error == nil })
+        ws.search.query = "(("
+        check("a bad regex says so", await waitUntil(5) { ws.search.error != nil })
+        ws.search.regex = false
+        ws.search.query = ""
+
         print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
         for d in ws.documents.values { d.isDirty = false }
         exit(failures == 0 ? 0 : 1)
@@ -531,6 +544,15 @@ enum Bench {
             ws.agent.draft = ""
             ws.agent.mode = .agent
             ws.agent.newConversation()
+        }
+        // Search in the project.
+        if let q = env["CAIRN_SHOT_SEARCH"] {
+            ws.rightPanel = nil
+            ws.showSearch()
+            ws.search.query = q
+            _ = await waitUntil(5) { !ws.search.searching }
+            await shot("search")
+            ws.search.query = ""
         }
         // LaTeX: source and the built preview side by side.
         if let tex = ws.tabs.first(where: { if case .document(let u) = $0.content { return u.pathExtension == "tex" }; return false }) {

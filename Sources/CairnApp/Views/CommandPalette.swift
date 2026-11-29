@@ -165,6 +165,9 @@ struct CommandPalette: View {
             .init(id: "c:history", kind: .command, title: "Git History", shortcut: "⇧⌘H") { ws.show(.history) },
             .init(id: "c:newconv", kind: .command, title: "Agent: New Conversation") { ws.agent.newConversation() },
             .init(id: "c:review", kind: .command, title: "Review Agent Changes", shortcut: "⇧⌘R") { ws.show(.agentChanges) },
+            .init(id: "c:search", kind: .command, title: "Search in Project", shortcut: "⇧⌘F") {
+                DispatchQueue.main.async { ws.showSearch() }
+            },
             .init(id: "c:addselection", kind: .command, title: "Add Selection to Chat", detail: "As an @-mention", shortcut: "⌘L") {
                 DispatchQueue.main.async { ws.agent.addSelectionToChat() }
             },

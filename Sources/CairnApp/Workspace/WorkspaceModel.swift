@@ -150,6 +150,7 @@ enum TabContent: Equatable {
     case commitDiff(oid: String, path: String)
     case history
     case agentChanges
+    case search
 
     var title: String {
         switch self {
@@ -158,6 +159,7 @@ enum TabContent: Equatable {
         case .commitDiff(let oid, let p): (p as NSString).lastPathComponent + " @ " + oid.prefix(7)
         case .history: "History"
         case .agentChanges: "Agent Changes"
+        case .search: "Search"
         }
     }
 }
@@ -199,6 +201,20 @@ final class WorkspaceModel: ObservableObject {
 
     lazy var agent = AgentModel(workspace: self)
     lazy var terminal = TerminalModel(root: root)
+    lazy var search = SearchModel(root: root)
+
+    /// ⇧⌘F: the Search tab, focused; a selection in the editor becomes the query.
+    func showSearch() {
+        if let c = activeDocument?.controller {
+            let sel = c.textView.selectedRange()
+            if sel.length > 0, sel.length < 200 {
+                let s = (c.text as NSString).substring(with: sel)
+                if !s.contains("\n") { search.query = s }
+            }
+        }
+        show(.search)
+        search.focusRequest += 1
+    }
 
     /// ⌃`: show and focus the terminal, or hide it when it has focus.
     func toggleTerminal() {

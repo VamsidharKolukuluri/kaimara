@@ -34,6 +34,7 @@ struct CairnCommands: Commands {
             Button("Command Palette…") { app.palette(.all) }.keyboardShortcut("k")
             Button("Command Palette ") { app.palette(.commands) }.keyboardShortcut("p", modifiers: [.command, .shift])
             Button("Open File…") { app.palette(.files) }.keyboardShortcut("p")
+            Button("Search in Project…") { app.workspace?.showSearch() }.keyboardShortcut("f", modifiers: [.command, .shift])
             Button("Go to Line…") { app.palette(.goToLine) }.keyboardShortcut("g", modifiers: .control)
             Divider()
             Button("Next Tab") { app.workspace?.selectTab(offset: 1) }.keyboardShortcut("]", modifiers: [.command, .shift])

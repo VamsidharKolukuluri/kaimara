@@ -59,6 +59,8 @@ struct ContentArea: View {
                 HistoryView(ws: ws)
             case .agentChanges:
                 AgentReviewTab(ws: ws, agent: ws.agent)
+            case .search:
+                SearchView(ws: ws, model: ws.search)
             case nil:
                 EmptyEditor()
             }
