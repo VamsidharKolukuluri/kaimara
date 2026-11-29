@@ -23,14 +23,10 @@ struct MarkdownSplit: View {
                 ], selection: $ws.markdownMode)
             }
             .padding(.horizontal, 12).padding(.vertical, 6)
-            HStack(spacing: 0) {
-                if ws.markdownMode != .preview {
-                    EditorHost(controller: controller, ws: ws)
-                }
-                if ws.markdownMode == .split { Rectangle().fill(p.hairline).frame(width: 1) }
-                if ws.markdownMode != .editor {
-                    MarkdownPreview(doc: doc, controller: controller)
-                }
+            ResizableSplit(showLeading: ws.markdownMode != .preview, showTrailing: ws.markdownMode != .editor) {
+                EditorHost(controller: controller, ws: ws)
+            } trailing: {
+                MarkdownPreview(doc: doc, controller: controller)
             }
         }
         .animation(Motion.quick, value: ws.markdownMode)

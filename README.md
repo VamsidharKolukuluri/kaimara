@@ -145,6 +145,11 @@ are off for these commands, and the panel opens without taking focus. While
 a shell is showing, its last 40 lines go into the agent's context, so "fix
 this error" works after a failed build.
 
+**Resizable panels** — drag the divider beside the sidebar, the agent or
+source-control panel, the terminal, or between source and preview (Markdown,
+LaTeX). The divider lights up under the pointer; double-click it to go back
+to the default size. Sizes are remembered between launches.
+
 **Search in the project** — in the sidebar, as in VS Code: ⇧⌘F switches the
 left panel from Files to Search (a selection becomes the query; ⇧⌘1 goes
 back). Every file, honouring `.gitignore` and searching what open editors

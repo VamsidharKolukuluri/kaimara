@@ -4,17 +4,22 @@ import SwiftUI
 
 struct WorkspaceView: View {
     @ObservedObject var ws: WorkspaceModel
+    @ObservedObject private var layout = PanelLayout.shared
     @EnvironmentObject var theme: ThemeStore
+    @State private var dragStart: CGFloat?
 
     var body: some View {
         let p = theme.palette
         HStack(spacing: 0) {
             if ws.showSidebar {
                 Sidebar(ws: ws)
-                    .frame(width: 240)
+                    .frame(width: layout.sidebarWidth)
                     .background(VisualEffect(material: .sidebar).overlay(Color(nsColor: p.sidebar).opacity(0.55)))
                     .transition(.move(edge: .leading).combined(with: .opacity))
-                Rectangle().fill(p.hairline).frame(width: 1)
+                ResizeDivider(onDrag: { d in
+                    if dragStart == nil { dragStart = layout.sidebarWidth }
+                    layout.sidebarWidth = clamp((dragStart ?? 240) + d, PanelLayout.sidebarRange)
+                }, onEnd: { dragStart = nil }, onReset: { layout.sidebarWidth = 240 })
             }
             VStack(spacing: 0) {
                 TabBar(ws: ws, leadingInset: ws.showSidebar ? 8 : 76)
@@ -26,14 +31,17 @@ struct WorkspaceView: View {
             }
             .background(p.bg)
             if let panel = ws.rightPanel {
-                Rectangle().fill(p.hairline).frame(width: 1)
+                ResizeDivider(onDrag: { d in
+                    if dragStart == nil { dragStart = layout.rightWidth }
+                    layout.rightWidth = clamp((dragStart ?? 340) - d, PanelLayout.rightRange)
+                }, onEnd: { dragStart = nil }, onReset: { layout.rightWidth = 340 })
                 Group {
                     switch panel {
                     case .git: SourceControlPanel(ws: ws)
                     case .agent: AgentPanel(agent: ws.agent)
                     }
                 }
-                .frame(width: 340)
+                .frame(width: layout.rightWidth)
                 .background(p.panelBG)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
@@ -234,3 +242,5 @@ struct ImageViewer: View {
         }
     }
 }
+
+func clamp(_ v: CGFloat, _ r: ClosedRange<CGFloat>) -> CGFloat { min(max(v, r.lowerBound), r.upperBound) }

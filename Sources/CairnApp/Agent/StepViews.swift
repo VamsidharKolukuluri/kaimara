@@ -110,7 +110,7 @@ struct StepDot: View {
     enum State { case running, done, failed }
     let state: State
     @EnvironmentObject var theme: ThemeStore
-    @State private var pulse = false
+    @SwiftUI.State private var pulse = false
 
     var body: some View {
         let p = theme.palette

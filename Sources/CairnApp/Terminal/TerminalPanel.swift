@@ -14,17 +14,10 @@ struct TerminalPanel: View {
         let p = theme.palette
         if terminal.visible {
             VStack(spacing: 0) {
-                Rectangle().fill(p.hairline).frame(height: 1)
-                    .overlay(
-                        Color.clear.frame(height: 7).contentShape(Rectangle())
-                            .onHover { $0 ? NSCursor.resizeUpDown.push() : NSCursor.pop() }
-                            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                                .onChanged { g in
-                                    if dragStart == nil { dragStart = terminal.height }
-                                    terminal.height = min(max(90, (dragStart ?? 220) - g.translation.height), 900)
-                                }
-                                .onEnded { _ in dragStart = nil })
-                    )
+                ResizeDivider(axis: .vertical, onDrag: { d in
+                    if dragStart == nil { dragStart = terminal.height }
+                    terminal.height = min(max(90, (dragStart ?? 220) - d), 900)
+                }, onEnd: { dragStart = nil }, onReset: { terminal.height = 220 })
                 header(p)
                 TerminalHost(terminal: terminal, palette: p)
                     .padding(.leading, 10).padding(.trailing, 4).padding(.bottom, 4)

@@ -89,16 +89,12 @@ struct LaTeXSplit: View {
                 ], selection: $ws.markdownMode)
             }
             .padding(.horizontal, 12).padding(.vertical, 6)
-            HStack(spacing: 0) {
-                if ws.markdownMode != .preview {
-                    EditorHost(controller: controller, ws: ws)
-                }
-                if ws.markdownMode == .split { Rectangle().fill(p.hairline).frame(width: 1) }
-                if ws.markdownMode != .editor {
-                    VStack(spacing: 0) {
-                        preview
-                        if !build.issues.isEmpty && build.state != .building { issueList }
-                    }
+            ResizableSplit(showLeading: ws.markdownMode != .preview, showTrailing: ws.markdownMode != .editor) {
+                EditorHost(controller: controller, ws: ws)
+            } trailing: {
+                VStack(spacing: 0) {
+                    preview
+                    if !build.issues.isEmpty && build.state != .building { issueList }
                 }
             }
         }
