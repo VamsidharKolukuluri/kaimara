@@ -3,7 +3,7 @@ import Foundation
 public enum ChatRole: String, Sendable, Codable { case user, assistant }
 
 /// Provider-neutral conversation content.
-public enum ContentPart: Sendable, Equatable {
+public enum ContentPart: Sendable, Equatable, Codable {
     case text(String)
     case toolUse(ToolCall)
     case toolResult(ToolResult)
@@ -13,7 +13,7 @@ public enum ContentPart: Sendable, Equatable {
     case opaque(provider: String, block: JSONValue)
 }
 
-public struct ChatMessage: Sendable, Equatable {
+public struct ChatMessage: Sendable, Equatable, Codable {
     public var role: ChatRole
     public var content: [ContentPart]
     public init(role: ChatRole, content: [ContentPart]) { self.role = role; self.content = content }
@@ -28,7 +28,7 @@ public struct ChatMessage: Sendable, Equatable {
     }
 }
 
-public struct ToolCall: Sendable, Equatable, Identifiable {
+public struct ToolCall: Sendable, Equatable, Identifiable, Codable {
     public let id: String
     public let name: String
     public let input: JSONValue
@@ -40,7 +40,7 @@ public struct ToolCall: Sendable, Equatable, Identifiable {
     }
 }
 
-public struct ToolResult: Sendable, Equatable {
+public struct ToolResult: Sendable, Equatable, Codable {
     public let toolCallId: String
     /// Name of the tool, needed by providers (Gemini) that match results by name.
     public let toolName: String

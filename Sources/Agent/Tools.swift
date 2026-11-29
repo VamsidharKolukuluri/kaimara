@@ -20,7 +20,7 @@ public struct AutoApproval: ApprovalHandler {
     public func approve(_ request: ApprovalRequest) async -> Bool { allow }
 }
 
-public struct ToolOutput: Sendable, Equatable {
+public struct ToolOutput: Sendable, Equatable, Codable {
     public let content: String
     public let isError: Bool
     public init(_ content: String, isError: Bool = false) { self.content = content; self.isError = isError }

@@ -104,6 +104,9 @@ public actor AgentSession {
     public func setApproval(_ handler: ApprovalHandler) { approval = handler }
     public func setPrices(_ table: PriceTable) { prices = table }
     public func reset() { messages = []; turn = 0 }
+    /// Resumes a saved conversation: its messages, and turn numbers continuing after them.
+    public func restore(_ messages: [ChatMessage], turn: Int) { self.messages = messages; self.turn = turn }
+    public var history: [ChatMessage] { messages }
 
     public var systemPrompt: String {
         """

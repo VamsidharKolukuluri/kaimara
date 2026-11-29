@@ -415,3 +415,37 @@ func call(_ id: String, _ name: String, _ input: JSONValue) -> StreamEvent { .to
         #expect(s.read("README.md") == "# Project\n\nIntro.\n")
     }
 }
+
+@Suite struct ConversationStoreTests {
+    @Test func savesListsLoadsAndPrunes() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-conv-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var store = ConversationStore(directory: dir)
+        store.limit = 2
+        let call = ToolCall(id: "1", name: "read_file", input: ["path": "a.swift"])
+        let c1 = Conversation(title: Conversation.title(from: "Fix the bug\nin a.swift"), updated: Date(timeIntervalSince1970: 1),
+                              providerID: "demo", model: "demo", turns: 1,
+                              messages: [.user("Fix"), .init(role: .assistant, content: [.toolUse(call), .opaque(provider: "x", block: ["k": 1])]),
+                                         .init(role: .user, content: [.toolResult(ToolResult(toolCallId: "1", toolName: "read_file", content: "ok"))])],
+                              transcript: [.user("Fix"), .tool(call, ToolOutput("ok")), .assistant("Done"), .changes(turn: 1, files: ["a.swift"])])
+        try store.save(c1)
+        #expect(try store.load(c1.id) == c1)
+        #expect(c1.title == "Fix the bug in a.swift")
+        let c2 = Conversation(title: "two", updated: Date(timeIntervalSince1970: 2), providerID: "demo", model: "demo", turns: 1, messages: [], transcript: [])
+        let c3 = Conversation(title: "three", updated: Date(timeIntervalSince1970: 3), providerID: "demo", model: "demo", turns: 1, messages: [], transcript: [])
+        try store.save(c2); try store.save(c3)
+        #expect(store.list().map(\.title) == ["three", "two"], "newest first, oldest pruned")
+        store.delete(c3.id)
+        #expect(store.list().map(\.title) == ["two"])
+    }
+
+    @Test func restoredSessionContinuesTheConversation() async throws {
+        let s = try Sandbox()
+        let provider = ScriptedProvider([[.textDelta("again"), .stop(.endTurn)]])
+        let session = AgentSession(workspace: s.workspace, provider: provider, model: "m", approval: AutoApproval(allow: false))
+        await session.restore([.user("first"), .assistant("answer")], turn: 3)
+        _ = await run(session, "second")
+        #expect(provider.requests[0].messages.map(\.text) == ["first", "answer", "second"])
+        #expect(await session.turn == 4)
+    }
+}

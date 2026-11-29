@@ -12,6 +12,7 @@ struct AgentPanel: View {
         VStack(spacing: 0) {
             PanelHeader(title: "Agent") {
                 if agent.isRunning { BreathingDot(color: p.tint) }
+                ConversationHistoryButton(agent: agent)
                 Button { agent.newConversation() } label: { Image(systemName: "square.and.pencil") }
                     .buttonStyle(.plain).foregroundStyle(p.dim).help("New conversation")
             }
@@ -328,5 +329,75 @@ struct ContextChip: View {
             }
             .padding(.horizontal, 12).padding(.top, 8)
         }
+    }
+}
+
+/// The clock in the panel header: past conversations in this project, to resume or delete.
+struct ConversationHistoryButton: View {
+    @ObservedObject var agent: AgentModel
+    @EnvironmentObject var theme: ThemeStore
+    @State private var open = false
+
+    var body: some View {
+        let p = theme.palette
+        Button { agent.refreshConversations(); open.toggle() } label: { Image(systemName: "clock.arrow.circlepath") }
+            .buttonStyle(.plain).foregroundStyle(p.dim).help("Past conversations")
+            .popover(isPresented: $open, arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Conversations").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(p.dim)
+                        .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 4)
+                    if agent.savedConversations.isEmpty {
+                        Text("Nothing yet. Conversations are saved after each turn.")
+                            .font(.system(size: 12)).foregroundStyle(p.dim).padding(10)
+                    }
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 1) {
+                            ForEach(agent.savedConversations) { c in
+                                ConversationRow(summary: c, current: agent.conversation?.id == c.id,
+                                                open: { agent.resume(c.id); open = false },
+                                                delete: { agent.deleteConversation(c.id) })
+                            }
+                        }
+                        .padding(.horizontal, 4).padding(.bottom, 6)
+                    }
+                    .frame(maxHeight: 360)
+                }
+                .frame(width: 320)
+                .background(p.panelBG)
+            }
+    }
+}
+
+private struct ConversationRow: View {
+    let summary: ConversationStore.Summary
+    let current: Bool
+    let open: () -> Void
+    let delete: () -> Void
+    @EnvironmentObject var theme: ThemeStore
+    @State private var hover = false
+
+    var body: some View {
+        let p = theme.palette
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(summary.title).font(.system(size: 12.5, weight: current ? .medium : .regular)).foregroundStyle(p.fg).lineLimit(1)
+                HStack(spacing: 4) {
+                    Text(summary.updated, style: .relative)
+                    Text("ago ·")
+                    Text("\(summary.turns) turn\(summary.turns == 1 ? "" : "s")")
+                }
+                .font(.system(size: 10.5)).foregroundStyle(p.dim)
+            }
+            Spacer(minLength: 4)
+            if hover {
+                Button(action: delete) { Image(systemName: "trash").font(.system(size: 10.5)).foregroundStyle(p.dim) }
+                    .buttonStyle(.plain).help("Delete this conversation")
+            }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 7).fill(current ? p.tint.opacity(0.12) : p.fg.opacity(hover ? 0.06 : 0)))
+        .contentShape(Rectangle())
+        .onTapGesture(perform: open)
+        .onHover { hover = $0 }
     }
 }

@@ -56,6 +56,13 @@ final class AgentModel: ObservableObject {
     /// Workspace files for the @ picker, loaded on first use.
     @Published private(set) var fileList: [String] = []
     private var sessionReadOnly = false
+    /// Saved conversations for this project, newest first.
+    @Published private(set) var savedConversations: [ConversationStore.Summary] = []
+    /// The conversation being shown (saved after every turn).
+    private(set) var conversation: Conversation?
+    private lazy var conversationStore = ConversationStore(project: workspace.root)
+    /// History to load into the session before its next turn (after a resume or a new session).
+    private var pendingRestore: (messages: [ChatMessage], turns: Int)?
     /// The mode the latest turn ran in (a Plan turn offers "Implement this plan").
     @Published private(set) var lastTurnMode: AgentMode = .agent
     /// Hunks the user accepted, keyed by ReviewController.key.
@@ -122,8 +129,11 @@ final class AgentModel: ObservableObject {
                 var tools = ToolRegistry()
                 // Approved commands run in the terminal panel, in plain view.
                 tools.register(RunCommandTool(timeout: 600, runner: TerminalCommandRunner(terminal: workspace.terminal)))
-                session = AgentSession(workspace: Workspace(root: workspace.root), provider: provider, model: cfg.model,
-                                       tools: tools, approval: approval)
+                let s = AgentSession(workspace: Workspace(root: workspace.root), provider: provider, model: cfg.model,
+                                     tools: tools, approval: approval)
+                // A new provider or mode keeps the conversation so far.
+                if let c = conversation { pendingRestore = (c.messages, c.turns) }
+                session = s
             }
         } catch {
             items.append(ChatItem(kind: .error("\(error)")))
@@ -137,14 +147,70 @@ final class AgentModel: ObservableObject {
         context.attachments = Mentions.attachments(for: Mentions.parse(text), in: Workspace(root: workspace.root))
         let mode = self.mode
         lastTurnMode = mode
+        let restore = pendingRestore
+        pendingRestore = nil
         runTask = Task {
             await session.setMode(mode)
+            if let r = restore { await session.restore(r.messages, turn: r.turns) }
             for await event in session.send(text, context: context.isEmpty ? nil : context) { handle(event) }
             flushText()
             isRunning = false
             loadCheckpoints()
             workspace.scheduleStatus()
+            await saveConversation(session: session, firstPrompt: text)
         }
+    }
+
+    // MARK: Conversation history
+
+    private func saveConversation(session: AgentSession, firstPrompt: String) async {
+        let messages = await session.history
+        let turns = await session.turn
+        var c = conversation ?? Conversation(title: Conversation.title(from: firstPrompt), providerID: config.id,
+                                             model: config.model, turns: 0, messages: [], transcript: [])
+        c.messages = messages
+        c.turns = turns
+        c.updated = Date()
+        c.providerID = config.id
+        c.model = config.model
+        c.transcript = items.compactMap { item -> Conversation.Entry? in
+            switch item.kind {
+            case .user(let t): .user(t)
+            case .assistant(let t): .assistant(t)
+            case .tool(let call, let out): .tool(call, out)
+            case .error(let e): .error(e)
+            case .review(let r): .changes(turn: r.turn, files: r.files.map(\.path))
+            }
+        }
+        conversation = c
+        try? conversationStore.save(c)
+        refreshConversations()
+    }
+
+    func refreshConversations() { savedConversations = conversationStore.list() }
+
+    /// Opens a saved conversation: its transcript in the panel, its messages in the session.
+    func resume(_ id: UUID) {
+        guard !isRunning, let c = try? conversationStore.load(id) else { return }
+        stop()
+        conversation = c
+        accepted = []; pending = [:]
+        items = c.transcript.map { e in
+            switch e {
+            case .user(let t): ChatItem(kind: .user(t))
+            case .assistant(let t): ChatItem(kind: .assistant(t))
+            case .tool(let call, let out): ChatItem(kind: .tool(call, out))
+            case .error(let t): ChatItem(kind: .error(t))
+            case .changes(let turn, let files): ChatItem(kind: .assistant("_Turn \(turn) changed \(files.joined(separator: ", ")). Its checkpoint is in the stack on the right._"))
+            }
+        }
+        pendingRestore = (c.messages, c.turns)
+    }
+
+    func deleteConversation(_ id: UUID) {
+        conversationStore.delete(id)
+        if conversation?.id == id { conversation = nil }
+        refreshConversations()
     }
 
     func stop() { runTask?.cancel() }
@@ -163,6 +229,7 @@ final class AgentModel: ObservableObject {
         .init(name: "/model", help: "Switch model, e.g. /model claude-sonnet-5-5"),
         .init(name: "/review", help: "Review the agent's changes"),
         .init(name: "/terminal", help: "Show the terminal"),
+        .init(name: "/history", help: "Resume a past conversation"),
     ]
 
     /// Runs a slash command; false when the text isn't one (it is then sent as is).
@@ -179,6 +246,9 @@ final class AgentModel: ObservableObject {
             setModel(arg)
         case "/review": workspace.show(.agentChanges)
         case "/terminal": if !workspace.terminal.visible { workspace.toggleTerminal() }
+        case "/history":
+            refreshConversations()
+            if let latest = savedConversations.first(where: { $0.id != conversation?.id }) { resume(latest.id) }
         default: return false
         }
         return true
@@ -285,6 +355,8 @@ final class AgentModel: ObservableObject {
 
     func newConversation() {
         stop()
+        conversation = nil
+        pendingRestore = ([], 0)
         items = []
         accepted = []
         pending = [:]

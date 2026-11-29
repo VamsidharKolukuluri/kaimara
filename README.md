@@ -106,7 +106,11 @@ attached to the message. **⌘L** puts the selection in the prompt as such a
 mention. **/** lists commands: `/new`, `/agent`, `/plan`, `/ask`,
 `/model <name>`, `/review`, `/terminal`. Replies render Markdown (headings,
 lists, inline code) and code blocks have **Copy** and **Insert** (at the
-cursor, one undo step). Go to Line moved to ⌃G.
+cursor, one undo step). Go to Line moved to ⌃G. Conversations are saved per
+project after every turn (Application Support/Cairn/conversations, newest
+100); the clock in the panel header lists them to resume or delete, and
+`/history` reopens the latest. Switching provider mid-conversation keeps the
+history.
 
 **Editor context for the agent** — each message carries a short
 `<context>` block: the active file and caret line, the selected lines (or
@@ -266,7 +270,7 @@ Every module except the app target is covered by `swift test`.
 
 ## Tests
 
-`swift test` runs **185 tests** (Swift Testing), all offline, in about 3 s:
+`swift test` runs **187 tests** (Swift Testing), all offline, in about 3 s:
 
 - **GitKit** — porcelain v2 and diff parsing; stage/unstage/discard per hunk
   against temp repos (including paths with spaces and Unicode, binary files,

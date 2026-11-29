@@ -209,7 +209,11 @@ final class WorkspaceModel: ObservableObject {
             let sel = c.textView.selectedRange()
             if sel.length > 0, sel.length < 200 {
                 let s = (c.text as NSString).substring(with: sel)
-                if !s.contains("\n") { search.query = s }
+                if !s.contains("\n") {
+                    // Never change a field's text under its active field editor.
+                    if NSApp.keyWindow?.firstResponder is NSText { NSApp.keyWindow?.makeFirstResponder(nil) }
+                    search.query = s
+                }
             }
         }
         show(.search)

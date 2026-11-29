@@ -138,6 +138,7 @@ enum Bench {
     /// per step and exits (non-zero on failure). Scripts/check-flows.sh sets up
     /// a throwaway repository for it.
     static func flows() async {
+
         var failures = 0
         func check(_ name: String, _ ok: Bool) {
             print((ok ? "PASS " : "FAIL ") + name)
@@ -419,12 +420,16 @@ enum Bench {
         var mentionCtx = EditorContext()
         mentionCtx.attachments = Mentions.attachments(for: Mentions.parse("see @README.md"), in: Agent.Workspace(root: ws.root))
         check("an @-mention attaches the file", mentionCtx.rendered().contains("<file path=\"README.md\">"))
+        await wait(0.3)
+        window.makeFirstResponder(nil)
         agent.draft = ""
         agent.newConversation()
 
         // 10. Search in the project (⇧⌘F).
         ws.showSearch()
         check("⇧⌘F opens the Search tab", ws.activeContent == .search)
+        await wait(0.5)
+        window.makeFirstResponder(nil)   // queries below are set directly, not typed
         ws.search.query = "hello"
         check("search finds the line", await waitUntil(5) { ws.search.groups.contains { $0.path == "main.swift" && $0.hits.contains { $0.text.contains("hello") } } })
         ws.search.regex = true
@@ -434,6 +439,25 @@ enum Bench {
         check("a bad regex says so", await waitUntil(5) { ws.search.error != nil })
         ws.search.regex = false
         ws.search.query = ""
+
+        // 11. Conversations are saved after each turn and can be resumed.
+        let convStore = ConversationStore(project: ws.root)
+        agent.newConversation()
+        agent.mode = .ask
+        agent.send("Explain the README")
+        _ = await waitUntil(20) { !agent.isRunning && agent.items.count > 1 }
+        _ = await waitUntil(5) { agent.savedConversations.contains { $0.title == "Explain the README" } }
+        let savedConv = agent.savedConversations.first { $0.title == "Explain the README" }
+        check("a conversation is saved after its turn", savedConv != nil)
+        let shown = agent.items.count
+        agent.newConversation()
+        check("New Conversation clears the panel", agent.items.isEmpty)
+        if let savedConv { agent.resume(savedConv.id) }
+        check("resuming brings the conversation back", agent.items.count == shown && {
+            if case .user(let t)? = agent.items.first?.kind { return t == "Explain the README" }; return false }())
+        agent.mode = .agent
+        agent.newConversation()
+        try? FileManager.default.removeItem(at: convStore.directory)
 
         print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
         for d in ws.documents.values { d.isDirty = false }
