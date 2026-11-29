@@ -145,10 +145,24 @@ are off for these commands, and the panel opens without taking focus. While
 a shell is showing, its last 40 lines go into the agent's context, so "fix
 this error" works after a failed build.
 
-**Search in the project** — ⇧⌘F opens a Search tab (a selection becomes the
-query): every file, honouring `.gitignore`, with *Aa* (match case) and *.**
-(regular expression) chips; results grouped by file with the match picked
-out; a click opens the file at the line.
+**Search in the project** — in the sidebar, as in VS Code: ⇧⌘F switches the
+left panel from Files to Search (a selection becomes the query; ⇧⌘1 goes
+back). Every file, honouring `.gitignore` and searching what open editors
+show (saved or not), with *Aa* (match case), *ab* (whole word) and *.**
+(regular expression) chips and, under **…**, files to include and exclude
+(`src/**, *.md`; `*.min.js, build`). Results list each file with its
+matching lines, matches picked out; a click opens the file with the match
+selected. **Replace** (the chevron, or ⇧⌘H) previews each change inline and
+replaces one match, one file or everything (⌥⌘↩, after a confirmation); in
+regex mode `$1` refers to groups. Open files change through the editor (one
+⌘Z), others on disk.
+
+**Clock and focus timer** — the time of day sits at the right of the status
+bar (the date on hover), beside a Pomodoro timer: 25-minute focus sessions,
+5-minute breaks and a long break after every four, all adjustable. A ring
+shows the time left; a soft chime, a notification and a dock bounce mark the
+end of each phase; breaks can start by themselves. It keeps running across
+relaunches. Right-click either to hide it, or use the ⌘K palette.
 
 **Export** — Markdown and LaTeX files get an **Export** button at the top right
 (⇧⌘E, File menu, palette). Markdown exports to **PDF** (the preview's
@@ -270,7 +284,7 @@ Every module except the app target is covered by `swift test`.
 
 ## Tests
 
-`swift test` runs **187 tests** (Swift Testing), all offline, in about 3 s:
+`swift test` runs **200 tests** (Swift Testing), all offline, in about 3 s:
 
 - **GitKit** — porcelain v2 and diff parsing; stage/unstage/discard per hunk
   against temp repos (including paths with spaces and Unicode, binary files,
@@ -331,7 +345,9 @@ preview, an error is reported on its line, the export is a real PDF, and
 nothing is built next to the source; then the agent: `/plan` switches mode, a
 Plan turn answers with a plan, changes nothing and makes no checkpoint,
 `/agent` switches back, ⌘L puts the selection in the prompt as a mention, and
-an @-mention attaches the file. All 86 steps pass. It brings the app to the front and types
+an @-mention attaches the file; then Search in the sidebar: whole word,
+files to include, a result opens with the match selected, and replace on disk
+and in an open editor (undone in one step). All 92 steps pass. It brings the app to the front and types
 into it, so leave the machine alone while it runs.
 
 ## Performance

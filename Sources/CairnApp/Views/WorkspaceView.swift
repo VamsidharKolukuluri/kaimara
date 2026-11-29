@@ -10,7 +10,7 @@ struct WorkspaceView: View {
         let p = theme.palette
         HStack(spacing: 0) {
             if ws.showSidebar {
-                FileTreeView(ws: ws)
+                Sidebar(ws: ws)
                     .frame(width: 240)
                     .background(VisualEffect(material: .sidebar).overlay(Color(nsColor: p.sidebar).opacity(0.55)))
                     .transition(.move(edge: .leading).combined(with: .opacity))
@@ -59,8 +59,6 @@ struct ContentArea: View {
                 HistoryView(ws: ws)
             case .agentChanges:
                 AgentReviewTab(ws: ws, agent: ws.agent)
-            case .search:
-                SearchView(ws: ws, model: ws.search)
             case nil:
                 EmptyEditor()
             }

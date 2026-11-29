@@ -1,5 +1,35 @@
 import SwiftUI
 
+// MARK: Sidebar
+
+/// The left panel: the file tree or Search, switched at the top (beside the
+/// window buttons). Both keep their state while the other is shown.
+struct Sidebar: View {
+    @ObservedObject var ws: WorkspaceModel
+    @EnvironmentObject var theme: ThemeStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Spacer()
+                QuietSegments(options: [
+                    .init(WorkspaceModel.SidebarMode.files, symbol: "doc.on.doc", help: "Files  ⇧⌘1"),
+                    .init(.search, symbol: "magnifyingglass", help: "Search  ⇧⌘F"),
+                ], selection: $ws.sidebarMode)
+            }
+            .padding(.trailing, 8).frame(height: 38)
+            ZStack {
+                FileTreeView(ws: ws).opacity(ws.sidebarMode == .files ? 1 : 0)
+                    .allowsHitTesting(ws.sidebarMode == .files)
+                if ws.sidebarMode == .search {
+                    SearchSidebar(ws: ws, model: ws.search).transition(.opacity)
+                }
+            }
+        }
+        .animation(Motion.quick, value: ws.sidebarMode)
+    }
+}
+
 // MARK: File tree
 
 struct FileTreeView: View {
@@ -15,7 +45,7 @@ struct FileTreeView: View {
                 QuietButton(symbol: "plus", help: "New File  ⌘N") { ws.beginNewItem(folder: false, in: ws.root) }
                 QuietButton(symbol: "folder.badge.plus", help: "New Folder  ⌥⌘N") { ws.beginNewItem(folder: true, in: ws.root) }
             }
-            .padding(.leading, 16).padding(.trailing, 8).padding(.top, 34).padding(.bottom, 4)
+            .padding(.leading, 16).padding(.trailing, 8).padding(.top, 2).padding(.bottom, 4)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if let n = ws.naming, !isRename(n), realPath(n.parent) == realPath(ws.root) {
@@ -282,6 +312,7 @@ struct PanelToggle: View {
 
 struct StatusBar: View {
     @ObservedObject var ws: WorkspaceModel
+    @ObservedObject var focus = FocusTimerModel.shared
     @EnvironmentObject var theme: ThemeStore
 
     var body: some View {
@@ -297,6 +328,8 @@ struct StatusBar: View {
                 CaretLabel(caret: ws.caret)
                 Text(doc.kind == .markdown ? "Markdown" : doc.language.displayName)
             }
+            if focus.showTimer { FocusChip().padding(.horizontal, -6) }
+            if focus.showClock { ClockLabel() }
         }
         .labelStyle(.titleAndIcon)
         .font(.system(size: 11))

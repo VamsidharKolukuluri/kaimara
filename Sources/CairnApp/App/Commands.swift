@@ -35,6 +35,8 @@ struct CairnCommands: Commands {
             Button("Command Palette ") { app.palette(.commands) }.keyboardShortcut("p", modifiers: [.command, .shift])
             Button("Open File…") { app.palette(.files) }.keyboardShortcut("p")
             Button("Search in Project…") { app.workspace?.showSearch() }.keyboardShortcut("f", modifiers: [.command, .shift])
+            Button("Replace in Project…") { app.workspace.map { $0.search.showReplace = true; $0.showSearch() } }.keyboardShortcut("h", modifiers: [.command, .shift])
+            Button("Show Files") { app.workspace.map { ws in withAnimation(Motion.panel) { ws.showSidebar = true; ws.sidebarMode = .files } } }.keyboardShortcut("1", modifiers: [.command, .shift])
             Button("Go to Line…") { app.palette(.goToLine) }.keyboardShortcut("g", modifiers: .control)
             Divider()
             Button("Next Tab") { app.workspace?.selectTab(offset: 1) }.keyboardShortcut("]", modifiers: [.command, .shift])

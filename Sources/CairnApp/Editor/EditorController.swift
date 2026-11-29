@@ -417,11 +417,17 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
 
     // MARK: Navigation
 
-    func goTo(line: Int) {
+    /// Moves to `line`; `select` (a range within the line) is selected and flashed.
+    func goTo(line: Int, select: NSRange? = nil) {
         guard let r = lineIndex.range(ofLine: max(1, min(line, lineIndex.lineCount))) else { return }
-        textView.setSelectedRange(NSRange(location: r.location, length: 0))
-        textView.scrollRangeToVisible(r)
+        var sel = NSRange(location: r.location, length: 0)
+        if let select, select.location + select.length <= r.length {
+            sel = NSRange(location: r.location + select.location, length: select.length)
+        }
+        textView.setSelectedRange(sel)
+        textView.scrollRangeToVisible(sel.length > 0 ? sel : r)
         textView.window?.makeFirstResponder(textView)
+        if sel.length > 0 { flash(range: sel) }
     }
 
     func focus() { textView.window?.makeFirstResponder(textView) }

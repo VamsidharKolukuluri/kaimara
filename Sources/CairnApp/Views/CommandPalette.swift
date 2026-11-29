@@ -168,6 +168,19 @@ struct CommandPalette: View {
             .init(id: "c:search", kind: .command, title: "Search in Project", shortcut: "⇧⌘F") {
                 DispatchQueue.main.async { ws.showSearch() }
             },
+            .init(id: "c:replace", kind: .command, title: "Replace in Project", shortcut: "⇧⌘H") {
+                DispatchQueue.main.async { ws.search.showReplace = true; ws.showSearch() }
+            },
+            .init(id: "c:focus", kind: .command, title: "Focus Timer: Start or Pause", detail: "Pomodoro") {
+                FocusTimerModel.shared.showTimer = true; FocusTimerModel.shared.toggle()
+            },
+            .init(id: "c:focusreset", kind: .command, title: "Focus Timer: Reset") { FocusTimerModel.shared.resetAll() },
+            .init(id: "c:focusskip", kind: .command, title: "Focus Timer: Skip to Next Phase") { FocusTimerModel.shared.skip() },
+            .init(id: "c:focusshow", kind: .command, title: "Toggle Focus Timer in Status Bar") { FocusTimerModel.shared.showTimer.toggle() },
+            .init(id: "c:clock", kind: .command, title: "Toggle Clock in Status Bar") { FocusTimerModel.shared.showClock.toggle() },
+            .init(id: "c:showfiles", kind: .command, title: "Show Files", shortcut: "⇧⌘1") {
+                withAnimation(Motion.panel) { ws.showSidebar = true; ws.sidebarMode = .files }
+            },
             .init(id: "c:addselection", kind: .command, title: "Add Selection to Chat", detail: "As an @-mention", shortcut: "⌘L") {
                 DispatchQueue.main.async { ws.agent.addSelectionToChat() }
             },

@@ -150,7 +150,6 @@ enum TabContent: Equatable {
     case commitDiff(oid: String, path: String)
     case history
     case agentChanges
-    case search
 
     var title: String {
         switch self {
@@ -159,7 +158,6 @@ enum TabContent: Equatable {
         case .commitDiff(let oid, let p): (p as NSString).lastPathComponent + " @ " + oid.prefix(7)
         case .history: "History"
         case .agentChanges: "Agent Changes"
-        case .search: "Search"
         }
     }
 }
@@ -184,6 +182,8 @@ final class WorkspaceModel: ObservableObject {
     /// Separate object so caret moves re-render only the status bar.
     let caret = CaretStatus()
     @Published var showSidebar = true
+    /// What the left panel shows.
+    @Published var sidebarMode: SidebarMode = .files
     @Published var rightPanel: RightPanel? = nil
     /// A file or folder name being typed in the file tree.
     @Published var naming: Naming?
@@ -192,6 +192,7 @@ final class WorkspaceModel: ObservableObject {
     @Published var refsVersion = 0
 
     enum RightPanel { case git, agent }
+    enum SidebarMode: Hashable { case files, search }
     enum MarkdownMode: String, CaseIterable { case editor, split, preview }
 
     private var watcher: FileWatcher?
@@ -201,9 +202,19 @@ final class WorkspaceModel: ObservableObject {
 
     lazy var agent = AgentModel(workspace: self)
     lazy var terminal = TerminalModel(root: root)
-    lazy var search = SearchModel(root: root)
+    lazy var search: SearchModel = {
+        let m = SearchModel(root: root)
+        m.unsaved = { [weak self] in
+            guard let self else { return [:] }
+            var out: [String: String] = [:]
+            // Every open editor's text: what the user sees, saved or not.
+            for (url, d) in documents { if let c = d.controller { out[relativePath(url)] = c.text } }
+            return out
+        }
+        return m
+    }()
 
-    /// ⇧⌘F: the Search tab, focused; a selection in the editor becomes the query.
+    /// ⇧⌘F: Search in the sidebar, focused; a selection in the editor becomes the query.
     func showSearch() {
         if let c = activeDocument?.controller {
             let sel = c.textView.selectedRange()
@@ -216,7 +227,10 @@ final class WorkspaceModel: ObservableObject {
                 }
             }
         }
-        show(.search)
+        withAnimation(Motion.panel) {
+            showSidebar = true
+            sidebarMode = .search
+        }
         search.focusRequest += 1
     }
 
@@ -375,6 +389,8 @@ final class WorkspaceModel: ObservableObject {
         if worktreeChanged {
             rootNode.refresh(changed: dirs)
             for doc in documents.values { doc.reloadIfChangedOnDisk() }
+            // Keep visible search results current (quietly, after a pause).
+            if showSidebar, sidebarMode == .search, !search.query.isEmpty { search.schedule(delay: 600) }
         }
         if refsChanged { refsVersion += 1 }
         if worktreeChanged || gitChanged { scheduleStatus() }

@@ -427,7 +427,7 @@ enum Bench {
 
         // 10. Search in the project (⇧⌘F).
         ws.showSearch()
-        check("⇧⌘F opens the Search tab", ws.activeContent == .search)
+        check("⇧⌘F shows Search in the sidebar", ws.showSidebar && ws.sidebarMode == .search)
         await wait(0.5)
         window.makeFirstResponder(nil)   // queries below are set directly, not typed
         ws.search.query = "hello"
@@ -438,7 +438,53 @@ enum Bench {
         ws.search.query = "(("
         check("a bad regex says so", await waitUntil(5) { ws.search.error != nil })
         ws.search.regex = false
+        ws.search.wholeWord = true
+        ws.search.query = "hell"
+        _ = await waitUntil(5) { !ws.search.searching }
+        check("whole word skips a longer word", !ws.search.groups.contains { $0.path == "main.swift" })
+        ws.search.wholeWord = false
+        ws.search.include = "*.md"
+        _ = await waitUntil(5) { !ws.search.searching }
+        check("files to include narrow it", !ws.search.groups.contains { $0.path == "main.swift" })
+        ws.search.include = ""
+        ws.search.query = "hello"
+        _ = await waitUntil(5) { !ws.search.searching && !ws.search.groups.isEmpty }
+        if let hit = ws.search.groups.first(where: { $0.path == "main.swift" })?.hits.first {
+            ws.openSearchHit(hit)
+            let picked = await waitUntil(3) {
+                guard let c = ws.activeDocument?.controller, ws.activeDocument?.url.lastPathComponent == "main.swift" else { return false }
+                return (c.text as NSString).substring(with: c.textView.selectedRange()).lowercased() == "hello"
+            }
+            check("a result opens the file with the match selected", picked)
+        } else {
+            check("a result opens the file with the match selected", false)
+        }
+        // Replace: on disk for a closed file, through the editor (undoable) for an open one.
+        let repURL = ws.root.appendingPathComponent("replace-me.txt")
+        try? "alpha beta alpha\n".write(to: repURL, atomically: true, encoding: .utf8)
+        ws.search.showReplace = true
+        ws.search.replacement = "omega"
+        ws.search.query = "alpha"
+        _ = await waitUntil(5) { !ws.search.searching && ws.search.groups.contains { $0.path == "replace-me.txt" } }
+        ws.replaceSearchResults(path: "replace-me.txt")
+        check("replace writes a closed file", (try? String(contentsOf: repURL, encoding: .utf8)) == "omega beta omega\n")
+        ws.open(repURL)
+        _ = await waitUntil(3) { ws.activeDocument?.controller != nil }
+        ws.search.query = "beta"
+        ws.search.replacement = "gamma"
+        _ = await waitUntil(5) { !ws.search.searching && ws.search.groups.contains { $0.path == "replace-me.txt" } }
+        ws.replaceSearchResults(path: "replace-me.txt")
+        let repDoc = ws.activeDocument
+        check("replace edits an open file, unsaved", repDoc?.controller?.text == "omega gamma omega\n" && repDoc?.isDirty == true)
+        repDoc?.controller?.textView.undoManager?.undo()
+        check("one undo takes it back", repDoc?.controller?.text == "omega beta omega\n")
+        repDoc?.isDirty = false
+        if let t = ws.tabs.first(where: { $0.content == .document(repURL.standardizedFileURL) }) { ws.close(t.id) }
+        try? FileManager.default.removeItem(at: repURL)
+        ws.search.showReplace = false
+        ws.search.replacement = ""
         ws.search.query = ""
+        ws.sidebarMode = .files
 
         // 11. Conversations are saved after each turn and can be resumed.
         let convStore = ConversationStore(project: ws.root)
@@ -573,10 +619,13 @@ enum Bench {
         if let q = env["CAIRN_SHOT_SEARCH"] {
             ws.rightPanel = nil
             ws.showSearch()
+            if let r = env["CAIRN_SHOT_REPLACE"] { ws.search.showReplace = true; ws.search.replacement = r }
             ws.search.query = q
             _ = await waitUntil(5) { !ws.search.searching }
+            await wait(0.4)
             await shot("search")
             ws.search.query = ""
+            ws.search.showReplace = false
         }
         // LaTeX: source and the built preview side by side.
         if let tex = ws.tabs.first(where: { if case .document(let u) = $0.content { return u.pathExtension == "tex" }; return false }) {
