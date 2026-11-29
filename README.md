@@ -331,7 +331,7 @@ preview, an error is reported on its line, the export is a real PDF, and
 nothing is built next to the source; then the agent: `/plan` switches mode, a
 Plan turn answers with a plan, changes nothing and makes no checkpoint,
 `/agent` switches back, ⌘L puts the selection in the prompt as a mention, and
-an @-mention attaches the file. All 79 steps pass. It brings the app to the front and types
+an @-mention attaches the file. All 86 steps pass. It brings the app to the front and types
 into it, so leave the machine alone while it runs.
 
 ## Performance
