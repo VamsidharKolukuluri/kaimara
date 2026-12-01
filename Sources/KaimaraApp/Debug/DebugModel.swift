@@ -66,6 +66,9 @@ final class DebugModel: ObservableObject {
         watches = (UserDefaults.standard.dictionary(forKey: "debug.watches") as? [String: [String]])?[root.path] ?? []
         session.watches = watches
         session.onOutput = { [weak self] category, text in
+            // LLDB narrating its own start-up is not the program's output.
+            if category == "console", text.contains("launchCommands") || text.contains("(lldb) process launch")
+                || (text.hasPrefix("Process ") && text.contains(" launched")) { return }
             self?.ws?.terminal.debugWrite(text, style: category == "stderr" ? "31" : category == "console" ? "2" : "")
         }
         session.onLocation = { [weak self] path, line in self?.arrived(path: path, line: line) }

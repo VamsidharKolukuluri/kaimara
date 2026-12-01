@@ -351,6 +351,21 @@ photo is restored from the original render):
 |---|---|
 | ![](docs/screenshots/pdf-original.png) | ![](docs/screenshots/pdf-match-theme.png) |
 
+## Brand, clips and the site
+
+`docs/brand/` holds the wordmark and the K as SVG (`Scripts/make-brand.py`
+draws them; `Scripts/make-icon.swift` makes the app icon from the same K).
+`site/` is the landing page: one static `index.html` and its assets, no
+build step. The film on it is made from the app itself: a scripted
+walkthrough saves a frame at each beat, and `Scripts/make-clip.swift` joins
+them with a title card and captions:
+
+```sh
+KAIMARA_APPEARANCE=dark KAIMARA_BENCH=1 KAIMARA_SHOT_ONLY=clip-trace \
+  KAIMARA_SHOTS=/tmp/frames KAIMARA_OPEN=<a git repo> build/Kaimara.app/Contents/MacOS/Kaimara
+swift Scripts/make-clip.swift /tmp/frames site/assets/trace.mp4 "Trace" "See your code run, one step at a time."
+```
+
 ## Build and run
 
 Requires macOS 14+ and Xcode (for the SwiftUI/AppKit SDK).

@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaimara: a quiet code editor that shows you what your code does</title>
+<meta name="description" content="Kaimara is a native Mac code editor. Run any file with nothing to install, step through your program forwards and backwards, and watch the stack and heap drawn as it goes.">
+<link rel="icon" href="assets/icon.png">
+<style>
+:root { --ink:#1b1e25; --panel:#22262f; --line:#2e333d; --sand:#e9dcc8; --text:#d5d2cb; --dim:#8b8f99; --teal:#7fb5ad; --warm:#d49e6b; }
+* { box-sizing:border-box; }
+html { scroll-behavior:smooth; }
+body { margin:0; background:var(--ink); color:var(--text); font:17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing:antialiased; }
+a { color:var(--teal); text-decoration:none; } a:hover { text-decoration:underline; }
+.wrap { max-width:1080px; margin:0 auto; padding:0 24px; }
+header { display:flex; align-items:center; justify-content:space-between; padding:26px 0; }
+header .small { height:22px; color:var(--sand); display:block; }
+header nav a { color:var(--dim); margin-left:26px; font-size:15px; }
+.hero { text-align:center; padding:72px 0 44px; }
+.hero .big { width:min(680px, 86%); color:var(--sand); }
+.hero h1 { font-size:clamp(26px, 4vw, 40px); line-height:1.25; font-weight:600; color:#f1ede5; margin:38px auto 14px; max-width:760px; letter-spacing:-0.01em; }
+.hero p { color:var(--dim); max-width:620px; margin:0 auto 30px; font-size:18px; }
+.cta { display:flex; gap:14px; justify-content:center; flex-wrap:wrap; }
+.btn { display:inline-block; padding:11px 20px; border-radius:10px; font-weight:600; font-size:16px; }
+.btn.main { background:var(--sand); color:var(--ink); }
+.btn.main[aria-disabled] { opacity:.9; cursor:default; } .btn.main:hover { text-decoration:none; }
+.btn.ghost { border:1px solid var(--line); color:var(--text); }
+.note { color:var(--dim); font-size:14px; margin-top:14px; }
+.film { margin:34px auto 0; border-radius:14px; overflow:hidden; border:1px solid var(--line); background:#14161b; }
+.film video { display:block; width:100%; height:auto; }
+section { padding:84px 0 0; }
+.feature { display:grid; grid-template-columns:minmax(0,5fr) minmax(0,7fr); gap:44px; align-items:center; }
+.feature.flip { grid-template-columns:minmax(0,7fr) minmax(0,5fr); }
+.feature.flip .words { order:2; }
+.kicker { color:var(--warm); font-size:13px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; }
+h2 { font-size:30px; line-height:1.2; color:#f1ede5; margin:8px 0 12px; font-weight:600; letter-spacing:-0.01em; }
+.feature p { margin:0 0 12px; }
+.feature img { width:100%; height:auto; display:block; border-radius:12px; border:1px solid var(--line); }
+.more { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:18px; margin-top:28px; }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:20px 22px; }
+.card h3 { margin:0 0 6px; font-size:17px; color:#f1ede5; font-weight:600; }
+.card p { margin:0; color:var(--dim); font-size:15.5px; }
+.name { text-align:center; max-width:640px; margin:0 auto; }
+.name .kn { font-size:34px; color:var(--sand); }
+footer { margin-top:96px; border-top:1px solid var(--line); padding:26px 0 40px; color:var(--dim); font-size:14px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; }
+@media (max-width:820px) {
+  .feature, .feature.flip { grid-template-columns:1fr; gap:22px; } .feature.flip .words { order:0; }
+  .more { grid-template-columns:1fr; } section { padding-top:60px; } .hero { padding-top:44px; }
+  header nav a:first-child { display:none; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a href="#top" aria-label="Kaimara"><svg class="small" viewBox="0 0 765 100" role="img" aria-label="Kaimara"><g fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round">
+<path fill-rule="nonzero" d="M10,0 L42,0 L42,100 L10,100 Z"/>
+<path fill-rule="nonzero" d="M0,0 L52,0 L52,17 L0,17 Z"/>
+<path fill-rule="nonzero" d="M0,83 L52,83 L52,100 L0,100 Z"/>
+<path fill-rule="nonzero" d="M36,58 L72,15 L95,15 L38,82 Z"/>
+<path fill-rule="nonzero" d="M64,0 L103,0 L103,17 L64,17 Z"/>
+<path fill-rule="nonzero" d="M54,64 L72,41 L108,83 L76,83 Z"/>
+<path fill-rule="nonzero" d="M67,83 L114,83 L114,100 L67,100 Z"/>
+<path fill-rule="nonzero" d="M147,0 L163,0 L136,83 L119,83 Z"/>
+<path fill-rule="nonzero" d="M147,0 L177,0 L211,83 L179,83 Z"/>
+<path fill-rule="nonzero" d="M137,57 L189,57 L189,69 L137,69 Z"/>
+<path fill-rule="nonzero" d="M105,83 L151,83 L151,100 L105,100 Z"/>
+<path fill-rule="nonzero" d="M167,83 L223,83 L223,100 L167,100 Z"/>
+<path fill-rule="nonzero" d="M230,0 L262,0 L262,100 L230,100 Z"/>
+<path fill-rule="nonzero" d="M220,0 L272,0 L272,17 L220,17 Z"/>
+<path fill-rule="nonzero" d="M220,83 L272,83 L272,100 L220,100 Z"/>
+<path fill-rule="nonzero" d="M295,0 L323,0 L323,100 L295,100 Z"/>
+<path fill-rule="nonzero" d="M391,0 L419,0 L419,100 L391,100 Z"/>
+<path fill-rule="nonzero" d="M285,0 L323,0 L323,17 L285,17 Z"/>
+<path fill-rule="nonzero" d="M391,0 L429,0 L429,17 L391,17 Z"/>
+<path fill-rule="nonzero" d="M285,83 L333,83 L333,100 L285,100 Z"/>
+<path fill-rule="nonzero" d="M381,83 L429,83 L429,100 L381,100 Z"/>
+<path fill-rule="nonzero" d="M297,0 L329,0 L367,86 L349,86 Z"/>
+<path fill-rule="nonzero" d="M385,0 L403,0 L367,86 L349,86 Z"/>
+<path fill-rule="nonzero" d="M467,0 L483,0 L456,83 L439,83 Z"/>
+<path fill-rule="nonzero" d="M467,0 L497,0 L531,83 L499,83 Z"/>
+<path fill-rule="nonzero" d="M457,57 L509,57 L509,69 L457,69 Z"/>
+<path fill-rule="nonzero" d="M425,83 L471,83 L471,100 L425,100 Z"/>
+<path fill-rule="nonzero" d="M487,83 L543,83 L543,100 L487,100 Z"/>
+<path fill-rule="nonzero" d="M550,0 L582,0 L582,100 L550,100 Z"/>
+<path fill-rule="nonzero" d="M540,0 L592,0 L592,17 L540,17 Z"/>
+<path fill-rule="nonzero" d="M540,83 L592,83 L592,100 L540,100 Z"/>
+<path fill-rule="evenodd" d="M550.0,0 H608.0 A28,28 0 0 1 636.0,28 V28 A28,28 0 0 1 608.0,56 H550.0 Z M582.0,17 H594.0 A12,12 0 0 1 606.0,29 V29 A12,12 0 0 1 594.0,41 H582.0 Z"/>
+<path fill-rule="nonzero" d="M590,54 L620,50 L648,83 L616,83 Z"/>
+<path fill-rule="nonzero" d="M608,83 L656,83 L656,100 L608,100 Z"/>
+<path fill-rule="nonzero" d="M689,0 L705,0 L678,83 L661,83 Z"/>
+<path fill-rule="nonzero" d="M689,0 L719,0 L753,83 L721,83 Z"/>
+<path fill-rule="nonzero" d="M679,57 L731,57 L731,69 L679,69 Z"/>
+<path fill-rule="nonzero" d="M647,83 L693,83 L693,100 L647,100 Z"/>
+<path fill-rule="nonzero" d="M709,83 L765,83 L765,100 L709,100 Z"/>
+</g></svg></a>
+    <nav><a href="#features">Features</a><a href="#name">The name</a></nav>
+  </header>
+
+  <div class="hero" id="top">
+    <svg class="big" viewBox="0 0 765 100" role="img" aria-label="Kaimara"><g fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round">
+<path fill-rule="nonzero" d="M10,0 L42,0 L42,100 L10,100 Z"/>
+<path fill-rule="nonzero" d="M0,0 L52,0 L52,17 L0,17 Z"/>
+<path fill-rule="nonzero" d="M0,83 L52,83 L52,100 L0,100 Z"/>
+<path fill-rule="nonzero" d="M36,58 L72,15 L95,15 L38,82 Z"/>
+<path fill-rule="nonzero" d="M64,0 L103,0 L103,17 L64,17 Z"/>
+<path fill-rule="nonzero" d="M54,64 L72,41 L108,83 L76,83 Z"/>
+<path fill-rule="nonzero" d="M67,83 L114,83 L114,100 L67,100 Z"/>
+<path fill-rule="nonzero" d="M147,0 L163,0 L136,83 L119,83 Z"/>
+<path fill-rule="nonzero" d="M147,0 L177,0 L211,83 L179,83 Z"/>
+<path fill-rule="nonzero" d="M137,57 L189,57 L189,69 L137,69 Z"/>
+<path fill-rule="nonzero" d="M105,83 L151,83 L151,100 L105,100 Z"/>
+<path fill-rule="nonzero" d="M167,83 L223,83 L223,100 L167,100 Z"/>
+<path fill-rule="nonzero" d="M230,0 L262,0 L262,100 L230,100 Z"/>
+<path fill-rule="nonzero" d="M220,0 L272,0 L272,17 L220,17 Z"/>
+<path fill-rule="nonzero" d="M220,83 L272,83 L272,100 L220,100 Z"/>
+<path fill-rule="nonzero" d="M295,0 L323,0 L323,100 L295,100 Z"/>
+<path fill-rule="nonzero" d="M391,0 L419,0 L419,100 L391,100 Z"/>
+<path fill-rule="nonzero" d="M285,0 L323,0 L323,17 L285,17 Z"/>
+<path fill-rule="nonzero" d="M391,0 L429,0 L429,17 L391,17 Z"/>
+<path fill-rule="nonzero" d="M285,83 L333,83 L333,100 L285,100 Z"/>
+<path fill-rule="nonzero" d="M381,83 L429,83 L429,100 L381,100 Z"/>
+<path fill-rule="nonzero" d="M297,0 L329,0 L367,86 L349,86 Z"/>
+<path fill-rule="nonzero" d="M385,0 L403,0 L367,86 L349,86 Z"/>
+<path fill-rule="nonzero" d="M467,0 L483,0 L456,83 L439,83 Z"/>
+<path fill-rule="nonzero" d="M467,0 L497,0 L531,83 L499,83 Z"/>
+<path fill-rule="nonzero" d="M457,57 L509,57 L509,69 L457,69 Z"/>
+<path fill-rule="nonzero" d="M425,83 L471,83 L471,100 L425,100 Z"/>
+<path fill-rule="nonzero" d="M487,83 L543,83 L543,100 L487,100 Z"/>
+<path fill-rule="nonzero" d="M550,0 L582,0 L582,100 L550,100 Z"/>
+<path fill-rule="nonzero" d="M540,0 L592,0 L592,17 L540,17 Z"/>
+<path fill-rule="nonzero" d="M540,83 L592,83 L592,100 L540,100 Z"/>
+<path fill-rule="evenodd" d="M550.0,0 H608.0 A28,28 0 0 1 636.0,28 V28 A28,28 0 0 1 608.0,56 H550.0 Z M582.0,17 H594.0 A12,12 0 0 1 606.0,29 V29 A12,12 0 0 1 594.0,41 H582.0 Z"/>
+<path fill-rule="nonzero" d="M590,54 L620,50 L648,83 L616,83 Z"/>
+<path fill-rule="nonzero" d="M608,83 L656,83 L656,100 L608,100 Z"/>
+<path fill-rule="nonzero" d="M689,0 L705,0 L678,83 L661,83 Z"/>
+<path fill-rule="nonzero" d="M689,0 L719,0 L753,83 L721,83 Z"/>
+<path fill-rule="nonzero" d="M679,57 L731,57 L731,69 L679,69 Z"/>
+<path fill-rule="nonzero" d="M647,83 L693,83 L693,100 L647,100 Z"/>
+<path fill-rule="nonzero" d="M709,83 L765,83 L765,100 L709,100 Z"/>
+</g></svg>
+    <h1>A quiet code editor that shows you what your code does.</h1>
+    <p>Run any file with nothing to install. Step through your program forwards and backwards, and watch the stack and the heap drawn as it goes. Native on the Mac.</p>
+    <div class="cta">
+      <span class="btn main" aria-disabled="true">Public beta coming soon</span>
+      <a class="btn ghost" href="https://tracecode.netlify.app/">Try Trace in your browser</a>
+    </div>
+    <div class="note">For macOS 14 or later. Free to start.</div>
+    <div class="film"><video controls preload="metadata" playsinline poster="assets/poster.png" src="assets/trace.mp4"></video></div>
+  </div>
+
+  <section id="features">
+    <div class="feature">
+      <div class="words">
+        <div class="kicker">Trace</div>
+        <h2>Watch the whole run, one step at a time.</h2>
+        <p>Trace runs your file and records every line it executes. Then you walk through it, forwards and backwards, with each variable, each object on the heap, and an arrow for everything that points at something.</p>
+        <p>A plain sentence says what just happened at every step. Python, C, C++ and Java.</p>
+      </div>
+      <img src="assets/trace-python.png" alt="Trace showing a linked list: stack frames on the left, heap objects on the right, arrows between them" loading="lazy">
+    </div>
+  </section>
+
+  <section>
+    <div class="feature flip">
+      <div class="words">
+        <div class="kicker">Run</div>
+        <h2>Press Run. Nothing else to set up.</h2>
+        <p>Open a file in almost any language and run it. If the language isn't on your Mac yet, Kaimara offers to install it into its own folder: no administrator password, nothing else on your system touched.</p>
+        <p>It keeps what it installed up to date, or holds a language on the release line you choose.</p>
+      </div>
+      <img src="assets/trace-cpp.png" alt="A C++ file open in Kaimara with the Run and Trace buttons in the tab bar" loading="lazy">
+    </div>
+  </section>
+
+  <section>
+    <div class="feature">
+      <div class="words">
+        <div class="kicker">Debug</div>
+        <h2>The values, right beside the code.</h2>
+        <p>Click beside a line to stop there. While the program is paused, each line shows the values of the variables it mentions, so the code reads with its data.</p>
+        <p>Breakpoints that wait for a condition, watched expressions, and a call stack you can walk. C, C++, Objective-C, Swift, Rust and Python.</p>
+      </div>
+      <img src="assets/debug-live.png" alt="The debugger paused at a breakpoint with variable values shown after each line" loading="lazy">
+    </div>
+  </section>
+
+  <section>
+    <div class="kicker">Also in the box</div>
+    <h2>The everyday things, done calmly.</h2>
+    <div class="more">
+      <div class="card"><h3>Git, built in</h3><p>Stage, commit, branch and read history with a graph, without leaving the editor.</p></div>
+      <div class="card"><h3>An agent you can rewind</h3><p>Use your own Claude plan or API key. Every turn leaves a checkpoint you can go back to.</p></div>
+      <div class="card"><h3>Markdown, LaTeX and PDF</h3><p>Live previews beside the source, and export when you are done.</p></div>
+      <div class="card"><h3>Native and light</h3><p>Opens in a quarter of a second and idles at almost no CPU. A real Mac app, not a browser in disguise.</p></div>
+      <div class="card"><h3>A real terminal</h3><p>Your own shell in a panel, with tabs for what you ran and what you are debugging.</p></div>
+      <div class="card"><h3>Easy on the eyes</h3><p>Soft themes, a smooth caret, and motion that stays out of the way.</p></div>
+    </div>
+  </section>
+
+  <section id="name">
+    <div class="name">
+      <div class="kn">ಕೈಮರ</div>
+      <h2>Kaimara</h2>
+      <p>The Kannada word for the signpost at a crossroads, the one that points the way. By extension, someone or something that guides. That is what an editor should be when you are finding your way through code.</p>
+    </div>
+  </section>
+
+  <footer>
+    <span>Kaimara. A code editor for the Mac.</span>
+    <span>Public beta coming soon.</span>
+  </footer>
+</div>
+</body>
+</html>

@@ -894,6 +894,59 @@ enum Bench {
             await shot("agent-done")
             exit(0)
         }
+        if env["KAIMARA_SHOT_ONLY"] == "clip-trace" {
+            // The frames of a short film of Trace: the window at each beat, numbered, with a
+            // manifest saying how long each is held and what is written under it.
+            // Scripts/make-clip.swift turns them into a video.
+            var beats: [[String: Any]] = []
+            var n = 0
+            func frame(hold: Double, caption: String) async {
+                guard let w = NSApp.windows.first(where: \.isVisible) else { return }
+                n += 1
+                let name = String(format: "frame-%04d.png", n)
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+                p.arguments = ["-x", "-o", "-l", "\(w.windowNumber)", "\(dir)/\(name)"]
+                try? p.run(); p.waitUntilExit()
+                beats.append(["file": name, "hold": hold, "caption": caption])
+            }
+            let py = ws.root.appendingPathComponent("linked.py").standardizedFileURL
+            try? "class Node:\n    def __init__(self, value):\n        self.value = value\n        self.next = None\n\ndef push(head, value):\n    node = Node(value)\n    node.next = head\n    return node\n\nhead = None\nfor n in [3, 1, 4]:\n    head = push(head, n)\n\nalias = head\nalias.value = 99\nprint(head.value)\n".write(to: py, atomically: true, encoding: .utf8)
+            ws.open(py)
+            _ = await waitUntil(3) { ws.activeDocument?.controller?.textView.window != nil }
+            if let w = NSApp.windows.first(where: \.isVisible), w.frame.size != size {
+                w.setFrame(NSRect(origin: w.frame.origin, size: size), display: true)
+            }
+            await wait(1.5)
+            await frame(hold: 1.8, caption: "A small program. What does it really do?")
+            ws.debug.mode = .trace
+            ws.rightPanel = .debug
+            await wait(1.0)
+            await frame(hold: 1.4, caption: "Press Trace.")
+            ws.trace.start()
+            _ = await waitUntil(30) { ws.trace.phase == .loaded }
+            await wait(0.9)
+            let trace = ws.trace
+            let last = trace.count - 1
+            for i in 0...last {
+                trace.go(to: i)
+                await wait(0.55)
+                let caption = i < 4 ? "Kaimara runs it and records every step."
+                    : i < last * 2 / 5 ? "Each line as it runs, with the stack beside it."
+                    : i < last * 4 / 5 ? "Objects on the heap, and what points at what."
+                    : "Two names, one object: the change shows in both."
+                await frame(hold: i == last ? 2.0 : (i < 4 ? 0.5 : 0.62), caption: caption)
+            }
+            for i in stride(from: last - 1, through: max(0, last - 7), by: -1) {
+                trace.go(to: i)
+                await wait(0.45)
+                await frame(hold: i == max(0, last - 7) ? 1.6 : 0.34, caption: "And backwards, as far as you like.")
+            }
+            if let data = try? JSONSerialization.data(withJSONObject: beats, options: [.prettyPrinted]) {
+                try? data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("beats.json"))
+            }
+            exit(0)
+        }
         if env["KAIMARA_SHOT_ONLY"] == "debug" {
             // Trace and Live debugging, on programs written here.
             let py = ws.root.appendingPathComponent("linked.py").standardizedFileURL
