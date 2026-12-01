@@ -57,6 +57,12 @@ final class LineNumberRuler: NSRulerView {
             if controller.breakpoints.contains(line) {
                 palette.lane(4).setFill()
                 NSBezierPath(ovalIn: NSRect(x: 5, y: midY - 4, width: 8, height: 8)).fill()
+                if controller.conditionalBreakpoints.contains(line), controller.debugLine != line {
+                    // A condition: two short strokes in the page colour, an equals sign in the dot.
+                    palette.background.setFill()
+                    NSRect(x: 7, y: midY - 1.75, width: 4, height: 1).fill()
+                    NSRect(x: 7, y: midY + 0.75, width: 4, height: 1).fill()
+                }
             }
             if let runs = controller.lineRuns[line], runs > 1, controller.debugLine != line, !controller.breakpoints.contains(line) {
                 // Trace: this line has run several times so far (a loop, a function called again).
@@ -87,6 +93,11 @@ final class LineNumberRuler: NSRulerView {
         guard let fragment = tlm.textLayoutFragment(for: CGPoint(x: 0, y: max(0, y))),
               fragment.layoutFragmentFrame.maxY >= y else { return nil }
         return controller.lineIndex.lineNumber(at: tcm.offset(from: tcm.documentRange.location, to: fragment.rangeInElement.location))
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let line = line(at: convert(event.locationInWindow, from: nil)) else { return nil }
+        return controller?.onBreakpointMenu?(line)
     }
 
     /// A click beside a line sets or clears its breakpoint.

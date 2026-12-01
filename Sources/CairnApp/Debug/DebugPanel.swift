@@ -14,6 +14,8 @@ struct DebugPanel: View {
     @State private var expression = ""
     @State private var evaluation: String?
     @State private var showInput = false
+    @State private var newWatch = ""
+    @State private var addingWatch = false
 
     /// The active file's program input (shared with Trace).
     private var liveInput: Binding<String> {
@@ -60,6 +62,23 @@ struct DebugPanel: View {
                             VariableRow(variable: scope, depth: 0, isScope: true, session: session)
                         }
                     }
+                    if session.isStopped || !debug.watches.isEmpty {
+                        heading("Watch", action: addingWatch ? nil : ("Add", { addingWatch = true }))
+                        ForEach(debug.watches, id: \.self) { expression in
+                            WatchRow(expression: expression, value: session.isStopped ? session.watchValues[expression] : nil) { debug.removeWatch(expression) }
+                        }
+                        if addingWatch {
+                            QuietField(prompt: "An expression to keep an eye on", symbol: "eye", text: $newWatch) {
+                                debug.addWatch(newWatch)
+                                newWatch = ""; addingWatch = false
+                            }
+                            .padding(.horizontal, 4).padding(.vertical, 3)
+                        } else if debug.watches.isEmpty {
+                            Text("Expressions shown with their value every time the program pauses.")
+                                .font(.system(size: 11.5)).foregroundStyle(p.dim)
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                        }
+                    }
                     heading("Breakpoints", action: debug.breakpoints.isEmpty ? nil : ("Remove All", { debug.removeAllBreakpoints() }))
                     if debug.breakpoints.isEmpty {
                         Text("Click beside a line number to stop the program there.")
@@ -68,6 +87,10 @@ struct DebugPanel: View {
                     }
                     ForEach(breakpointList, id: \.id) { b in
                         BreakpointRow(name: ws.relativePath(b.url), line: b.line,
+                                      condition: debug.conditions[b.url]?[b.line],
+                                      problem: debug.unplacedReason(b.url, line: b.line),
+                                      editing: Binding(get: { debug.editingCondition == b.id }, set: { debug.editingCondition = $0 ? b.id : nil }),
+                                      setCondition: { debug.setCondition($0, url: b.url, line: b.line) },
                                       open: { ws.open(b.url); DispatchQueue.main.async { ws.documents[b.url]?.controller?.goTo(line: b.line) } },
                                       remove: { debug.toggleBreakpoint(b.url, line: b.line) })
                     }
@@ -83,8 +106,16 @@ struct DebugPanel: View {
                         Task { evaluation = await session.evaluate(e) }
                     }
                     if let evaluation {
-                        Text(evaluation).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(p.fg)
-                            .lineLimit(6).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(evaluation).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(p.fg)
+                                .lineLimit(6).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                            let e = expression.trimmingCharacters(in: .whitespaces)
+                            if !e.isEmpty, !debug.watches.contains(e) {
+                                Button("Watch") { debug.addWatch(e) }.buttonStyle(.plain)
+                                    .font(.system(size: 11)).foregroundStyle(p.tint)
+                                    .help("Keep showing this expression's value at every pause")
+                            }
+                        }
                     }
                 }
                 .padding(12)
@@ -275,31 +306,105 @@ private struct VariableRow: View {
     }
 }
 
+/// A breakpoint: where it is, the condition it waits for (click to change), and a way to remove it.
 private struct BreakpointRow: View {
     let name: String
     let line: Int
+    let condition: String?
+    /// Why the debugger could not place it, when it said so.
+    let problem: String?
+    @Binding var editing: Bool
+    let setCondition: (String) -> Void
     let open: () -> Void
+    let remove: () -> Void
+    @EnvironmentObject var theme: ThemeStore
+    @State private var hover = false
+    @State private var draft = ""
+
+    var body: some View {
+        let p = theme.palette
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 7) {
+                Circle().fill(Color(nsColor: p.lane(4))).opacity(problem == nil ? 1 : 0.4).frame(width: 7, height: 7)
+                Text(name).font(.system(size: 11.5)).foregroundStyle(p.fg.opacity(0.9)).lineLimit(1).truncationMode(.head)
+                Text("\(line)").font(.system(size: 11)).foregroundStyle(p.dim)
+                Spacer(minLength: 4)
+                if condition == nil && !editing {
+                    Button("when…") { editing = true }.buttonStyle(.plain)
+                        .font(.system(size: 10.5)).foregroundStyle(p.dim)
+                        .opacity(hover ? 1 : 0).help("Stop here only when an expression holds")
+                }
+                Button(action: remove) {
+                    Image(systemName: "xmark").font(.system(size: 7.5, weight: .bold)).foregroundStyle(p.dim).frame(width: 16, height: 16)
+                }
+                .buttonStyle(.plain).opacity(hover ? 1 : 0).help("Remove this breakpoint")
+            }
+            .frame(height: 22)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: open)
+            if editing {
+                QuietField(prompt: "Stop only when…  e.g.  i == 7", symbol: "equal", text: $draft) {
+                    setCondition(draft)
+                    editing = false
+                }
+                .padding(.leading, 14).padding(.bottom, 4)
+                .onAppear { draft = condition ?? "" }
+                .onExitCommand { editing = false }
+            } else if let condition {
+                HStack(spacing: 5) {
+                    Text("when").font(.system(size: 10.5)).foregroundStyle(p.dim)
+                    Text(condition).font(.system(size: 11, design: .monospaced)).foregroundStyle(p.fg.opacity(0.8)).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .padding(.leading, 14).frame(height: 18).padding(.bottom, 2)
+                .contentShape(Rectangle())
+                .onTapGesture { editing = true }
+                .help("Click to change the condition")
+            }
+            if let problem {
+                Text(problem).font(.system(size: 10.5)).foregroundStyle(p.dim).lineLimit(2)
+                    .padding(.leading, 14).padding(.bottom, 3)
+            }
+        }
+        .padding(.horizontal, 8)
+        .background(RoundedRectangle(cornerRadius: 5).fill(p.fg.opacity(hover ? 0.04 : 0)))
+        .onHover { hover = $0 }
+        .animation(Motion.quick, value: editing)
+        .animation(Motion.quick, value: hover)
+    }
+}
+
+/// A watched expression and its value at this pause.
+private struct WatchRow: View {
+    let expression: String
+    let value: WatchValue?
     let remove: () -> Void
     @EnvironmentObject var theme: ThemeStore
     @State private var hover = false
 
     var body: some View {
         let p = theme.palette
-        HStack(spacing: 7) {
-            Circle().fill(Color(nsColor: p.lane(4))).frame(width: 7, height: 7)
-            Text(name).font(.system(size: 11.5)).foregroundStyle(p.fg.opacity(0.9)).lineLimit(1).truncationMode(.head)
-            Text("\(line)").font(.system(size: 11)).foregroundStyle(p.dim)
+        HStack(spacing: 6) {
+            Text(expression).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(p.dim).lineLimit(1).layoutPriority(1)
+            if let value {
+                Text(value.value).font(.system(size: 11.5, design: value.failed ? .default : .monospaced))
+                    .foregroundStyle(value.failed ? p.dim.opacity(0.7) : (value.changed ? p.tint : p.fg.opacity(0.92)))
+                    .lineLimit(1).truncationMode(.tail)
+                if value.changed {
+                    Circle().fill(p.tint).frame(width: 4, height: 4).help("Changed since the last stop")
+                }
+            }
             Spacer(minLength: 4)
             Button(action: remove) {
                 Image(systemName: "xmark").font(.system(size: 7.5, weight: .bold)).foregroundStyle(p.dim).frame(width: 16, height: 16)
             }
-            .buttonStyle(.plain).opacity(hover ? 1 : 0).help("Remove this breakpoint")
+            .buttonStyle(.plain).opacity(hover ? 1 : 0).help("Stop watching this")
         }
-        .padding(.horizontal, 8).frame(height: 22)
+        .padding(.leading, 17).padding(.trailing, 8).frame(height: 21)
         .background(RoundedRectangle(cornerRadius: 5).fill(p.fg.opacity(hover ? 0.04 : 0)))
         .contentShape(Rectangle())
-        .onTapGesture(perform: open)
         .onHover { hover = $0 }
+        .help(value.map { "\(expression)\n\($0.value)" } ?? expression)
     }
 }
 

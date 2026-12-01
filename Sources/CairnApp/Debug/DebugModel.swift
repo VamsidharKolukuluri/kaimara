@@ -20,6 +20,20 @@ final class DebugModel: ObservableObject {
     let session = DebugSession()
     weak var ws: WorkspaceModel?
     @Published private(set) var breakpoints: [URL: Set<Int>] = [:]
+    /// Breakpoints that stop only when an expression holds: its text, by file and line.
+    @Published private(set) var conditions: [URL: [Int: String]] = [:]
+    /// The breakpoint whose condition is being typed in the panel ("path:line").
+    @Published var editingCondition: String?
+    /// Expressions shown with their value at every stop.
+    @Published var watches: [String] = [] {
+        didSet {
+            guard watches != oldValue else { return }
+            session.watches = watches
+            var all = UserDefaults.standard.dictionary(forKey: "debug.watches") as? [String: [String]] ?? [:]
+            all[root.path] = watches.isEmpty ? nil : watches
+            UserDefaults.standard.set(all, forKey: "debug.watches")
+        }
+    }
     /// Where the program is paused.
     @Published private(set) var location: Location?
     /// What is happening before the program runs ("Building…"), or why it could not.
@@ -31,6 +45,7 @@ final class DebugModel: ObservableObject {
     private let root: URL
     private var startTask: Task<Void, Never>?
     private var stateSub: AnyCancellable?
+    private var scopesSub: AnyCancellable?
 
     init(root: URL) {
         self.root = root
@@ -38,6 +53,14 @@ final class DebugModel: ObservableObject {
         for (path, lines) in saved where FileManager.default.fileExists(atPath: path) {
             breakpoints[URL(fileURLWithPath: path).standardizedFileURL] = Set(lines)
         }
+        let savedConditions = (UserDefaults.standard.dictionary(forKey: "debug.conditions") as? [String: [String: [String: String]]])?[root.path] ?? [:]
+        for (path, byLine) in savedConditions {
+            let url = URL(fileURLWithPath: path).standardizedFileURL
+            let kept = Dictionary(uniqueKeysWithValues: byLine.compactMap { k, v in Int(k).map { ($0, v) } }).filter { breakpoints[url]?.contains($0.key) == true }
+            if !kept.isEmpty { conditions[url] = kept }
+        }
+        watches = (UserDefaults.standard.dictionary(forKey: "debug.watches") as? [String: [String]])?[root.path] ?? []
+        session.watches = watches
         session.onOutput = { [weak self] category, text in
             self?.ws?.terminal.debugWrite(text, style: category == "stderr" ? "31" : category == "console" ? "2" : "")
         }
@@ -45,6 +68,7 @@ final class DebugModel: ObservableObject {
         session.onEnd = { [weak self] code in self?.ended(code) }
         // @Published emits before the value changes: read it on the next turn of the run loop.
         stateSub = session.$state.receive(on: RunLoop.main).sink { [weak self] _ in self?.clearLocationIfRunning() }
+        scopesSub = session.$scopes.receive(on: RunLoop.main).sink { [weak self] _ in self?.syncInlineValues() }
     }
 
     // MARK: What can be debugged
@@ -79,9 +103,53 @@ final class DebugModel: ObservableObject {
 
     func toggleBreakpoint(_ url: URL, line: Int) {
         var lines = breakpoints[url] ?? []
-        if lines.contains(line) { lines.remove(line) } else { lines.insert(line) }
+        if lines.contains(line) {
+            lines.remove(line)
+            conditions[url]?[line] = nil
+            if editingCondition == "\(url.path):\(line)" { editingCondition = nil }
+        } else { lines.insert(line) }
         set(lines, for: url)
     }
+
+    /// Makes the breakpoint at a line stop only when `text` holds (an expression in the program's language); empty text removes the condition.
+    func setCondition(_ text: String, url: URL, line: Int) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var byLine = conditions[url] ?? [:]
+        byLine[line] = t.isEmpty ? nil : t
+        conditions[url] = byLine.isEmpty ? nil : byLine
+        var lines = breakpoints[url] ?? []
+        lines.insert(line)
+        set(lines, for: url)
+    }
+
+    /// Opens the panel on a breakpoint's condition, adding the breakpoint if the line has none.
+    func editCondition(_ url: URL, line: Int) {
+        guard let ws else { return }
+        if breakpoints[url]?.contains(line) != true { toggleBreakpoint(url, line: line) }
+        mode = .live
+        withAnimation(Motion.panel) { ws.rightPanel = .debug }
+        editingCondition = "\(url.path):\(line)"
+    }
+
+    /// A file's breakpoints as the debugger takes them.
+    private func points(for url: URL) -> [DebugBreakpoint] {
+        (breakpoints[url] ?? []).sorted().map { DebugBreakpoint(line: $0, condition: conditions[url]?[$0]) }
+    }
+
+    /// Why the debugger could not place a breakpoint, when it said so.
+    func unplacedReason(_ url: URL, line: Int) -> String? {
+        session.isActive ? session.unplaced["\(realPath(url)):\(line)"] : nil
+    }
+
+    // MARK: Watches
+
+    func addWatch(_ expression: String) {
+        let e = expression.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !e.isEmpty, !watches.contains(e) else { return }
+        watches.append(e)
+    }
+
+    func removeWatch(_ expression: String) { watches.removeAll { $0 == expression } }
 
     func toggleBreakpointAtCaret() {
         guard let doc = ws?.activeDocument, let c = doc.controller else { return }
@@ -89,6 +157,8 @@ final class DebugModel: ObservableObject {
     }
 
     func removeAllBreakpoints() {
+        conditions = [:]
+        editingCondition = nil
         for url in breakpoints.keys { set([], for: url) }
     }
 
@@ -96,13 +166,18 @@ final class DebugModel: ObservableObject {
         breakpoints[url] = lines.isEmpty ? nil : lines
         persist()
         syncMarks()
-        if session.isActive { session.setBreakpoints(lines.sorted(), path: realPath(url)) }
+        if session.isActive { session.setBreakpoints(points(for: url), path: realPath(url)) }
     }
 
     private func persist() {
         var all = UserDefaults.standard.dictionary(forKey: "debug.breakpoints") as? [String: [String: [Int]]] ?? [:]
         all[root.path] = Dictionary(uniqueKeysWithValues: breakpoints.map { ($0.key.path, $0.value.sorted()) })
         UserDefaults.standard.set(all, forKey: "debug.breakpoints")
+        var kept = UserDefaults.standard.dictionary(forKey: "debug.conditions") as? [String: [String: [String: String]]] ?? [:]
+        kept[root.path] = conditions.isEmpty ? nil : Dictionary(uniqueKeysWithValues: conditions.map { url, byLine in
+            (url.path, Dictionary(uniqueKeysWithValues: byLine.map { (String($0.key), $0.value) }))
+        })
+        UserDefaults.standard.set(kept, forKey: "debug.conditions")
     }
 
     /// Gives every open editor its breakpoints and the paused line, and
@@ -115,17 +190,55 @@ final class DebugModel: ObservableObject {
         for (url, doc) in ws.documents {
             guard let c = doc.controller else { continue }
             c.breakpoints = breakpoints[url] ?? []
+            c.conditionalBreakpoints = Set((conditions[url] ?? [:]).keys)
+            c.onBreakpointMenu = { [weak self] line in self?.rulerMenu(url, line: line) }
             let traced = tracing && location == nil ? ws.trace.line(for: url) : nil
             c.debugLine = location?.url == url ? location?.line : traced
             c.debugLineIsError = traced != nil && ws.trace.isCrash
             c.lineRuns = traced != nil ? ws.trace.runsSoFar() : [:]
             c.onToggleBreakpoint = { [weak self] line in self?.rulerClicked(url, line: line) }
-            c.onBreakpointsMoved = { [weak self] lines in
+            c.onBreakpointsMoved = { [weak self] lines, moves in
                 guard let self else { return }
                 self.breakpoints[url] = lines.isEmpty ? nil : lines
+                if let old = self.conditions[url] {
+                    let moved = Dictionary(old.compactMap { line, text in moves[line].map { ($0, text) } }, uniquingKeysWith: { a, _ in a })
+                    self.conditions[url] = moved.isEmpty ? nil : moved
+                }
+                self.editingCondition = nil
                 self.persist()
             }
         }
+        syncInlineValues()
+    }
+
+    /// While paused, the values of the variables each line mentions go beside the code.
+    private func syncInlineValues() {
+        guard let ws else { return }
+        for (url, doc) in ws.documents {
+            guard let c = doc.controller else { continue }
+            guard session.isStopped, let location, location.url == url else { c.inlineValues = [:]; continue }
+            let values = session.localValues
+            c.inlineValues = values.isEmpty ? [:] : InlineValues.notes(
+                lines: c.text.components(separatedBy: "\n"), pausedLine: location.line, values: values)
+        }
+    }
+
+    /// A right-click beside a line.
+    private func rulerMenu(_ url: URL, line: Int) -> NSMenu? {
+        let menu = NSMenu()
+        let has = breakpoints[url]?.contains(line) == true
+        func item(_ title: String, _ action: @escaping () -> Void) {
+            let i = NSMenuItem(title: title, action: #selector(MenuTarget.run(_:)), keyEquivalent: "")
+            i.target = MenuTarget.shared
+            i.representedObject = action
+            menu.addItem(i)
+        }
+        item(has ? "Remove Breakpoint" : "Add Breakpoint") { [weak self] in self?.toggleBreakpoint(url, line: line) }
+        item(conditions[url]?[line] == nil ? "Stop Here Only When…" : "Edit Condition…") { [weak self] in self?.editCondition(url, line: line) }
+        if conditions[url]?[line] != nil {
+            item("Remove Condition") { [weak self] in self?.setCondition("", url: url, line: line) }
+        }
+        return menu
     }
 
     /// A click beside a line: while a trace of the file is shown, it jumps to
@@ -170,7 +283,7 @@ final class DebugModel: ObservableObject {
             guard let launch else { self.preparing = false; tab.running = false; return }
             self.note = nil
             // The real path: the debugger reports files that way, whatever link the folder was opened through.
-            let points = Dictionary(uniqueKeysWithValues: self.breakpoints.map { (realPath($0.key), $0.value.sorted()) })
+            let points = Dictionary(self.breakpoints.keys.map { (realPath($0), self.points(for: $0)) }, uniquingKeysWith: { a, _ in a })
             await self.session.start(launch, breakpoints: points)
             self.preparing = false
             if let problem = self.session.problem { self.fail(problem) }

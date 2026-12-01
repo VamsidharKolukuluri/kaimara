@@ -49,6 +49,27 @@ public struct DebugLaunch: Sendable, Equatable {
     }
 }
 
+/// A place to stop: a line, and optionally a condition that must hold for the stop to happen.
+public struct DebugBreakpoint: Sendable, Equatable, ExpressibleByIntegerLiteral {
+    public var line: Int
+    public var condition: String?
+    public init(line: Int, condition: String? = nil) {
+        self.line = line
+        let c = condition?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.condition = c?.isEmpty == false ? c : nil
+    }
+    public init(integerLiteral value: Int) { self.init(line: value) }
+}
+
+/// A watched expression's value at the current stop.
+public struct WatchValue: Sendable, Equatable {
+    public let value: String
+    /// The expression could not be evaluated here; `value` says why.
+    public let failed: Bool
+    /// Differs from its value at the previous stop.
+    public let changed: Bool
+}
+
 public struct DebugFrame: Identifiable, Sendable, Equatable {
     public let id: Int
     public let name: String
@@ -107,9 +128,16 @@ public final class DebugSession: ObservableObject {
     public var onLocation: ((String, Int) -> Void)?
     public var onEnd: ((Int?) -> Void)?
 
+    /// Expressions evaluated at every stop, in the selected frame.
+    public var watches: [String] = [] { didSet { if watches != oldValue { refreshWatches() } } }
+    @Published public private(set) var watchValues: [String: WatchValue] = [:]
+    /// Lines whose breakpoint the debugger could not place ("path:line" → why), as it reported.
+    @Published public private(set) var unplaced: [String: String] = [:]
+
     private var client: DAPClient?
     private var threadID = 1
-    private var breakpoints: [String: [Int]] = [:]
+    private var breakpoints: [String: [DebugBreakpoint]] = [:]
+    private var previousWatches: [String: String] = [:]
     private var configured = false
     private var exitCode: Int?
     /// Values at the previous stop, by tree path, to mark what changed.
@@ -125,7 +153,7 @@ public final class DebugSession: ObservableObject {
 
     // MARK: Starting and stopping
 
-    public func start(_ launch: DebugLaunch, breakpoints: [String: [Int]]) async {
+    public func start(_ launch: DebugLaunch, breakpoints: [String: [DebugBreakpoint]]) async {
         await stop()
         generation += 1
         let gen = generation
@@ -133,6 +161,7 @@ public final class DebugSession: ObservableObject {
         state = .starting
         problem = nil; stopDetail = nil; exitCode = nil; configured = false
         frames = []; scopes = []; selectedFrame = nil; previousValues = [:]; currentValues = [:]; expandedPaths = []
+        watchValues = [:]; previousWatches = [:]; unplaced = [:]
 
         var env = ProcessInfo.processInfo.environment
         env.merge(launch.adapterEnvironment) { _, new in new }
@@ -212,7 +241,7 @@ public final class DebugSession: ObservableObject {
 
     private func finish() {
         let wasActive = state != .idle && state != .ended
-        frames = []; scopes = []; selectedFrame = nil; stopDetail = nil
+        frames = []; scopes = []; selectedFrame = nil; stopDetail = nil; watchValues = [:]
         state = .ended
         if wasActive { onEnd?(exitCode) }
     }
@@ -237,20 +266,30 @@ public final class DebugSession: ObservableObject {
     // MARK: Breakpoints
 
     /// Sets the breakpoints of one file (replacing what it had); takes effect at once in a running session.
-    public func setBreakpoints(_ lines: [Int], path: String) {
+    public func setBreakpoints(_ lines: [DebugBreakpoint], path: String) {
         breakpoints[path] = lines
         guard configured, client != nil else { return }
         enqueue { [weak self] in try? await self?.send(breakpoints: lines, path: path) }
     }
 
-    private func send(breakpoints lines: [Int], path: String) async throws {
+    private func send(breakpoints points: [DebugBreakpoint], path: String) async throws {
         guard let client else { return }
-        _ = try await client.request("setBreakpoints", [
+        let reply = try await client.request("setBreakpoints", [
             "source": ["path": .string(path), "name": .string((path as NSString).lastPathComponent)],
-            "breakpoints": .array(lines.map { ["line": .number(Double($0))] }),
-            "lines": .array(lines.map { .number(Double($0)) }),
+            "breakpoints": .array(points.map { b in
+                var o: [String: JSON] = ["line": .number(Double(b.line))]
+                if let c = b.condition { o["condition"] = .string(c) }
+                return .object(o)
+            }),
+            "lines": .array(points.map { .number(Double($0.line)) }),
             "sourceModified": false,
         ])
+        // What the debugger could not place (a line with no code, a condition it cannot read).
+        var missing = unplaced.filter { !$0.key.hasPrefix(path + ":") }
+        for (b, answer) in zip(points, reply["breakpoints"].array) where answer["verified"].bool == false {
+            if let why = answer["message"].string, !why.isEmpty { missing["\(path):\(b.line)"] = why }
+        }
+        if missing != unplaced { unplaced = missing }
     }
 
     // MARK: Stepping
@@ -309,6 +348,7 @@ public final class DebugSession: ObservableObject {
         }
         previousValues = currentValues
         currentValues = [:]
+        previousWatches = watchValues.filter { !$0.value.failed }.mapValues(\.value)
         state = .stopped(reason)
         // The innermost frame with source on disk: a stop inside a library shows the caller's line.
         let frame = frames.first { $0.path.map { FileManager.default.fileExists(atPath: $0) } ?? false } ?? frames.first
@@ -337,6 +377,43 @@ public final class DebugSession: ObservableObject {
         }
         guard gen == generation, selectedFrame == id else { return }
         scopes = result
+        await evaluateWatches()
+    }
+
+    // MARK: Watches
+
+    private func refreshWatches() {
+        guard isStopped else { return }
+        enqueue { [weak self] in await self?.evaluateWatches() }
+    }
+
+    private func evaluateWatches() async {
+        guard let client, isStopped else { return }
+        let gen = generation, frame = selectedFrame
+        var values: [String: WatchValue] = [:]
+        for expression in watches {
+            var args: [String: JSON] = ["expression": .string(expression), "context": "watch"]
+            if let frame { args["frameId"] = .number(Double(frame)) }
+            do {
+                let result = try await client.request("evaluate", .object(args))["result"].string ?? ""
+                let before = previousWatches[expression]
+                values[expression] = WatchValue(value: result, failed: false, changed: before != nil && before != result)
+            } catch {
+                values[expression] = WatchValue(value: "not available here", failed: true, changed: false)
+            }
+            guard gen == generation, selectedFrame == frame else { return }
+        }
+        watchValues = values
+    }
+
+    /// The selected frame's variables by name, for showing beside the code:
+    /// plain values only, the debugger's own groupings left out.
+    public var localValues: [String: String] {
+        var out: [String: String] = [:]
+        for scope in scopes.prefix(1) {
+            for v in scope.children ?? [] where !v.name.contains(" ") && !v.value.isEmpty { out[v.name] = v.value }
+        }
+        return out
     }
 
     /// Opens or closes a variable, fetching its children the first time.

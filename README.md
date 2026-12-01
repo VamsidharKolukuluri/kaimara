@@ -212,6 +212,13 @@ place and stay open from stop to stop, and a value that changed since the
 last stop is marked, so a step shows what it did. Step over, into and out
 (F10, F11, ⇧F11), continue, pause, restart, stop; breakpoints can be set
 while the program runs; an expression can be evaluated where it is paused.
+While it is paused, each line of the function so far shows, dimmed after its
+end, the values of the variables it mentions (`total = 6   i = 2`), so the
+code reads with its data. A breakpoint can wait for a condition: right-click
+beside the line, or *when…* on its row in the panel, and type an expression
+in the program's own language (`i == 7`); it then stops only when that holds,
+and its dot carries an equals sign. *Watch* keeps expressions on show with
+their value at every pause, marked when it changed.
 *Input* is what the program reads from the keyboard (the same box as Trace's).
 The program's output is in a **Debug** tab of the terminal. C, C++,
 Objective-C, Swift and Rust run under LLDB, which comes with Apple's tools;

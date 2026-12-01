@@ -205,11 +205,13 @@ enum Bench {
             check("the Debug panel opens, and the paused line is marked in the editor", ws.rightPanel == .debug && marked)
             check("the stack and the variables are shown", await waitUntil(5) {
                 debug.session.frames.first?.name.contains("main") == true && debug.session.scopes.first?.children?.contains { $0.name == "total" && $0.value == "6" } == true })
+            check("the values are shown beside the lines that mention them", await waitUntil(3) {
+                cEditor?.inlineValues[8] == "total = 6" && cEditor?.inlineValues[4] == "total = 6" && cEditor?.inlineValues[9] == nil })
             debug.session.stepOver()
             check("a step moves to the next line", await waitUntil(10) { debug.session.isStopped && debug.location?.line == 9 && cEditor?.debugLine == 9 })
             check("the program's output is in the Debug tab", await waitUntil(5) { ws.terminal.debugTab?.recentText().contains("total 6") == true })
             debug.session.resume()
-            check("Continue runs it to the end", await waitUntil(10) { debug.session.state == .ended && debug.location == nil && cEditor?.debugLine == nil })
+            check("Continue runs it to the end", await waitUntil(10) { debug.session.state == .ended && debug.location == nil && cEditor?.debugLine == nil && cEditor?.inlineValues.isEmpty == true })
             check("and the end is noted", await waitUntil(3) { ws.terminal.debugTab?.recentText().contains("✓ ended") == true })
             try? "int main(void) { return missing; }\n".write(to: cURL, atomically: true, encoding: .utf8)
             _ = await waitUntil(3) { cEditor?.text.contains("missing") == true }
@@ -229,6 +231,28 @@ enum Bench {
             check("and prints their sum", await waitUntil(10) { debug.session.state == .ended } && ws.terminal.debugTab?.recentText().contains("sum 42") == true)
             debug.removeAllBreakpoints()
             ws.trace.setInput("", for: cURL)
+            // 13c. A breakpoint with a condition, and a watched expression.
+            try? "#include <stdio.h>\nint main(void) {\n    int total = 0;\n    for (int i = 1; i <= 3; i++) {\n        total += i;\n    }\n    printf(\"total %d\\n\", total);\n    return 0;\n}\n"
+                .write(to: cURL, atomically: true, encoding: .utf8)
+            _ = await waitUntil(3) { cEditor?.text.contains("total += i") == true }
+            debug.setCondition("i == 2", url: cURL, line: 5)
+            check("a condition makes a breakpoint, marked as conditional", debug.breakpoints[cURL] == [5] && cEditor?.conditionalBreakpoints == [5])
+            debug.addWatch("total * 10")
+            debug.startOrContinue()
+            check("the program stops only when the condition holds", await waitUntil(60) {
+                debug.session.isStopped && debug.location?.line == 5 && debug.session.localValues["i"] == "2" })
+            check("the watched expression has its value", await waitUntil(5) { debug.session.watchValues["total * 10"]?.value == "10" })
+            check("and the line shows both values", await waitUntil(3) { cEditor?.inlineValues[5] == "total = 1   i = 2" })
+            if let c = cEditor {   // a line added above: the condition moves with its breakpoint
+                c.textView.insertText("// loop\n", replacementRange: NSRange(location: 0, length: 0))
+            }
+            check("the condition stays with its line", debug.conditions[cURL] == [6: "i == 2"] && cEditor?.conditionalBreakpoints == [6])
+            try? ws.documents[cURL]?.save()   // so later steps can replace the file on disk
+            debug.session.resume()
+            check("and does not stop it again", await waitUntil(10) { debug.session.state == .ended } && ws.terminal.debugTab?.recentText().contains("total 6") == true)
+            debug.removeWatch("total * 10")
+            debug.removeAllBreakpoints()
+            check("conditions go with their breakpoints", debug.conditions.isEmpty && debug.watches.isEmpty && cEditor?.conditionalBreakpoints.isEmpty == true)
 
             // 13b. Editing: comment, indent, move and duplicate lines, pairs, smart Return, bracket match; each one undo.
         let eURL = ws.root.appendingPathComponent("edit.py").standardizedFileURL
@@ -856,10 +880,15 @@ enum Bench {
             await shot("trace-narrow")
             PanelLayout.shared.debugWidth = 620
             ws.debug.toggleBreakpoint(cpp, line: 12)
+            ws.debug.setCondition("x == 99", url: cpp, line: 5)
+            ws.debug.addWatch("nums.size()")
             ws.debug.startOrContinue()
             _ = await waitUntil(60) { ws.debug.session.isStopped && !ws.debug.session.scopes.isEmpty }
+            await wait(0.4)
             await shot("debug-live")
             ws.debug.stop()
+            ws.debug.removeWatch("nums.size()")
+            ws.debug.removeAllBreakpoints()
             await wait(0.5)
             exit(0)
         }

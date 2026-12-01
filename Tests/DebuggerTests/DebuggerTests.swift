@@ -172,3 +172,73 @@ private let lldbAdapter = DebugAdapters.lldb()
         #expect(s.state == .ended && s.frames.isEmpty)
     }
 }
+
+@Suite struct InlineValuesTests {
+    @Test func identifiersSkipStringsCommentsAndMembers() {
+        #expect(InlineValues.identifiers(in: #"    total += p.x + n; // not this"#) == ["total", "p", "n"])
+        #expect(InlineValues.identifiers(in: #"    printf("total %d \" n\n", total);"#) == ["printf", "total"])
+        #expect(InlineValues.identifiers(in: "    area = w * h  # width") == ["area", "w", "h"])
+        #expect(InlineValues.identifiers(in: "#include <stdio.h>") == [])
+        #expect(InlineValues.identifiers(in: "    q->next = 3 * x2;") == ["q", "x2"])
+    }
+
+    @Test func valuesGoOnTheLinesOfTheFunctionSoFar() {
+        let lines = [
+            "static int twice(int n) {",
+            "    int r = n * 2;",
+            "    return r;",
+            "}",
+            "int main(void) {",
+            "    int total = 0;",
+            "    int n = 9;",
+            "    total = twice(n);",
+            "    return total;",
+            "}",
+        ]
+        let notes = InlineValues.notes(lines: lines, pausedLine: 8, values: ["total": "0", "n": "9", "r": "1"])
+        #expect(notes == [6: "total = 0", 7: "n = 9", 8: "total = 0   n = 9"])
+        // Nothing above the function it is in, nothing below the paused line.
+        #expect(notes[2] == nil && notes[9] == nil)
+    }
+
+    @Test func aScriptsTopLevelLooksAFewLinesUpAndLongValuesAreCut() {
+        let lines = ["xs = [1, 2, 3]", "total = sum(xs)", "print(total)"]
+        let notes = InlineValues.notes(lines: lines, pausedLine: 3, values: ["xs": String(repeating: "9", count: 80), "total": "6"], maxValueLength: 10)
+        #expect(notes[1] == "xs = 999999999…" && notes[2] == "total = 6   xs = 999999999…" && notes[3] == "total = 6")
+    }
+}
+
+@Suite(.serialized) @MainActor struct LLDBConditionTests {
+    private func wait(_ seconds: Double = 20, _ cond: () -> Bool) async -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end { if cond() { return true }; try? await Task.sleep(for: .milliseconds(20)) }
+        return cond()
+    }
+
+    @Test(.enabled(if: lldbAdapter != nil)) func aConditionStopsOnlyWhenItHoldsAndWatchesFollow() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-debug-\(UUID().uuidString)").resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let src = dir.appendingPathComponent("loop.c")
+        try "#include <stdio.h>\nint main(void) {\n    int sum = 0;\n    for (int i = 0; i < 10; i++) {\n        sum += i;\n    }\n    printf(\"%d\\n\", sum);\n    return 0;\n}\n".write(to: src, atomically: true, encoding: .utf8)
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/cc")
+        p.arguments = ["-g", "-O0", src.path, "-o", dir.appendingPathComponent("loop").path]
+        try p.run(); p.waitUntilExit()
+        let s = DebugSession()
+        s.watches = ["sum * 2", "no_such_thing"]
+        await s.start(DebugLaunch(engine: .lldb, adapter: lldbAdapter!, program: dir.appendingPathComponent("loop").path, directory: dir.path),
+                      breakpoints: [src.path: [DebugBreakpoint(line: 5, condition: "i == 7")]])
+        #expect(await wait { s.isStopped && s.watchValues.count == 2 })
+        #expect(s.localValues["i"] == "7" && s.localValues["sum"] == "21")
+        #expect(s.watchValues["sum * 2"]?.value == "42" && s.watchValues["sum * 2"]?.failed == false)
+        #expect(s.watchValues["no_such_thing"]?.failed == true)
+        s.stepOver()
+        #expect(await wait { s.isStopped && s.watchValues["sum * 2"]?.value == "56" })
+        #expect(s.watchValues["sum * 2"]?.changed == true)
+        // A watch added while paused is evaluated at once.
+        s.watches.append("i + 100")
+        #expect(await wait { s.watchValues["i + 100"]?.value == "107" })
+        s.resume()
+        #expect(await wait { s.state == .ended }, "the condition holds once, so the loop is not stopped again")
+    }
+}

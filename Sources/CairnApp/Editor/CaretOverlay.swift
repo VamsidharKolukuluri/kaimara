@@ -168,6 +168,38 @@ final class CaretOverlay: NSView {
         CATransaction.commit()
     }
 
+    private var noteLayers: [CATextLayer] = []
+
+    /// Short dimmed texts beside lines (a paused program's values). New ones fade in.
+    func setNotes(_ notes: [(NSPoint, NSAttributedString)]) {
+        guard let host = layer else { return }
+        if notes.isEmpty && noteLayers.isEmpty { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        while noteLayers.count > notes.count { noteLayers.removeLast().removeFromSuperlayer() }
+        while noteLayers.count < notes.count {
+            let l = CATextLayer()
+            l.actions = ["position": NSNull(), "bounds": NSNull(), "contents": NSNull(), "string": NSNull()]
+            l.contentsScale = window?.backingScaleFactor ?? 2
+            l.truncationMode = .end
+            host.addSublayer(l)
+            if !reduceMotion {
+                let a = CABasicAnimation(keyPath: "opacity")
+                a.fromValue = 0
+                a.toValue = 1
+                a.duration = 0.22
+                l.add(a, forKey: "in")
+            }
+            noteLayers.append(l)
+        }
+        for (l, n) in zip(noteLayers, notes) {
+            let size = n.1.size()
+            l.string = n.1
+            l.frame = NSRect(x: n.0.x, y: n.0.y, width: ceil(size.width) + 2, height: ceil(size.height))
+        }
+        CATransaction.commit()
+    }
+
     private var ghostViews: [GhostLinesView] = []
 
     /// Removed lines drawn in the gaps opened for them (they are not in the buffer).

@@ -24,7 +24,15 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     /// A click in the ruler beside a line.
     var onToggleBreakpoint: ((Int) -> Void)?
     /// Lines were added or removed above breakpoints: their new line numbers.
-    var onBreakpointsMoved: ((Set<Int>) -> Void)?
+    /// The menu for a right-click beside a line.
+    var onBreakpointMenu: ((Int) -> NSMenu?)?
+    /// The second value maps each surviving breakpoint's old line to its new one.
+    var onBreakpointsMoved: ((Set<Int>, [Int: Int]) -> Void)?
+    /// Breakpoints that stop only when a condition holds: drawn differently in the ruler.
+    var conditionalBreakpoints: Set<Int> = [] { didSet { if conditionalBreakpoints != oldValue { ruler.needsDisplay = true } } }
+    /// While paused: values to show after lines ("total = 6"), by line number.
+    var inlineValues: [Int: String] = [:] { didSet { if inlineValues != oldValue { refreshInlineValues() } } }
+    private var inlineValuesShown = false
     private var debugBandShown = false
     let language: SourceLanguage
     private(set) var lineIndex: LineIndex
@@ -515,19 +523,22 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         guard delta != 0, !breakpoints.isEmpty else { return }
         let first = before.lineNumber(at: old.location)
         let last = before.lineNumber(at: NSMaxRange(old))
-        let moved = Set(breakpoints.compactMap { line -> Int? in
-            if line <= first { return line }
-            if line <= last { return nil }   // its line was deleted
-            return line + delta
-        })
+        var map: [Int: Int] = [:]
+        for line in breakpoints {
+            if line <= first { map[line] = line }
+            else if line > last { map[line] = line + delta }   // between them: its line was deleted
+        }
+        let moved = Set(map.values)
         if moved != breakpoints {
             breakpoints = moved
-            onBreakpointsMoved?(moved)
+            conditionalBreakpoints = Set(conditionalBreakpoints.compactMap { map[$0] })
+            onBreakpointsMoved?(moved, map)
         }
     }
 
     /// The wash on the line the program is paused at.
     func refreshDebugLine() {
+        refreshInlineValues()
         guard let debugLine, let r = lineIndex.range(ofLine: debugLine) else {
             // Called on every keystroke: nothing to do unless a wash is showing.
             if debugBandShown { debugBandShown = false; textView.overlay.setBands([], group: "debug") }
@@ -538,6 +549,38 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         enumerateSegments(NSRange(location: r.location, length: max(1, r.length))) { rect = rect?.union($0) ?? $0 }
         guard let rect else { textView.overlay.setBands([], group: "debug"); return }
         textView.overlay.setBands([(NSRect(x: 0, y: rect.minY, width: 20_000, height: rect.height), (debugLineIsError ? palette.lane(4).withAlphaComponent(0.2) : palette.accent.withAlphaComponent(0.17)))], group: "debug")
+    }
+
+    /// A paused program's values, dimmed, after the end of the lines that mention them.
+    private func refreshInlineValues() {
+        guard !inlineValues.isEmpty else {
+            // Called on every keystroke: nothing to do unless notes are showing.
+            if inlineValuesShown { inlineValuesShown = false; textView.overlay.setNotes([]) }
+            return
+        }
+        inlineValuesShown = true
+        let ns = textView.string as NSString
+        let noteFont = NSFont.monospacedSystemFont(ofSize: Self.fontSize - 1.5, weight: .regular)
+        let attributes: [NSAttributedString.Key: Any] = [.font: noteFont, .foregroundColor: palette.secondaryText.withAlphaComponent(0.62)]
+        let gap = ("    " as NSString).size(withAttributes: [.font: font]).width
+        let letter = ("0" as NSString).size(withAttributes: [.font: noteFont]).width
+        let edge = textView.visibleRect.maxX - 10
+        var notes: [(NSPoint, NSAttributedString)] = []
+        for (line, text) in inlineValues.sorted(by: { $0.key < $1.key }) {
+            guard var r = lineIndex.range(ofLine: line) else { continue }
+            while r.length > 0, [10, 13].contains(ns.character(at: NSMaxRange(r) - 1)) { r.length -= 1 }
+            guard r.length > 0 else { continue }
+            // The last piece of the line (it may wrap): the note goes after its end.
+            var last: NSRect?
+            enumerateSegments(NSRange(location: NSMaxRange(r) - 1, length: 1)) { last = $0 }
+            guard let last else { continue }
+            // Cut with an ellipsis at the edge of the page; too little room shows nothing.
+            let room = Int((edge - last.maxX - gap) / letter)
+            guard room >= 8 else { continue }
+            let note = NSAttributedString(string: text.count > room ? String(text.prefix(room - 1)) + "…" : text, attributes: attributes)
+            notes.append((NSPoint(x: last.maxX + gap, y: last.minY + (last.height - ceil(note.size().height)) / 2), note))
+        }
+        textView.overlay.setNotes(notes)
     }
 
     /// Shows `line` without moving the caret's column needlessly (the debugger arriving at a line).
