@@ -145,7 +145,7 @@ are off for these commands, and the panel opens without taking focus. While
 a shell is showing, its last 40 lines go into the agent's context, so "fix
 this error" works after a failed build.
 
-**Run** — a source file has ▶ at its top right (⌘R, or *Run File* in the
+**Run** — a source file has ▶ Run in the tab bar, where Export sits for documents (⌘R, or *Run File* in the
 palette). It saves the file and runs it from its own folder in a **Run** tab
 of the terminal, through your login shell, so the Python or Node your
 terminal uses is the one that runs. The tab shows the command, the output as

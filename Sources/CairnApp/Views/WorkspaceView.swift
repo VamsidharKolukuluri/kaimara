@@ -122,13 +122,6 @@ struct DocumentView: View {
                         LaTeXSplit(doc: doc, controller: c, ws: ws, build: doc.latex)
                     } else {
                         EditorHost(controller: c, ws: ws)
-                            .overlay(alignment: .topTrailing) {
-                                if !find.visible, let recipe = ws.runRecipe(for: doc) {
-                                    RunButton(ws: ws, terminal: ws.terminal, file: doc.url.standardizedFileURL, command: recipe.command)
-                                        .padding(.top, 6).padding(.trailing, 20)
-                                        .transition(.opacity)
-                                }
-                            }
                     }
                 }
             } else { message }
@@ -250,23 +243,36 @@ struct ImageViewer: View {
     }
 }
 
-/// ▶ at the top right of a source file: runs it in the terminal (⌘R); while
-/// it runs, the same button stops it.
+/// ▶ Run in the tab bar, where Export sits for documents: runs the active
+/// source file in the terminal (⌘R); while it runs, the same button stops it.
 struct RunButton: View {
     @ObservedObject var ws: WorkspaceModel
     @ObservedObject var terminal: TerminalModel
-    let file: URL
-    let command: String
     @EnvironmentObject var theme: ThemeStore
+    @State private var hover = false
 
     var body: some View {
-        let running = terminal.runningFile == file
-        QuietButton(symbol: running ? "stop.fill" : "play.fill",
-                    help: running ? "Stop  ⌘." : "Run  ⌘R\n\(command)") {
-            if running { terminal.stopRun() } else { ws.runActive() }
+        if let doc = ws.activeDocument, let recipe = ws.runRecipe(for: doc) {
+            let running = terminal.runningFile == doc.url.standardizedFileURL
+            let p = theme.palette
+            Button {
+                if running { terminal.stopRun() } else { ws.runActive() }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: running ? "stop.fill" : "play.fill").font(.system(size: running ? 9 : 10, weight: .medium))
+                    Text(running ? "Stop" : "Run").font(.system(size: 11.5))
+                }
+                .foregroundStyle(running ? p.tint : (hover ? p.fg : p.dim))
+                .padding(.horizontal, 8).frame(height: 24)
+                .background(RoundedRectangle(cornerRadius: 6).fill(p.fg.opacity(hover ? 0.06 : 0)))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hover = $0 }
+            .animation(Motion.quick, value: running)
+            .help(running ? "Stop the program  ⌘." : "Run  ⌘R\n\(recipe.command)")
+            .transition(.opacity)
         }
-        // The button floats over the first lines of text: a wash of the page behind it keeps both readable.
-        .background(RoundedRectangle(cornerRadius: 7).fill(theme.palette.bg.opacity(0.85)))
     }
 }
 

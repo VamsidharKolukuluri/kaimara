@@ -246,6 +246,7 @@ struct TabBar: View {
                 .padding(.leading, leadingInset)
             }
             Spacer(minLength: 0)
+            RunButton(ws: ws, terminal: ws.terminal).padding(.trailing, 4)
             ExportButton(ws: ws).padding(.trailing, 4)
             PanelToggle(icon: "arrow.triangle.branch", active: ws.rightPanel == .git, help: "Source Control  ⇧⌘G") {
                 withAnimation(Motion.panel) { ws.rightPanel = ws.rightPanel == .git ? nil : .git }
