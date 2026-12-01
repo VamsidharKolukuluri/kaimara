@@ -36,7 +36,7 @@ small things like the caret.
 ## Features
 
 **Editor** — TextKit 2 `NSTextView`; tree-sitter highlighting (Swift, Python,
-JavaScript, TypeScript/TSX, JSON, C, Go, Rust) that reparses incrementally and
+JavaScript, TypeScript/TSX, JSON, C, C++, Java, Ruby, shell, Go, Rust) that reparses incrementally and
 colours only the visible lines plus a margin; line numbers; current-line wash;
 find bar; go to line; undo; save; auto-indent; tabs; file tree that loads
 folders on expand; files changed on disk (by the agent or git) reload in place
@@ -165,11 +165,32 @@ Dart, Crystal, Nim, PowerShell): one click downloads it into
 administrator password, nothing added to your PATH or shell profile, and a
 language you install yourself later takes precedence. The downloads are done
 by [mise](https://mise.jdx.dev), which Cairn fetches the first time (about
-20 MB). C, C++, Objective-C and Swift come from Apple's Command Line Tools:
+20 MB). *Settings › Languages* lists them with their versions, installs any of
+them ahead of time, removes them, and keeps them current: about once a week
+Cairn looks for new releases and installs them (switch *Weekly* off to do it
+yourself with *Check Now*). C, C++, Objective-C and Swift come from Apple's Command Line Tools:
 there the button opens macOS's own installer. For the other languages the tab
 gives the command that installs them.
 
-**Debugger** — click beside a line number for a breakpoint (a dot in the
+**Trace** — the Debug panel's first mode, and the one to start with. *Trace*
+(in the tab bar, ⇧⌘T) runs the file to its end and records every line it
+executed; then you walk through the run, forwards **and backwards**: next,
+previous, a scrubber to drag through time, play. At each step the editor
+marks the line that just ran and the panel draws the program's memory: one
+box per running function with its variables, the objects on the heap, arrows
+from every pointer and reference to what it points at, and what changed in
+this step in yellow. A sentence says what happened ("`a` and `b` refer to the
+same list. No copy was made"), and clicking any box explains it: what it is,
+its size, where it lives, how long. Click beside a line number to jump to
+where that line runs next (⇧-click: before). With *Live* on, the trace
+follows your typing: change one thing, stay on the same step, and see what it
+does to memory. *Input* is what the program reads from the keyboard. Python
+(`sys.settrace`), C and C++ (LLDB: vectors, strings, maps, `new` and
+`delete`, smart pointers, dangling pointers, leaks, crashes explained on
+their line) and Java (JDI). The tracers and the diagram are
+[Code Trace](https://tracecode.netlify.app), by the same author, built in.
+
+**Debugger** — the panel's *Live* mode. Click beside a line number for a breakpoint (a dot in the
 margin; it stays with its line as you edit above it), then F5 or Start in the
 Debug panel (the ladybird in the tab bar, ⇧⌘D). Cairn builds the file with
 debug information and runs it; when it stops, the line is washed in the
@@ -376,6 +397,8 @@ CairnApp  (SwiftUI shell + AppKit editor, PDFKit)          Sources/CairnApp
   │                  caret timing model, fuzzy matcher, run recipes
   ├─ Debugger        Debug Adapter Protocol client and session
   │                  (lldb-dap, debugpy)
+  ├─ Tracing         whole-run traces: the Code Trace tracers (Python,
+  │                  C/C++ under LLDB, Java under JDI) and their diagram
   ├─ MarkdownRender  swift-markdown -> NSAttributedString, source tokens
   ├─ PDFTone         OKLab tone map, content-stream image-rect scanner
   ├─ Themes          theme JSON + WCAG contrast maths
@@ -392,7 +415,7 @@ Every module except the app target is covered by `swift test`.
 
 ## Tests
 
-`swift test` runs **230 tests** (Swift Testing), all offline, in about 3 s:
+`swift test` runs **242 tests** (Swift Testing), all offline, in about 3 s:
 
 - **GitKit** — porcelain v2 and diff parsing; stage/unstage/discard per hunk
   against temp repos (including paths with spaces and Unicode, binary files,
@@ -420,6 +443,11 @@ Every module except the app target is covered by `swift test`.
   query compiles, caret blink/idle/glide timing, fuzzy matching; run
   recipes: the command per language, shell quoting, the missing-tool guard
   run as real shell, and install-then-run against a stand-in installer.
+- **Tracing** — the tracers run for real: a Python program traced line by
+  line with its heap, an error as the last step, a syntax error as a compile
+  failure, an endless loop stopped at the step limit, a stuck program timed
+  out; C++ with a vector on the heap, plain C, Java, and a compile error
+  that names the user's file (each skipped where its tools are absent).
 - **Debugger** — message framing across split reads; and against the real
   LLDB adapter (skipped where it is absent): a C program built, stopped at a
   breakpoint, stepped into, out and over, a struct opened, the changed value
@@ -469,9 +497,13 @@ matches in the open file; and a file written from outside the app appears in the
 tree and goes when deleted; and Run: a script's output and exit status in the
 Run tab, unsaved edits saved first, Stop; and Debug: a C program stopped at a
 breakpoint set in the margin, its stack and variables, a step, its output, a
-build error explained (with `CAIRN_BENCH_PYTHON=1`, a Python script too). All
-122 steps pass. `CAIRN_BENCH_ONLY=run-debug` runs just the Run and Debug
-steps, which send no keystrokes. It brings the app to the front and types
+build error explained (with `CAIRN_BENCH_PYTHON=1`, a Python script too); and
+Trace: a Python run recorded, its line marked, two frames and a shared list
+drawn with arrows, a step back, a jump to a line, a live re-trace after an
+edit, a compile error, and C under LLDB. All 138 steps pass.
+`CAIRN_BENCH_ONLY=run-debug` runs just the Run, Debug and Trace steps, which
+send no keystrokes; `CAIRN_BENCH_ONLY=languages` (with `CAIRN_TOOLCHAINS` set
+to a scratch folder) installs a language, runs a file with it and removes it. It brings the app to the front and types
 into it, so leave the machine alone while it runs.
 
 ## Performance
@@ -547,7 +579,7 @@ Scripts/check-flows.sh
   rounded, fading selection is not implemented.
 - **Soft wrap only**: long lines wrap; there is no horizontal scrolling mode.
 - Syntax highlighting needs a tree-sitter grammar: Swift, Python, JS, TS/TSX,
-  JSON, C, Go and Rust. Other files are plain text. Files over 5 MB are not
+  JSON, C, C++, Java, Ruby, shell, Go and Rust. Other files are plain text. Files over 5 MB are not
   highlighted.
 - The Markdown preview has no scroll sync, and tables are laid out with tab
   stops (no cell borders or wrapping).
@@ -562,11 +594,15 @@ Scripts/check-flows.sh
 - SwiftTerm is pinned to 1.11.2, the last release without Metal shaders
   (newer ones need Xcode's optional Metal toolchain to build).
 - Languages Cairn installs come as the latest release, fetched by mise from
-  each language's own distribution; there is no version picker, and Cairn does
-  not update or remove them (delete the `toolchains` folder to start over).
+  each language's own distribution; there is no version picker, so a weekly
+  update can move a language to its next major version.
   Rust, Nim and Crystal still need Apple's Command Line Tools to link.
   Haskell, OCaml, R, Fortran, D, Erlang/Elixir, Clojure, PHP and C# scripts
   are not installed by Cairn.
+- Trace is for single-file programs that finish: up to 1,000 steps and 60
+  seconds, one statement per line reads best, and the traced program cannot
+  be typed into while it runs (give its input beforehand). Java traces need a
+  JDK. The diagram is a web view; everything else in Cairn is native.
 - The debugger debugs one file at a time (no projects, launch configurations
   or arguments yet), cannot send keyboard input to the program being debugged,
   and has no conditional breakpoints, watch list or values shown inline in the

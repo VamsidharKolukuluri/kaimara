@@ -30,6 +30,9 @@ struct SettingsView: View {
                         ForEach(ProviderConfig.defaults.filter { $0.group == .apiKey }) { APIKeyRow(config: $0) }
                     }
                 }
+                section("Languages", note: "Run uses what your Mac already has. These are the languages Cairn can download itself when one is missing: they go into Cairn's own folder (Application Support › Cairn › toolchains), need no administrator password and change nothing else. C, C++ and Swift come with Apple's Command Line Tools.") {
+                    LanguagesSettings()
+                }
                 section("Appearance") {
                     VStack(alignment: .leading, spacing: 10) {
                         row("Light theme") {
@@ -54,7 +57,7 @@ struct SettingsView: View {
             }
             .padding(24)
         }
-        .frame(width: 560, height: 600)
+        .frame(width: 560, height: 680)
         .background(p.panelBG)
         .onAppear { accounts.refresh() }
     }

@@ -48,6 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.activate(ignoringOtherApps: true)
             LaunchProbe.windowReady()
             Bench.runIfRequested()
+            // New releases of the languages Cairn installed, about once a week (not during scripted runs).
+            if ProcessInfo.processInfo.environment["CAIRN_BENCH"] == nil { Toolchains.shared.weeklyCheck() }
         }
     }
 

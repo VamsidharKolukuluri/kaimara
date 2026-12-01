@@ -50,13 +50,17 @@ public enum RunRecipe {
 
         /// Downloads the tool installer (mise) if Cairn does not have it yet,
         /// then the tools, all inside `toolchains`.
-        public func installScript(toolchains: String) -> String {
-            let d = RunRecipe.quote(toolchains)
-            return "set -e; set -o pipefail; mkdir -p \(d)\n" + RunRecipe.mise(toolchains)
-                + "if [ ! -x \"$M\" ]; then echo 'Getting the installer (mise)…'; [ \"$(uname -m)\" = x86_64 ] && a=x64 || a=arm64; "
-                + "curl -fL --progress-bar \"https://mise.jdx.dev/mise-latest-macos-$a.tar.gz\" | tar -xz -C \(d); fi\n"
-                + "cm use -g \(managed.map { $0 + "@latest" }.joined(separator: " "))"
-        }
+        public func installScript(toolchains: String) -> String { RunRecipe.installScript(tools: managed, toolchains: toolchains) }
+    }
+
+    /// Downloads the installer (mise) if Cairn does not have it yet, then
+    /// `tools` (registry names), all inside `toolchains`.
+    public static func installScript(tools: [String], toolchains: String) -> String {
+        let d = quote(toolchains)
+        return "set -e; set -o pipefail; mkdir -p \(d)\n" + mise(toolchains)
+            + "if [ ! -x \"$M\" ]; then echo 'Getting the installer (mise)…'; [ \"$(uname -m)\" = x86_64 ] && a=x64 || a=arm64; "
+            + "curl -fL --progress-bar \"https://mise.jdx.dev/mise-latest-macos-$a.tar.gz\" | tar -xz -C \(d); fi\n"
+            + "cm use -g \(tools.map { $0 + "@latest" }.joined(separator: " "))"
     }
 
     /// Exit statuses of `Recipe.script(toolchains:)` for a missing tool.
@@ -64,12 +68,22 @@ public enum RunRecipe {
     public static let needsAppleTools: Int32 = 198
 
     /// Shell lines defining `$M` (Cairn's own mise) and `cm`, which runs it
-    /// against Cairn's folder only: a mise the user has is left alone.
-    static func mise(_ toolchains: String) -> String {
+    /// against Cairn's folder only: a mise the user has is left alone, and
+    /// Rust's rustup and cargo homes, which default to the home folder, stay inside too.
+    public static func mise(_ toolchains: String) -> String {
         func q(_ sub: String) -> String { quote(toolchains + "/" + sub) }
         return "M=\(q("mise/bin/mise"))\n"
-            + "cm() { MISE_DATA_DIR=\(q("data")) MISE_CACHE_DIR=\(q("cache")) MISE_CONFIG_DIR=\(q("config")) MISE_STATE_DIR=\(q("state")) MISE_YES=1 \"$M\" \"$@\"; }\n"
+            + "cm() { MISE_DATA_DIR=\(q("data")) MISE_CACHE_DIR=\(q("cache")) MISE_CONFIG_DIR=\(q("config")) MISE_STATE_DIR=\(q("state")) MISE_RUSTUP_HOME=\(q("data/rustup")) MISE_CARGO_HOME=\(q("data/cargo")) MISE_YES=1 \"$M\" \"$@\"; }\n"
     }
+
+    /// The languages Cairn can install, as shown in Settings: the name in the
+    /// mise registry, the everyday name, and what else it needs.
+    public static let languages: [(tool: String, name: String, requires: [String])] = [
+        ("python", "Python", []), ("node", "Node.js", []), ("java", "Java", []), ("go", "Go", []),
+        ("rust", "Rust", []), ("zig", "Zig", []), ("kotlin", "Kotlin", ["java"]), ("scala", "Scala", ["java"]),
+        ("groovy", "Groovy", ["java"]), ("julia", "Julia", []), ("lua", "Lua", []), ("dart", "Dart", []),
+        ("crystal", "Crystal", []), ("nim", "Nim", []), ("powershell", "PowerShell", []),
+    ]
 
     /// What Cairn installs for a missing tool. Only tools whose install was
     /// tried on a Mac without them.

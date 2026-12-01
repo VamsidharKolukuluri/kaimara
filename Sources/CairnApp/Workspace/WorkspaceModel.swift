@@ -302,8 +302,9 @@ final class WorkspaceModel: ObservableObject {
     }
 
     /// Where Cairn keeps the languages it installs; shared by every profile.
-    static let toolchains = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("Cairn/toolchains")
+    /// (`CAIRN_TOOLCHAINS` points the scripted checks at a scratch folder.)
+    static let toolchains = ProcessInfo.processInfo.environment["CAIRN_TOOLCHAINS"].map { URL(fileURLWithPath: $0) }
+        ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Cairn/toolchains")
 
     /// Installs the language the last run was missing, then runs the file.
     /// Apple's tools come from macOS's own installer, which the user finishes.

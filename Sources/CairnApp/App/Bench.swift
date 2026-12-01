@@ -287,6 +287,40 @@ enum Bench {
                 debug.removeAllBreakpoints()
             }
         }
+        // Languages (needs the network; CAIRN_TOOLCHAINS should point at a scratch folder):
+        // install one through Settings' model, see it listed, run a file with it, remove it.
+        if ProcessInfo.processInfo.environment["CAIRN_BENCH_ONLY"] == "languages" {
+            let tools = Toolchains.shared
+            await tools.refresh()
+            check("nothing is installed in a fresh folder", tools.installedCount == 0)
+            await tools.install("lua")
+            check("Install downloads the language", tools.languages.first { $0.id == "lua" }?.version != nil && !tools.noteIsProblem)
+            await tools.checkForUpdates()
+            check("checking for new releases works and finds it current", tools.lastChecked != nil && tools.outdatedCount == 0 && !tools.noteIsProblem)
+            let lua = ws.root.appendingPathComponent("hi.lua").standardizedFileURL
+            try? "print(\"lua says \" .. 6 * 7)\n".write(to: lua, atomically: true, encoding: .utf8)
+            ws.open(lua)
+            _ = await waitUntil(3) { ws.activeDocument?.url.standardizedFileURL == lua }
+            ws.runActive()
+            check("Run uses the language Cairn installed", await waitUntil(30) { ws.terminal.runTab?.recentText().contains("lua says 42") == true })
+            if ProcessInfo.processInfo.environment["CAIRN_SHOTS"] != nil {
+                // The Settings… item of the app menu (⌘,).
+                if let item = NSApp.mainMenu?.items.first?.submenu?.items.first(where: { $0.keyEquivalent == "," }), let action = item.action {
+                    NSApp.sendAction(action, to: item.target, from: item)
+                }
+                await wait(2)
+                if let w = NSApp.windows.first(where: { $0.isVisible && $0 !== window }) {
+                    let p = Process()
+                    p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+                    p.arguments = ["-x", "-o", "-l", "\(w.windowNumber)", ProcessInfo.processInfo.environment["CAIRN_SHOTS"]! + "/settings-languages.png"]
+                    try? p.run(); p.waitUntilExit()
+                }
+            }
+            await tools.remove("lua")
+            check("Remove takes it away again", tools.languages.first { $0.id == "lua" }?.version == nil && !tools.noteIsProblem)
+            print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
+            exit(failures == 0 ? 0 : 1)
+        }
         if ProcessInfo.processInfo.environment["CAIRN_BENCH_ONLY"] == "run-debug" {
             await runAndDebug()
             print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
