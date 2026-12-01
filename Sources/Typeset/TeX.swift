@@ -46,12 +46,12 @@ public enum TeX {
         return nil
     }
 
-    /// Where a document's build goes: ~/Library/Caches/Cairn/latex/<hash of its path>.
+    /// Where a document's build goes: ~/Library/Caches/Kaimara/latex/<hash of its path>.
     public static func buildDirectory(for source: URL) -> URL {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         var h: UInt64 = 1469598103934665603
         for b in source.standardizedFileURL.path.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
-        return caches.appendingPathComponent("Cairn/latex/" + String(h, radix: 36))
+        return caches.appendingPathComponent("Kaimara/latex/" + String(h, radix: 36))
     }
 
     /// Compiles `text` (the editor's current text, saved or not) as if it were

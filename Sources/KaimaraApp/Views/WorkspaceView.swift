@@ -88,7 +88,7 @@ struct EmptyEditor: View {
     @EnvironmentObject var theme: ThemeStore
     var body: some View {
         VStack(spacing: 14) {
-            CairnMark(palette: theme.palette).frame(width: 36, height: 36).opacity(0.7)
+            KaimaraMark(palette: theme.palette).frame(width: 36, height: 36).opacity(0.7)
             HStack(spacing: 18) {
                 KeyHint(keys: "⌘P", label: "open file")
                 KeyHint(keys: "⌘K", label: "commands")
@@ -285,7 +285,7 @@ struct RunButton: View {
             .onHover { hover = $0 }
             .animation(Motion.quick, value: running)
             .animation(Motion.quick, value: missing)
-            .help(running ? "Stop  ⌘." : missing.map { $0.recipe.isApple ? "macOS downloads Apple's Command Line Tools" : "Downloads \($0.recipe.name) into Cairn's own folder, then runs the file" } ?? "Run  ⌘R\n\(recipe.command)")
+            .help(running ? "Stop  ⌘." : missing.map { $0.recipe.isApple ? "macOS downloads Apple's Command Line Tools" : "Downloads \($0.recipe.name) into Kaimara's own folder, then runs the file" } ?? "Run  ⌘R\n\(recipe.command)")
             .transition(.opacity)
         }
     }

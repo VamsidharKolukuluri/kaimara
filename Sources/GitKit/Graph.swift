@@ -143,15 +143,15 @@ public extension Git {
         var args = ["log", "--topo-order", "--no-color", "--format=\(Self.historyFormat)",
                     "--skip=\(skip)", "-n", "\(limit)", "--decorate=full"]
         if query.showCheckpoints {
-            // An explicit list replaces git's default decoration filter, which omits refs/cairn/.
-            args += ["refs/heads/", "refs/remotes/", "refs/tags/", "HEAD", "refs/cairn/"].map { "--decorate-refs=\($0)" }
+            // An explicit list replaces git's default decoration filter, which omits refs/kaimara/.
+            args += ["refs/heads/", "refs/remotes/", "refs/tags/", "HEAD", "refs/kaimara/"].map { "--decorate-refs=\($0)" }
         } else {
-            args.append("--decorate-refs-exclude=refs/cairn/")
+            args.append("--decorate-refs-exclude=refs/kaimara/")
         }
         if query.allBranches {
             args += ["--branches", "--remotes", "--tags"]
             if headCommit() != nil { args.append("HEAD") }
-            if query.showCheckpoints { args.append("--glob=refs/cairn/*") }
+            if query.showCheckpoints { args.append("--glob=refs/kaimara/*") }
         } else {
             args.append("HEAD")
         }
@@ -193,7 +193,7 @@ public extension Git {
             if item.hasPrefix("refs/heads/") { out.append(RefLabel(kind: .branch, name: String(item.dropFirst(11)))) }
             else if item.hasPrefix("refs/remotes/") { out.append(RefLabel(kind: .remote, name: String(item.dropFirst(13)))) }
             else if item.hasPrefix("refs/tags/") { out.append(RefLabel(kind: .tag, name: String(item.dropFirst(10)))) }
-            else if item.hasPrefix("refs/cairn/checkpoints/") { out.append(RefLabel(kind: .checkpoint, name: "#" + item.dropFirst(23))) }
+            else if item.hasPrefix(CheckpointStore.refPrefix) { out.append(RefLabel(kind: .checkpoint, name: "#" + item.dropFirst(CheckpointStore.refPrefix.count))) }
             else if !item.hasSuffix("/HEAD") { out.append(RefLabel(kind: .branch, name: item)) }
         }
         return out
@@ -205,7 +205,7 @@ public extension Git {
         let q = text.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty, headCommit() != nil else { return [] }
         let base = ["log", "--branches", "--remotes", "--tags", "HEAD", "--no-color", "--decorate=full",
-                    "--decorate-refs-exclude=refs/cairn/", "--format=\(Self.historyFormat)", "-n", "\(limit)", "-i", "-F"]
+                    "--decorate-refs-exclude=refs/kaimara/", "--format=\(Self.historyFormat)", "-n", "\(limit)", "-i", "-F"]
         var found: [String: GraphCommit] = [:]
         for c in Self.parseHistory(try runRaw(base + ["--grep=\(q)"]).stdout) { found[c.oid] = c }
         for c in Self.parseHistory(try runRaw(base + ["--author=\(q)"]).stdout) { found[c.oid] = c }

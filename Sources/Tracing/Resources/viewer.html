@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trace</title>
-<!-- The memory diagram of Cairn's Trace mode. Derived from the Code Trace viewer (same author):
+<!-- The memory diagram of Kaimara's Trace mode. Derived from the Code Trace viewer (same author):
      its styles, box and arrow rendering and Inspect explanations, without its own code panel,
-     controls and lessons: Cairn's editor shows the code and its Debug panel drives the steps. -->
+     controls and lessons: Kaimara's editor shows the code and its Debug panel drives the steps. -->
 <style>
 :root {
   --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e3e1dc;
@@ -232,7 +232,7 @@ svg#arrows { position: absolute; inset: 0; pointer-events: none; overflow: visib
 .legend b { font-weight: 700; }
 .hint { color: var(--muted); font-size: 12.5px; }
 @keyframes pop { from { transform: scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
-/* ---- embedded in Cairn's Debug panel ---- */
+/* ---- embedded in Kaimara's Debug panel ---- */
 html, body { background: transparent; }
 body { font-size: 13.5px; -webkit-user-select: none; cursor: default; }
 main { display: flex; flex-direction: column; gap: 12px; padding: 12px 14px 16px; }
@@ -282,7 +282,7 @@ svg#arrows path.a { animation: arrive .22s ease-out; }
 </main>
 <div id="empty"></div>
 <script>
-const post = m => { try { window.webkit.messageHandlers.cairn.postMessage(m); } catch (_) {} };
+const post = m => { try { window.webkit.messageHandlers.kaimara.postMessage(m); } catch (_) {} };
 window.onerror = (msg, src, line) => { post({ type: "error", message: String(msg) + " (line " + line + ")" }); };
 const $ = id => document.getElementById(id);
 let L = 0, S = 0;
@@ -585,7 +585,7 @@ $("ifollow").onclick = () => { PIN = null; updateInspector(); };
 const setCollapsed = c => { $("icard").classList.toggle("collapsed", c); $("icollapse").textContent = c ? "▴" : "▾"; try { localStorage.setItem("icollapsed", c ? "1" : ""); } catch (_) {} };
 $("icollapse").onclick = () => setCollapsed(!$("icard").classList.contains("collapsed"));
 
-// ---------- Cairn's side of the page ----------
+// ---------- Kaimara's side of the page ----------
 let TRACE = null;
 function cur() { return TRACE; }
 function render() {
@@ -604,7 +604,7 @@ function render() {
   requestAnimationFrame(() => requestAnimationFrame(drawArrows));
 }
 // Swift calls these.
-window.cairnLoad = (trace, step) => {
+window.kaimaraLoad = (trace, step) => {
   const keepPin = TRACE && trace && PIN;
   TRACE = typeof trace === "string" ? JSON.parse(trace) : trace;
   if (!keepPin) PIN = null;
@@ -614,15 +614,15 @@ window.cairnLoad = (trace, step) => {
   render();
   return TRACE ? TRACE.steps.length : 0;
 };
-window.cairnGo = n => { if (!TRACE) return; S = Math.max(0, Math.min(TRACE.steps.length - 1, n)); render(); };
-window.cairnEmpty = text => { TRACE = null; $("empty").textContent = text || ""; render(); };
-window.cairnTheme = (vars, dark) => {
+window.kaimaraGo = n => { if (!TRACE) return; S = Math.max(0, Math.min(TRACE.steps.length - 1, n)); render(); };
+window.kaimaraEmpty = text => { TRACE = null; $("empty").textContent = text || ""; render(); };
+window.kaimaraTheme = (vars, dark) => {
   const r = document.documentElement;
   r.dataset.theme = dark ? "dark" : "light";
   for (const k in vars) r.style.setProperty(k, vars[k]);
   requestAnimationFrame(drawArrows);
 };
-// Stepping keys while the diagram has the keyboard go to Cairn, which owns the step.
+// Stepping keys while the diagram has the keyboard go to Kaimara, which owns the step.
 document.addEventListener("keydown", e => {
   if (["SELECT", "TEXTAREA", "INPUT"].includes(e.target.tagName) || e.metaKey || e.ctrlKey) return;
   if (e.key === "ArrowRight" || (e.key === " " && !e.shiftKey)) { e.preventDefault(); post({ type: "step", by: 1 }); }

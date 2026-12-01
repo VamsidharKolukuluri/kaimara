@@ -101,7 +101,7 @@ import Testing
         let req = InlineEdit.request(model: "demo", context: c, rounds: [], instruction: "fix the sign")
         var reply = ""
         for try await e in DemoProvider(chunkDelay: .zero).stream(req) { if case .textDelta(let t) = e { reply += t } }
-        #expect(reply == "    # Cairn demo: fix the sign\n    return a - b\n")
+        #expect(reply == "    # Kaimara demo: fix the sign\n    return a - b\n")
         #expect(InlineEdit.clean(reply, original: c.target) == reply)
     }
 }
@@ -279,7 +279,7 @@ import Testing
     }
 
     @Test func attachesReadableFilesOnly() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-mention-\(UUID().uuidString)")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kaimara-mention-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         try "one\ntwo\nthree\n".write(to: dir.appendingPathComponent("f.txt"), atomically: true, encoding: .utf8)

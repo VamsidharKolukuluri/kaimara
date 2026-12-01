@@ -14,7 +14,7 @@ final class PanelLayout: ObservableObject {
     static let minEditor: CGFloat = 460
 
     /// The scripted checks use the default sizes, whatever the user has dragged theirs to, and leave those alone.
-    private static let fixed = ProcessInfo.processInfo.environment["CAIRN_BENCH"] != nil
+    private static let fixed = ProcessInfo.processInfo.environment["KAIMARA_BENCH"] != nil
 
     @Published var sidebarWidth: CGFloat = PanelLayout.load("layout.sidebar", 240, sidebarRange) {
         didSet { if !Self.fixed { UserDefaults.standard.set(Double(sidebarWidth), forKey: "layout.sidebar") } }
@@ -31,7 +31,7 @@ final class PanelLayout: ObservableObject {
     }
 
     private static func load(_ key: String, _ fallback: CGFloat, _ range: ClosedRange<CGFloat>) -> CGFloat {
-        if fixed, ProcessInfo.processInfo.environment["CAIRN_BENCH_LAYOUT"] != "user" { return fallback }
+        if fixed, ProcessInfo.processInfo.environment["KAIMARA_BENCH_LAYOUT"] != "user" { return fallback }
         let v = UserDefaults.standard.double(forKey: key)
         return v == 0 ? fallback : min(max(CGFloat(v), range.lowerBound), range.upperBound)
     }

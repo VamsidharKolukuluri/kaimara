@@ -8,7 +8,7 @@ final class TempRepo {
 
     init(commitInitial: Bool = true) throws {
         url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("cairn-test-\(UUID().uuidString)")
+            .appendingPathComponent("kaimara-test-\(UUID().uuidString)")
             .resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         git = Git(root: url)

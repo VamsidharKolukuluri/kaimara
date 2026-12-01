@@ -9,7 +9,7 @@ private let jdk: String? = ["/opt/homebrew/opt/openjdk/bin", "/usr/local/opt/ope
 /// The tracers run for real: each language's program is traced to its end.
 @Suite(.serialized) struct TracerTests {
     let dir = FileManager.default.temporaryDirectory
-    let support = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-trace-support")
+    let support = FileManager.default.temporaryDirectory.appendingPathComponent("kaimara-trace-support")
     var tools: TraceTools { TraceTools(python: systemPython, lldbPython: lldb?.python, lldbModules: lldb?.modules, jdkBin: jdk) }
 
     private func state(_ trace: Trace, step: Int) throws -> [String: Any] {
@@ -20,7 +20,7 @@ private let jdk: String? = ["/opt/homebrew/opt/openjdk/bin", "/usr/local/opt/ope
 
     @Test func theViewerPageIsBundled() {
         let html = Tracer.viewerHTML()
-        #expect(html.contains("window.cairnLoad") && html.contains("function drawArrows") && html.contains("id=\"stack\""))
+        #expect(html.contains("window.kaimaraLoad") && html.contains("function drawArrows") && html.contains("id=\"stack\""))
     }
 
     @Test func languagesAreKnownByExtension() {
@@ -92,7 +92,7 @@ private let jdk: String? = ["/opt/homebrew/opt/openjdk/bin", "/usr/local/opt/ope
     @Test(.enabled(if: lldb != nil)) func aCompileErrorNamesTheUsersFile() async {
         let r = await Tracer.trace(code: "int main() { return missing; }\n", fileName: "oops.cpp", language: .cpp, stdin: "", directory: dir, support: support, tools: tools)
         guard case .failure(let f) = r else { Issue.record("expected a compile failure"); return }
-        #expect(f.stage == "compile" && f.message.contains("oops.cpp") && f.message.contains("missing") && !f.message.contains("cairn-trace-"))
+        #expect(f.stage == "compile" && f.message.contains("oops.cpp") && f.message.contains("missing") && !f.message.contains("kaimara-trace-"))
     }
 
     @Test(.enabled(if: lldb != nil)) func plainCIsTraced() async throws {

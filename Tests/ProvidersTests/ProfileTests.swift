@@ -1,12 +1,12 @@
 import Testing
 @testable import Providers
 
-@Suite("CairnProfile")
+@Suite("KaimaraProfile")
 struct ProfileTests {
     @Test func resolvesFromBundleIDOrEnv() {
-        #expect(CairnProfile.resolve(bundleID: "dev.cairn.editor", env: nil) == nil)
-        #expect(CairnProfile.resolve(bundleID: "dev.cairn.editor.fresh", env: nil) == "fresh")
-        #expect(CairnProfile.resolve(bundleID: "dev.cairn.editor", env: "demo") == "demo")
-        #expect(CairnProfile.resolve(bundleID: nil, env: "  ") == nil)
+        #expect(KaimaraProfile.resolve(bundleID: "dev.kaimara.editor", env: nil) == nil)
+        #expect(KaimaraProfile.resolve(bundleID: "dev.kaimara.editor.fresh", env: nil) == "fresh")
+        #expect(KaimaraProfile.resolve(bundleID: "dev.kaimara.editor", env: "demo") == "demo")
+        #expect(KaimaraProfile.resolve(bundleID: nil, env: "  ") == nil)
     }
 }

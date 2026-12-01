@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Menu bar commands. Every one is also reachable from the ⌘K palette.
-struct CairnCommands: Commands {
+struct KaimaraCommands: Commands {
     @ObservedObject var app: AppModel
     @AppStorage("editor.autocomplete") private var autocomplete = true
 
@@ -22,7 +22,7 @@ struct CairnCommands: Commands {
             Button("Save") { app.workspace?.saveActive() }.keyboardShortcut("s")
             Button("Close Tab") { app.workspace?.closeActive() }.keyboardShortcut("w")
         }
-        // Cairn's own find bar (highlights every match) instead of AppKit's.
+        // Kaimara's own find bar (highlights every match) instead of AppKit's.
         CommandGroup(replacing: .textEditing) {
             Button("Find…") { app.workspace?.showFind() }.keyboardShortcut("f")
             Button("Find and Replace…") { app.workspace?.showFind(replace: true) }.keyboardShortcut("f", modifiers: [.command, .option])
@@ -96,7 +96,7 @@ struct CairnCommands: Commands {
     private static func fn(_ key: Int) -> KeyEquivalent { KeyEquivalent(Character(UnicodeScalar(UInt16(key))!)) }
 
     /// The editor of the active tab, when the keyboard is in it.
-    private var editor: CairnTextView? {
+    private var editor: KaimaraTextView? {
         guard let tv = app.workspace?.activeDocument?.controller?.textView, tv.window?.firstResponder === tv else { return nil }
         return tv
     }

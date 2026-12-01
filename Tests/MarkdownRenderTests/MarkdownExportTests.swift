@@ -9,7 +9,7 @@ import Testing
     @Test @MainActor func pdfHasPagesAndText() throws {
         let long = source + (1...120).map { "Paragraph \($0) with enough words to wrap across the line." }.joined(separator: "\n\n")
         let rendered = MarkdownRenderer(style: .plain).render(long)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-export-\(UUID().uuidString).pdf")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("kaimara-export-\(UUID().uuidString).pdf")
         defer { try? FileManager.default.removeItem(at: url) }
         try MarkdownExport.pdf(rendered, to: url, page: .a4)
         let pdf = try #require(PDFDocument(url: url))

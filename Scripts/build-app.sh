@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds build/Cairn.app from the Swift package (release configuration).
+# Builds build/Kaimara.app from the Swift package (release configuration).
 #   Scripts/build-app.sh          # build
 #   Scripts/build-app.sh --open   # build and launch
 set -euo pipefail
@@ -8,13 +8,13 @@ cd "$(dirname "$0")/.."
 if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app ]]; then
   export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
-swift build -c release --product Cairn
+swift build -c release --product Kaimara
 BIN="$(swift build -c release --show-bin-path)"
-APP=build/Cairn.app
+APP=build/Kaimara.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN/Cairn" "$APP/Contents/MacOS/Cairn"
-strip -x "$APP/Contents/MacOS/Cairn"   # drop local symbols; keeps the bundle small
+cp "$BIN/Kaimara" "$APP/Contents/MacOS/Kaimara"
+strip -x "$APP/Contents/MacOS/Kaimara"   # drop local symbols; keeps the bundle small
 # SwiftPM resource bundles (theme data files) live next to the executable's resources.
 for b in "$BIN"/*.bundle; do [[ -e "$b" ]] && cp -R "$b" "$APP/Contents/Resources/"; done
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
@@ -24,10 +24,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Cairn</string>
-  <key>CFBundleDisplayName</key><string>Cairn</string>
-  <key>CFBundleIdentifier</key><string>dev.cairn.editor</string>
-  <key>CFBundleExecutable</key><string>Cairn</string>
+  <key>CFBundleName</key><string>Kaimara</string>
+  <key>CFBundleDisplayName</key><string>Kaimara</string>
+  <key>CFBundleIdentifier</key><string>dev.kaimara.editor</string>
+  <key>CFBundleExecutable</key><string>Kaimara</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1</string>
   <key>CFBundleVersion</key><string>${VERSION}</string>

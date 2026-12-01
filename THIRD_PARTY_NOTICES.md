@@ -1,6 +1,6 @@
 # Third-party notices
 
-Cairn is Apache-2.0 licensed. It depends on, or ports data from, the
+Kaimara is Apache-2.0 licensed. It depends on, or ports data from, the
 following projects. Each is used under its own licence, reproduced or
 referenced below.
 
@@ -17,10 +17,10 @@ referenced below.
 
 | Tool | License | When |
 |---|---|---|
-| [mise](https://mise.jdx.dev) | MIT | Downloaded into `~/Library/Application Support/Cairn/toolchains` the first time you ask Cairn to install a language; it then downloads that language from its own distribution, under that language's licence. |
+| [mise](https://mise.jdx.dev) | MIT | Downloaded into `~/Library/Application Support/Kaimara/toolchains` the first time you ask Kaimara to install a language; it then downloads that language from its own distribution, under that language's licence. |
 | [debugpy](https://github.com/microsoft/debugpy) | MIT | Downloaded with `pip` into the same folder the first time a Python file is debugged in Live mode. |
 
-Trace mode's tracers and diagram come from Code Trace, by the same author as Cairn.
+Trace mode's tracers and diagram come from Code Trace, by the same author as Kaimara.
 
 ## Colour themes
 

@@ -9,7 +9,7 @@ final class Sandbox {
     let url: URL
     let git: Git
     init(files: [String: String] = ["README.md": "# Project\n\nIntro.\n", "src/main.py": "def add(a, b):\n    return a - b\n"]) throws {
-        url = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-agent-\(UUID().uuidString)").resolvingSymlinksInPath()
+        url = FileManager.default.temporaryDirectory.appendingPathComponent("kaimara-agent-\(UUID().uuidString)").resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         git = Git(root: url)
         try git.run(["init", "-q", "-b", "main"])
@@ -112,7 +112,7 @@ func call(_ id: String, _ name: String, _ input: JSONValue) -> StreamEvent { .to
     }
 
     @Test func listingWithoutGit() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-nogit-\(UUID())").resolvingSymlinksInPath()
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kaimara-nogit-\(UUID())").resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: dir.appendingPathComponent("node_modules/x"), withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         try Data("a".utf8).write(to: dir.appendingPathComponent("a.txt"))
@@ -296,7 +296,7 @@ func call(_ id: String, _ name: String, _ input: JSONValue) -> StreamEvent { .to
     }
 
     @Test func noGitMeansNoCheckpointButAgentRuns() async throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-nogit-\(UUID())").resolvingSymlinksInPath()
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kaimara-nogit-\(UUID())").resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let session = AgentSession(workspace: Workspace(root: dir), provider: ScriptedProvider([[.textDelta("hi"), .stop(.endTurn)]]), model: "m", approval: AutoApproval(allow: false))
@@ -324,7 +324,7 @@ func call(_ id: String, _ name: String, _ input: JSONValue) -> StreamEvent { .to
         let session = AgentSession(workspace: s.workspace, provider: DemoProvider(chunkDelay: .zero), model: "demo", approval: AutoApproval(allow: false))
         let events = await run(session, "say hello")
         #expect(events.errors.isEmpty)
-        #expect(s.read("README.md") == "# Project\n\n> Cairn demo edit: say hello\n\nIntro.\n")
+        #expect(s.read("README.md") == "# Project\n\n> Kaimara demo edit: say hello\n\nIntro.\n")
         let review = try #require(events.review)
         #expect(review.files.map(\.path) == ["README.md"])
         #expect(await session.meter.totalCostUSD == 0)
@@ -336,7 +336,7 @@ func call(_ id: String, _ name: String, _ input: JSONValue) -> StreamEvent { .to
     @Test func createsFileWhenNoReadme() async throws {
         let s = try Sandbox(files: ["main.go": "package main\n"])
         let events = await run(AgentSession(workspace: s.workspace, provider: DemoProvider(chunkDelay: .zero), model: "demo", approval: AutoApproval(allow: false)), "hi")
-        #expect(s.read("CAIRN_DEMO.md")?.contains("hi") == true)
+        #expect(s.read("KAIMARA_DEMO.md")?.contains("hi") == true)
         #expect(events.review?.files.first?.isNewFile == true)
     }
 }
@@ -418,7 +418,7 @@ func call(_ id: String, _ name: String, _ input: JSONValue) -> StreamEvent { .to
 
 @Suite struct ConversationStoreTests {
     @Test func savesListsLoadsAndPrunes() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-conv-\(UUID().uuidString)")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kaimara-conv-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
         var store = ConversationStore(directory: dir)
         store.limit = 2

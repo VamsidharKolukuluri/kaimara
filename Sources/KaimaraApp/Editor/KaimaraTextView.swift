@@ -2,9 +2,9 @@ import AppKit
 import EditorCore
 import QuartzCore
 
-/// NSTextView (TextKit 2) with Cairn's own caret. The system insertion point
+/// NSTextView (TextKit 2) with Kaimara's own caret. The system insertion point
 /// is suppressed and replaced by `CaretOverlay`.
-final class CairnTextView: NSTextView {
+final class KaimaraTextView: NSTextView {
     let overlay = CaretOverlay(frame: .zero)
     weak var controller: EditorController?
     /// Set while a keystroke is being handled, so the caret uses the typing glide.
@@ -227,11 +227,11 @@ final class CairnTextView: NSTextView {
 /// Measures keystroke latency: from the hardware event timestamp (and from
 /// the start of `keyDown`) to the end of the run-loop pass in which Core
 /// Animation commits the frame containing the new glyph. Enabled with
-/// `CAIRN_LATENCY=1`; results print to stderr every 100 keystrokes.
+/// `KAIMARA_LATENCY=1`; results print to stderr every 100 keystrokes.
 @MainActor
 final class LatencyProbe {
     static let shared = LatencyProbe()
-    let enabled = ProcessInfo.processInfo.environment["CAIRN_LATENCY"] == "1"
+    let enabled = ProcessInfo.processInfo.environment["KAIMARA_LATENCY"] == "1"
     private var pending: (event: TimeInterval, handler: CFTimeInterval)?
     private(set) var eventToCommit: [Double] = []
     private(set) var handlerToCommit: [Double] = []

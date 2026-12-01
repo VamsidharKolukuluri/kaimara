@@ -11,7 +11,7 @@ import Themes
 @MainActor
 final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
     let scrollView: NSScrollView
-    let textView: CairnTextView
+    let textView: KaimaraTextView
     let ruler: LineNumberRuler
 
     // Debugging: breakpoints (line numbers) shown in the ruler, and the line the program is paused on.
@@ -87,7 +87,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         scrollView.contentInsets = NSEdgeInsetsZero
         scrollView.clipsToBounds = true
 
-        textView = CairnTextView(usingTextLayoutManager: true)
+        textView = KaimaraTextView(usingTextLayoutManager: true)
         textView.minSize = .zero
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
         textView.isVerticallyResizable = true
@@ -98,7 +98,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         textView.isRichText = false
         textView.importsGraphics = false
         textView.allowsUndo = true
-        // Find is Cairn's own bar (FindBar), which highlights every match.
+        // Find is Kaimara's own bar (FindBar), which highlights every match.
         textView.usesFindBar = false
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false

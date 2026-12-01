@@ -308,7 +308,7 @@ final class DebugModel: ObservableObject {
         switch kind {
         case .native(let compiler):
             note = "Building…"
-            let out = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-debug", isDirectory: true)
+            let out = FileManager.default.temporaryDirectory.appendingPathComponent("kaimara-debug", isDirectory: true)
             try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
             let program = out.appendingPathComponent(url.deletingPathExtension().lastPathComponent)
             // Rust installed with rustup lives in ~/.cargo/bin, which a GUI app's PATH lacks.
@@ -316,7 +316,7 @@ final class DebugModel: ObservableObject {
             let result = await ws.terminal.runForDebug(command, shown: "\(compiler) \(url.lastPathComponent)", directory: dir)
             guard !Task.isCancelled else { return nil }
             guard let result, result.status == 0 else {
-                fail(result?.status == 127 ? "The compiler for this language isn't installed. Run the file once (⌘R) and Cairn offers to install it." : "The build failed; the errors are in the Debug tab below.")
+                fail(result?.status == 127 ? "The compiler for this language isn't installed. Run the file once (⌘R) and Kaimara offers to install it." : "The build failed; the errors are in the Debug tab below.")
                 return nil
             }
             guard let adapter = await Task.detached(operation: { DebugAdapters.lldb() }).value else {
@@ -330,7 +330,7 @@ final class DebugModel: ObservableObject {
         case .python:
             note = "Finding Python…"
             guard let python = await Self.findPython() else {
-                fail("Python isn't installed. Run the file once (⌘R) and Cairn offers to install it.")
+                fail("Python isn't installed. Run the file once (⌘R) and Kaimara offers to install it.")
                 return nil
             }
             let support = WorkspaceModel.toolchains.appendingPathComponent("debugpy-\(python.version)")
@@ -338,7 +338,7 @@ final class DebugModel: ObservableObject {
                 note = "Getting Python's debugger (debugpy), once…"
                 try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
                 let install = "\(RunRecipe.quote(python.path)) -m pip install --quiet --disable-pip-version-check --target \(RunRecipe.quote(support.path)) debugpy"
-                let result = await ws.terminal.runForDebug(install, shown: "pip install debugpy  (into Cairn's own folder)", directory: dir)
+                let result = await ws.terminal.runForDebug(install, shown: "pip install debugpy  (into Kaimara's own folder)", directory: dir)
                 guard !Task.isCancelled else { return nil }
                 guard let result, result.status == 0 else {
                     try? FileManager.default.removeItem(at: support)
@@ -353,9 +353,9 @@ final class DebugModel: ObservableObject {
                 // debugpy has no setting for standard input: a start-up module in the program's Python opens the file as stdin.
                 let site = WorkspaceModel.toolchains.appendingPathComponent("debug-stdin")
                 try? FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
-                try? "import os, sys\n_p = os.environ.get(\"CAIRN_STDIN\")\nif _p:\n    try:\n        sys.stdin = open(_p)\n    except OSError:\n        pass\n"
+                try? "import os, sys\n_p = os.environ.get(\"KAIMARA_STDIN\")\nif _p:\n    try:\n        sys.stdin = open(_p)\n    except OSError:\n        pass\n"
                     .write(to: site.appendingPathComponent("sitecustomize.py"), atomically: true, encoding: .utf8)
-                launch.environment = ["CAIRN_STDIN": input, "PYTHONPATH": site.path]
+                launch.environment = ["KAIMARA_STDIN": input, "PYTHONPATH": site.path]
             }
             return launch
         }
@@ -364,7 +364,7 @@ final class DebugModel: ObservableObject {
     /// The Input box's text for `url`, written to a file the program reads as its keyboard; nil when there is none.
     private func inputFile(for url: URL) -> String? {
         guard let text = ws?.trace.input(for: url), !text.isEmpty else { return nil }
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-debug", isDirectory: true).appendingPathComponent("stdin.txt")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("kaimara-debug", isDirectory: true).appendingPathComponent("stdin.txt")
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard (try? text.write(to: file, atomically: true, encoding: .utf8)) != nil else { return nil }
         return file.path
@@ -375,7 +375,7 @@ final class DebugModel: ObservableObject {
     /// A pipe the program reads as its keyboard, held open here so lines can be typed while it runs.
     private func openKeyboard() -> String? {
         closeKeyboard()
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-debug", isDirectory: true)
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kaimara-debug", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let path = dir.appendingPathComponent("keyboard-\(UUID().uuidString.prefix(8))").path
         guard mkfifo(path, 0o600) == 0 else { return nil }
@@ -411,15 +411,15 @@ final class DebugModel: ObservableObject {
         keyboardPath = nil
     }
 
-    /// The Python a terminal would use (the login shell's), else the one Cairn installed.
+    /// The Python a terminal would use (the login shell's), else the one Kaimara installed.
     static func findPython() async -> (path: String, version: String)? {
         let tools = WorkspaceModel.toolchains.path
-        let probe = "import sys; print('CAIRN-PY|%s|%d.%d' % (sys.executable, sys.version_info[0], sys.version_info[1]))"
+        let probe = "import sys; print('KAIMARA-PY|%s|%d.%d' % (sys.executable, sys.version_info[0], sys.version_info[1]))"
         let shell = ProcessInfo.processInfo.environment["SHELL"]
         // Apple's /usr/bin/python3 is a placeholder until the Command Line Tools are installed: do not wake its dialog.
         let user = "if command -v python3 >/dev/null 2>&1 && { [ \"$(command -v python3)\" != /usr/bin/python3 ] || xcode-select -p >/dev/null 2>&1; }; then python3 -c \(RunRecipe.quote(probe)); fi"
-        let cairn = "for p in \(RunRecipe.quote(tools))/data/installs/python/*/bin/python3; do [ -x \"$p\" ] && \"$p\" -c \(RunRecipe.quote(probe)) && break; done"
-        for command in [RunRecipe.inLoginShell(user, shell: shell), cairn] {
+        let kaimara = "for p in \(RunRecipe.quote(tools))/data/installs/python/*/bin/python3; do [ -x \"$p\" ] && \"$p\" -c \(RunRecipe.quote(probe)) && break; done"
+        for command in [RunRecipe.inLoginShell(user, shell: shell), kaimara] {
             let output = await Task.detached { () -> String in
                 let p = Process(); let pipe = Pipe()
                 p.executableURL = URL(fileURLWithPath: "/bin/zsh"); p.arguments = ["-c", command]
@@ -431,7 +431,7 @@ final class DebugModel: ObservableObject {
             }.value
             // The login shell may print other things (shell integration): find our line.
             for line in output.split(whereSeparator: \.isNewline) {
-                guard let r = line.range(of: "CAIRN-PY|") else { continue }
+                guard let r = line.range(of: "KAIMARA-PY|") else { continue }
                 let parts = line[r.upperBound...].split(separator: "|")
                 if parts.count == 2 { return (String(parts[0]), String(parts[1])) }
             }

@@ -258,10 +258,10 @@ import Testing
     }
 
     /// Touches the real login keychain, so it only runs when asked:
-    /// `CAIRN_KEYCHAIN_TESTS=1 swift test --filter keychain`.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["CAIRN_KEYCHAIN_TESTS"] == "1"))
+    /// `KAIMARA_KEYCHAIN_TESTS=1 swift test --filter keychain`.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["KAIMARA_KEYCHAIN_TESTS"] == "1"))
     func keychainRoundTrip() throws {
-        let s = KeychainSecretStore(service: "dev.cairn.tests")
+        let s = KeychainSecretStore(service: "dev.kaimara.tests")
         let account = "test-\(UUID().uuidString)"
         try s.setSecret("secret-value", for: account)
         #expect(s.secret(for: account) == "secret-value")

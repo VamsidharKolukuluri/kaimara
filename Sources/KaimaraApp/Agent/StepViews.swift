@@ -262,7 +262,7 @@ struct SponsorLineView: View {
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture { if let link { NSWorkspace.shared.open(link) } }
-        .help(link.map { "Opens \($0.host ?? $0.absoluteString) in your browser. Cairn Pro removes this line." }
+        .help(link.map { "Opens \($0.host ?? $0.absoluteString) in your browser. Kaimara Pro removes this line." }
               ?? "Shown on the free plan. Chosen without looking at your code or prompts.")
         .animation(Motion.quick, value: hover)
         .transition(.opacity)

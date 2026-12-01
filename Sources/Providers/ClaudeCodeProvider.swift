@@ -31,7 +31,7 @@ public enum PermissionDecision: Sendable, Equatable {
 /// from stdout. Permission prompts come back to the host
 /// (`--permission-prompt-tool stdio`), Esc interrupts the turn without ending
 /// the session, and the permission mode changes in place. Claude Code runs
-/// its own tools and edits files itself (`executesToolsItself`); Cairn shows
+/// its own tools and edits files itself (`executesToolsItself`); Kaimara shows
 /// the activity and still checkpoints and reviews each turn.
 public final class ClaudeCodeProvider: ChatProvider, @unchecked Sendable {
     public let providerID = "claude-code"
@@ -129,7 +129,7 @@ public final class ClaudeCodeProvider: ChatProvider, @unchecked Sendable {
         process.currentDirectoryURL = workspace
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = (env["PATH"].map { $0 + ":" } ?? "") + "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
-        env.merge(CairnProfile.cliEnvironment) { _, new in new }
+        env.merge(KaimaraProfile.cliEnvironment) { _, new in new }
         process.environment = env
         let inPipe = Pipe(), out = Pipe(), err = Pipe()
         process.standardInput = inPipe

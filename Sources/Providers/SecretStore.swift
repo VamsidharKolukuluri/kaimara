@@ -18,9 +18,17 @@ public struct KeychainError: Error, CustomStringConvertible {
 /// Keys never touch disk outside the keychain and are never logged.
 public struct KeychainSecretStore: SecretStore {
     public let service: String
-    public init(service: String = CairnProfile.keychainService) { self.service = service }
+    public init(service: String = KaimaraProfile.keychainService) { self.service = service }
 
     public func secret(for account: String) -> String? {
+        if let found = read(account, service: service) { return found }
+        // A key saved when the app was called Cairn: bring it over.
+        guard service == KaimaraProfile.keychainService, let old = read(account, service: KaimaraProfile.cairnKeychainService) else { return nil }
+        try? setSecret(old, for: account)
+        return old
+    }
+
+    private func read(_ account: String, service: String) -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,

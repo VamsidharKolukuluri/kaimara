@@ -9,7 +9,7 @@ import Typeset
 
 /// Self-driving measurements used by Scripts/measure.sh.
 ///
-/// `CAIRN_BENCH=typing CAIRN_OPEN=<folder> CAIRN_FILE=<file>` opens the file,
+/// `KAIMARA_BENCH=typing KAIMARA_OPEN=<folder> KAIMARA_FILE=<file>` opens the file,
 /// posts 300 synthetic key-down events through the normal event queue (so
 /// they travel NSApplication.sendEvent -> NSWindow -> keyDown like real typing),
 /// prints the latency statistics from `LatencyProbe`, and quits.
@@ -17,11 +17,11 @@ import Typeset
 enum Bench {
     static func runIfRequested() {
         let env = ProcessInfo.processInfo.environment
-        if env["CAIRN_BENCH"] == "history", let repo = env["CAIRN_REPO"] { history(repo); return }
-        if env["CAIRN_BENCH"] == "flows" { Task { await flows() }; return }
-        if let spec = env["CAIRN_PDF_RENDER"] { renderPDF(spec); return }
-        if let shots = env["CAIRN_SHOTS"] { Task { await screenshots(to: shots) }; return }
-        guard env["CAIRN_BENCH"] == "typing", let file = env["CAIRN_FILE"] else { return }
+        if env["KAIMARA_BENCH"] == "history", let repo = env["KAIMARA_REPO"] { history(repo); return }
+        if env["KAIMARA_BENCH"] == "flows" { Task { await flows() }; return }
+        if let spec = env["KAIMARA_PDF_RENDER"] { renderPDF(spec); return }
+        if let shots = env["KAIMARA_SHOTS"] { Task { await screenshots(to: shots) }; return }
+        guard env["KAIMARA_BENCH"] == "typing", let file = env["KAIMARA_FILE"] else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
             guard let ws = AppModel.shared.workspace else { print("bench: no workspace"); exit(1) }
             ws.open(URL(fileURLWithPath: file))
@@ -34,7 +34,7 @@ enum Bench {
         NSApp.windows.first(where: \.isVisible)?.makeKeyAndOrderFront(nil)
         AppModel.shared.workspace?.activeDocument?.controller?.focus()
         guard let window = NSApp.keyWindow ?? NSApp.windows.first(where: \.isVisible),
-              let tv = window.firstResponder as? CairnTextView else {
+              let tv = window.firstResponder as? KaimaraTextView else {
             print("bench: editor not focused"); exit(1)
         }
         tv.setSelectedRange(NSRange(location: 0, length: 0))
@@ -80,7 +80,7 @@ enum Bench {
         exit(0)
     }
 
-    /// `CAIRN_PDF_RENDER=in.pdf,out.png`: draws page 1 through TonedPDFPage
+    /// `KAIMARA_PDF_RENDER=in.pdf,out.png`: draws page 1 through TonedPDFPage
     /// with the Dusk tone map (no PDFView), to check re-toning in isolation.
     private static func renderPDF(_ spec: String) {
         let parts = spec.split(separator: ",").map(String.init)
@@ -140,7 +140,7 @@ enum Bench {
         await wait(0.3)
     }
 
-    /// `CAIRN_BENCH=flows CAIRN_OPEN=<scratch git repo>` drives the main flows
+    /// `KAIMARA_BENCH=flows KAIMARA_OPEN=<scratch git repo>` drives the main flows
     /// through the app's own models and real key events, then prints PASS/FAIL
     /// per step and exits (non-zero on failure). Scripts/check-flows.sh sets up
     /// a throwaway repository for it.
@@ -160,7 +160,7 @@ enum Bench {
         let originalReadme = try? String(contentsOf: readme, encoding: .utf8)
 
         // Steps 12 and 13 drive no keys, so they also run alone
-        // (CAIRN_BENCH_ONLY=run-debug), which works with the screen locked.
+        // (KAIMARA_BENCH_ONLY=run-debug), which works with the screen locked.
         func runAndDebug() async {
             // 12. Run (⌘R): the file's program in the Run tab; unsaved edits are saved first; Stop ends it.
             let runURL = ws.root.appendingPathComponent("hello.sh").standardizedFileURL
@@ -358,7 +358,7 @@ enum Bench {
         check("in Live mode the trace's line mark is put away", cEditor?.debugLine == nil)
         trace.clear()
 
-        if ProcessInfo.processInfo.environment["CAIRN_BENCH_PYTHON"] == "1" {   // needs the network once, for debugpy
+        if ProcessInfo.processInfo.environment["KAIMARA_BENCH_PYTHON"] == "1" {   // needs the network once, for debugpy
                 let pyURL = ws.root.appendingPathComponent("walk.py").standardizedFileURL
                 try? "def area(w, h):\n    a = w * h\n    return a\n\nshape = {\"w\": 3, \"h\": 4}\nprint(\"area\", area(shape[\"w\"], shape[\"h\"]))\n".write(to: pyURL, atomically: true, encoding: .utf8)
                 ws.open(pyURL)
@@ -373,15 +373,15 @@ enum Bench {
                 debug.removeAllBreakpoints()
                 try? "name = input()\nprint(\"hello \" + name)\n".write(to: pyURL, atomically: true, encoding: .utf8)
                 _ = await waitUntil(3) { ws.activeDocument?.controller?.text.contains("input()") == true }
-                ws.trace.setInput("cairn\n", for: pyURL)
+                ws.trace.setInput("kaimara\n", for: pyURL)
                 debug.startOrContinue()
-                check("a debugged Python program reads the Input box", await waitUntil(60) { debug.session.state == .ended && ws.terminal.debugTab?.recentText().contains("hello cairn") == true })
+                check("a debugged Python program reads the Input box", await waitUntil(60) { debug.session.state == .ended && ws.terminal.debugTab?.recentText().contains("hello kaimara") == true })
                 ws.trace.setInput("", for: pyURL)
             }
         }
-        // Languages (needs the network; CAIRN_TOOLCHAINS should point at a scratch folder):
+        // Languages (needs the network; KAIMARA_TOOLCHAINS should point at a scratch folder):
         // install one through Settings' model, see it listed, run a file with it, remove it.
-        if ProcessInfo.processInfo.environment["CAIRN_BENCH_ONLY"] == "languages" {
+        if ProcessInfo.processInfo.environment["KAIMARA_BENCH_ONLY"] == "languages" {
             let tools = Toolchains.shared
             await tools.refresh()
             check("nothing is installed in a fresh folder", tools.installedCount == 0)
@@ -394,8 +394,8 @@ enum Bench {
             ws.open(lua)
             _ = await waitUntil(3) { ws.activeDocument?.url.standardizedFileURL == lua }
             ws.runActive()
-            check("Run uses the language Cairn installed", await waitUntil(30) { ws.terminal.runTab?.recentText().contains("lua says 42") == true })
-            if ProcessInfo.processInfo.environment["CAIRN_SHOTS"] != nil {
+            check("Run uses the language Kaimara installed", await waitUntil(30) { ws.terminal.runTab?.recentText().contains("lua says 42") == true })
+            if ProcessInfo.processInfo.environment["KAIMARA_SHOTS"] != nil {
                 // The Settings… item of the app menu (⌘,).
                 if let item = NSApp.mainMenu?.items.first?.submenu?.items.first(where: { $0.keyEquivalent == "," }), let action = item.action {
                     NSApp.sendAction(action, to: item.target, from: item)
@@ -404,7 +404,7 @@ enum Bench {
                 if let w = NSApp.windows.first(where: { $0.isVisible && $0 !== window }) {
                     let p = Process()
                     p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-                    p.arguments = ["-x", "-o", "-l", "\(w.windowNumber)", ProcessInfo.processInfo.environment["CAIRN_SHOTS"]! + "/settings-languages.png"]
+                    p.arguments = ["-x", "-o", "-l", "\(w.windowNumber)", ProcessInfo.processInfo.environment["KAIMARA_SHOTS"]! + "/settings-languages.png"]
                     try? p.run(); p.waitUntilExit()
                 }
             }
@@ -427,7 +427,7 @@ enum Bench {
             print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
             exit(failures == 0 ? 0 : 1)
         }
-        if ProcessInfo.processInfo.environment["CAIRN_BENCH_ONLY"] == "run-debug" {
+        if ProcessInfo.processInfo.environment["KAIMARA_BENCH_ONLY"] == "run-debug" {
             await runAndDebug()
             print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
             exit(failures == 0 ? 0 : 1)
@@ -441,21 +441,21 @@ enum Bench {
         window.makeKeyAndOrderFront(nil)
         ws.activeDocument?.controller?.focus()
         await wait(0.3)
-        check("editor focused", window.firstResponder is CairnTextView)
-        await post("// typed in Cairn\n", to: window)
+        check("editor focused", window.firstResponder is KaimaraTextView)
+        await post("// typed in Kaimara\n", to: window)
         check("document dirty after typing", ws.activeDocument?.isDirty == true)
         ws.saveActive()
         let saved = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
-        check("save writes typed text", saved.hasPrefix("// typed in Cairn\n"))
+        check("save writes typed text", saved.hasPrefix("// typed in Kaimara\n"))
         check("clean after save", ws.activeDocument?.isDirty == false)
 
         // 2. Status, stage, commit.
         check("status shows the change", await waitUntil { ws.status.entries.contains { $0.path == "main.swift" } })
         ws.gitAction { try $0.stage(paths: ["main.swift"]) }
         check("stage", await waitUntil { ws.status.staged.contains { $0.path == "main.swift" } })
-        ws.gitAction { try $0.commit(message: "Edit from Cairn") }
+        ws.gitAction { try $0.commit(message: "Edit from Kaimara") }
         check("commit", await waitUntil { ws.status.entries.isEmpty })
-        check("commit is HEAD", (try? git.trimmed(["log", "-1", "--format=%s"])) == "Edit from Cairn")
+        check("commit is HEAD", (try? git.trimmed(["log", "-1", "--format=%s"])) == "Edit from Kaimara")
 
         // 3. Offline agent turn: checkpoint, edit, review, then rewind.
         ws.open(readme)
@@ -492,7 +492,7 @@ enum Bench {
         } else {
             check("rewind", false)
         }
-        check("no checkpoint refs in branches", ((try? git.run(["branch", "--list"])) ?? "").contains("cairn") == false)
+        check("no checkpoint refs in branches", ((try? git.run(["branch", "--list"])) ?? "").contains("kaimara") == false)
 
         // 4. Inline edit (⌘I) with the offline provider: prompt, streamed diff, reject, accept, undo.
         ws.open(file)
@@ -509,7 +509,7 @@ enum Bench {
             await post("say hello\n", to: window)
             check("inline reply arrives as a diff", await waitUntil(10) { c.inline?.model.phase == .reviewing })
             check("diff shows the proposal above the kept line",
-                  c.text.hasPrefix("// Cairn demo: say hello\n// typed in Cairn\n"))
+                  c.text.hasPrefix("// Kaimara demo: say hello\n// typed in Kaimara\n"))
             check("diff counts +1 -0", c.inline?.model.added == 1 && c.inline?.model.removed == 0)
             ws.saveActive()
             check("save waits while a diff is shown", (try? String(contentsOf: file, encoding: .utf8)) == onDisk)
@@ -522,7 +522,7 @@ enum Bench {
             await post("say hello\n", to: window)
             _ = await waitUntil(10) { c.inline?.model.phase == .reviewing }
             await key(36, "\r", .command, to: window)
-            check("⌘⏎ accepts the proposal", await waitUntil(3) { c.inline == nil } && c.text == "// Cairn demo: say hello\n" + before)
+            check("⌘⏎ accepts the proposal", await waitUntil(3) { c.inline == nil } && c.text == "// Kaimara demo: say hello\n" + before)
             check("document dirty after accept", ws.activeDocument?.isDirty == true)
             c.undo.undo()
             check("one undo reverts the whole inline edit", c.text == before)
@@ -539,9 +539,9 @@ enum Bench {
         check("terminal focused", await waitUntil(5) { term.isFocused })
         _ = await waitUntil(5) { !(term.active?.recentText().isEmpty ?? true) }   // the prompt
         await wait(0.5)
-        await post("echo cairn-$((40+2))\n", to: window)
-        check("shell runs what is typed", await waitUntil(10) { term.active?.recentText().contains("cairn-42") == true })
-        check("context carries the terminal's last lines", agent.currentContext().terminal?.text.contains("cairn-42") == true)
+        await post("echo kaimara-$((40+2))\n", to: window)
+        check("shell runs what is typed", await waitUntil(10) { term.active?.recentText().contains("kaimara-42") == true })
+        check("context carries the terminal's last lines", agent.currentContext().terminal?.text.contains("kaimara-42") == true)
         agent.newConversation()
         agent.send("run echo from-agent; exit 3")
         check("the next prompt gets a new line", agent.sponsor != nil && agent.sponsor != firstLine)
@@ -570,7 +570,7 @@ enum Bench {
         if let shell = term.tabs.first(where: { $0.kind == .shell }) { term.select(shell) }
         _ = await waitUntil(3) { term.isFocused }
         await key(50, "`", .control, to: window)
-        check("⌃` again hides it and returns focus to the editor", await waitUntil(3) { !term.visible && window.firstResponder is CairnTextView })
+        check("⌃` again hides it and returns focus to the editor", await waitUntil(3) { !term.visible && window.firstResponder is KaimaraTextView })
         term.shutdown()
 
         // 6. Autocomplete with the offline provider: ghost text, type-through, Esc, Tab, undo, multi-line.
@@ -647,7 +647,7 @@ enum Bench {
         try? FileManager.default.removeItem(at: ws.root.appendingPathComponent("notes"))
 
         // 8. Export: Markdown to PDF and HTML; LaTeX built, previewed, its errors located, exported.
-        let outDir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-export-\(UUID().uuidString)")
+        let outDir = FileManager.default.temporaryDirectory.appendingPathComponent("kaimara-export-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
         ws.open(readme)
         _ = await waitUntil(5) { ws.activeDocument?.controller != nil }
@@ -663,7 +663,7 @@ enum Bench {
         _ = await waitUntil(5) { ws.activeDocument?.controller != nil }
         check("no Export for code files", ws.exportFormats.isEmpty)
         let texURL = ws.root.appendingPathComponent("paper.tex")
-        try? "\\documentclass{article}\n\\begin{document}\nHello from Cairn, $e^{i\\pi}+1=0$.\n\\end{document}\n".write(to: texURL, atomically: true, encoding: .utf8)
+        try? "\\documentclass{article}\n\\begin{document}\nHello from Kaimara, $e^{i\\pi}+1=0$.\n\\end{document}\n".write(to: texURL, atomically: true, encoding: .utf8)
         ws.open(texURL)
         _ = await waitUntil(5) { ws.activeDocument?.controller != nil }
         if let tex = ws.activeDocument, tex.isLaTeX, let tc = tex.controller {
@@ -677,7 +677,7 @@ enum Bench {
                 tc.undo.undo()
                 let texPDF = outDir.appendingPathComponent("paper.pdf")
                 let ok: Bool = await { do { try await ws.export(tex, as: .pdf, to: texPDF); return true } catch { return false } }()
-                check("LaTeX exports to PDF", ok && (PDFDocument(url: texPDF)?.string?.contains("Hello from Cairn") ?? false))
+                check("LaTeX exports to PDF", ok && (PDFDocument(url: texPDF)?.string?.contains("Hello from Kaimara") ?? false))
                 check("nothing built next to the source", !FileManager.default.fileExists(atPath: ws.root.appendingPathComponent("paper.pdf").path))
             }
             tex.isDirty = false
@@ -852,11 +852,11 @@ enum Bench {
 
     // MARK: Screenshots
 
-    /// `CAIRN_SHOTS=<dir>`: captures the window in a few states with
+    /// `KAIMARA_SHOTS=<dir>`: captures the window in a few states with
     /// `screencapture -l` (window only, nothing else on screen).
     static func screenshots(to dir: String) async {
         let env = ProcessInfo.processInfo.environment
-        let tag = env["CAIRN_SHOT_TAG"] ?? "light"
+        let tag = env["KAIMARA_SHOT_TAG"] ?? "light"
         let size = NSSize(width: 1280, height: 800)
         func shot(_ name: String) async {
             await wait(1.2)
@@ -875,7 +875,7 @@ enum Bench {
         }
         NSApp.windows.first(where: \.isVisible)?.setFrame(NSRect(origin: NSPoint(x: 80, y: 80), size: size), display: true)
         guard let ws = AppModel.shared.workspace else { await shot("welcome"); exit(0) }
-        if env["CAIRN_SHOT_ONLY"] == "agent" {
+        if env["KAIMARA_SHOT_ONLY"] == "agent" {
             // The working status with the free plan's line under it.
             ws.rightPanel = .agent
             ws.agent.selectedID = "demo"
@@ -887,7 +887,7 @@ enum Bench {
             await shot("agent-done")
             exit(0)
         }
-        if env["CAIRN_SHOT_ONLY"] == "debug" {
+        if env["KAIMARA_SHOT_ONLY"] == "debug" {
             // Trace and Live debugging, on programs written here.
             let py = ws.root.appendingPathComponent("linked.py").standardizedFileURL
             try? "class Node:\n    def __init__(self, value):\n        self.value = value\n        self.next = None\n\ndef push(head, value):\n    node = Node(value)\n    node.next = head\n    return node\n\nhead = None\nfor n in [3, 1, 4]:\n    head = push(head, n)\n\nalias = head\nalias.value = 99\nprint(head.value)\n".write(to: py, atomically: true, encoding: .utf8)
@@ -930,7 +930,7 @@ enum Bench {
             await wait(0.5)
             exit(0)
         }
-        for f in (env["CAIRN_SHOT_FILES"] ?? "").split(separator: ",") { ws.open(ws.root.appendingPathComponent(String(f))) }
+        for f in (env["KAIMARA_SHOT_FILES"] ?? "").split(separator: ",") { ws.open(ws.root.appendingPathComponent(String(f))) }
         if let first = ws.tabs.first { ws.activeTab = first.id }
         ws.rightPanel = .git
         await shot("editor-git")
@@ -950,7 +950,7 @@ enum Bench {
             ws.agent.selectedID = "demo"
             await wait(0.6)
             if let c = ws.activeDocument?.controller {
-                let line = Int(env["CAIRN_SHOT_LINE"] ?? "") ?? 4
+                let line = Int(env["KAIMARA_SHOT_LINE"] ?? "") ?? 4
                 if let r = c.lineIndex.range(ofLine: line), let r2 = c.lineIndex.range(ofLine: line + 1) {
                     c.textView.setSelectedRange(NSRange(location: r.location, length: NSMaxRange(r2) - r.location))
                     c.textView.scrollRangeToVisible(r)
@@ -966,7 +966,7 @@ enum Bench {
             }
         }
         // Autocomplete: a one-line suggestion, then a two-line one on a fresh line.
-        if let line = Int(env["CAIRN_SHOT_AUTOCOMPLETE"] ?? ""),
+        if let line = Int(env["KAIMARA_SHOT_AUTOCOMPLETE"] ?? ""),
            let code = ws.tabs.first(where: { if case .document(let u) = $0.content { return u.pathExtension == "swift" }; return false }) {
             ws.activeTab = code.id
             ws.rightPanel = nil
@@ -995,7 +995,7 @@ enum Bench {
             Autocomplete.allowDemo = false
         }
         // The agent panel: a plan with a code block, then the @ file picker.
-        if env["CAIRN_SHOT_PLAN"] != nil {
+        if env["KAIMARA_SHOT_PLAN"] != nil {
             ws.rightPanel = .agent
             ws.agent.selectedID = "demo"
             ws.agent.mode = .plan
@@ -1012,12 +1012,12 @@ enum Bench {
         }
         // A real Claude Code turn (uses the signed-in plan; Haiku): the
         // permission card, then the finished steps. Settings are restored after.
-        if let prompt = env["CAIRN_SHOT_CLAUDE"] {
+        if let prompt = env["KAIMARA_SHOT_CLAUDE"] {
             let agent = ws.agent
             let (oldID, oldModel) = (agent.selectedID, agent.providers.first { $0.id == "claude-code" }?.model)
             ws.rightPanel = .agent
             agent.selectedID = "claude-code"
-            agent.setModel(env["CAIRN_SHOT_CLAUDE_MODEL"] ?? "haiku")
+            agent.setModel(env["KAIMARA_SHOT_CLAUDE_MODEL"] ?? "haiku")
             agent.mode = .agent
             agent.newConversation()
             await wait(0.5)
@@ -1038,23 +1038,23 @@ enum Bench {
             agent.selectedID = oldID
         }
         // Find in the open file.
-        if let q = env["CAIRN_SHOT_FIND"], let f = env["CAIRN_SHOT_FIND_FILE"] {
+        if let q = env["KAIMARA_SHOT_FIND"], let f = env["KAIMARA_SHOT_FIND_FILE"] {
             ws.rightPanel = nil
             ws.open(ws.root.appendingPathComponent(f))
             _ = await waitUntil(3) { ws.activeDocument?.controller?.textView.window != nil }
-            ws.showFind(replace: env["CAIRN_SHOT_REPLACE"] != nil)
+            ws.showFind(replace: env["KAIMARA_SHOT_REPLACE"] != nil)
             await wait(0.3)
             ws.find.query = q
-            if let r = env["CAIRN_SHOT_REPLACE"] { ws.find.replacement = r }
+            if let r = env["KAIMARA_SHOT_REPLACE"] { ws.find.replacement = r }
             await wait(0.5)
             await shot("find")
             ws.find.close()
         }
         // Search in the project.
-        if let q = env["CAIRN_SHOT_SEARCH"] {
+        if let q = env["KAIMARA_SHOT_SEARCH"] {
             ws.rightPanel = nil
             ws.showSearch()
-            if let r = env["CAIRN_SHOT_REPLACE"] { ws.search.showReplace = true; ws.search.replacement = r }
+            if let r = env["KAIMARA_SHOT_REPLACE"] { ws.search.showReplace = true; ws.search.replacement = r }
             ws.search.query = q
             _ = await waitUntil(5) { !ws.search.searching }
             await wait(0.4)
@@ -1071,7 +1071,7 @@ enum Bench {
             await shot("latex")
         }
         // The agent's changes in the editor and in the review tab.
-        if env["CAIRN_SHOT_AGENT_FILE"] != nil, let code = ws.tabs.first(where: { if case .document(let u) = $0.content { return u.pathExtension == "swift" }; return false }),
+        if env["KAIMARA_SHOT_AGENT_FILE"] != nil, let code = ws.tabs.first(where: { if case .document(let u) = $0.content { return u.pathExtension == "swift" }; return false }),
            case .document(let url) = code.content {
             ws.activeTab = code.id
             ws.rightPanel = .agent
@@ -1094,14 +1094,14 @@ enum Bench {
         _ = await waitUntil(20) { !ws.agent.isRunning && ws.agent.items.count > 1 }
         await shot("agent")
         // The terminal: the user's shell, and an approved agent command in the Agent tab.
-        if env["CAIRN_SHOT_TERMINAL"] != nil {
+        if env["KAIMARA_SHOT_TERMINAL"] != nil {
             ws.agent.newConversation()
             ws.toggleTerminal()
             await wait(1.5)
             (ws.terminal.active?.view as? LocalProcessTerminalView)?.send(txt: "ls\r")
             await wait(0.8)
             await shot("terminal-shell")
-            let cmd = env["CAIRN_SHOT_TERMINAL"]!
+            let cmd = env["KAIMARA_SHOT_TERMINAL"]!
             ws.agent.alwaysAllowed.insert(cmd)
             ws.agent.send("run " + cmd)
             _ = await waitUntil(20) { !ws.agent.isRunning }
@@ -1117,7 +1117,7 @@ enum Bench {
     }
 
     /// Leaves the benchmark file unmodified on disk (nothing is saved).
-    private static func ws_cleanup(_ tv: CairnTextView) {
+    private static func ws_cleanup(_ tv: KaimaraTextView) {
         tv.undoManager?.removeAllActions()
         AppModel.shared.workspace?.documents.values.forEach { $0.isDirty = false }
     }

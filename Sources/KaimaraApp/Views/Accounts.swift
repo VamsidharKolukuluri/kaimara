@@ -239,7 +239,7 @@ struct SignInView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Your browser opens \(session.service.title)'s sign-in page. Sign in there (with Google, email or SSO), then approve Cairn's access.")
+                    Text("Your browser opens \(session.service.title)'s sign-in page. Sign in there (with Google, email or SSO), then approve Kaimara's access.")
                         .font(.system(size: 12.5)).foregroundStyle(p.fg).fixedSize(horizontal: false, vertical: true)
                 }
                 if let url = session.url {

@@ -258,7 +258,7 @@ struct ApprovalCard: View {
             HStack {
                 if let always {
                     Button("Always", action: always)
-                        .help("Run it, and don't ask again for this exact command until Cairn quits")
+                        .help("Run it, and don't ask again for this exact command until Kaimara quits")
                 }
                 Spacer()
                 Button("Deny") { answer(false) }.keyboardShortcut(.cancelAction)
@@ -270,7 +270,7 @@ struct ApprovalCard: View {
     }
 }
 
-/// Checkpoints drawn as a small cairn: newest stone on top. Click a stone to rewind.
+/// Checkpoints drawn as a small pile of stones: newest stone on top. Click a stone to rewind.
 struct StoneStack: View {
     @ObservedObject var agent: AgentModel
     @EnvironmentObject var theme: ThemeStore
@@ -443,7 +443,7 @@ struct UsageMeterView: View {
                 }
             } else {
                 Rectangle().fill(p.hairline).frame(height: 1)
-                Text("Cairn Pro adds how full the context is, a line per model, and what it all comes to in water and electricity.")
+                Text("Kaimara Pro adds how full the context is, a line per model, and what it all comes to in water and electricity.")
                     .font(.system(size: 11)).foregroundStyle(p.dim).fixedSize(horizontal: false, vertical: true)
             }
         }

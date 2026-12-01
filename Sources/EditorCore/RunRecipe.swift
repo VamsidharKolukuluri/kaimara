@@ -15,7 +15,7 @@ public enum RunRecipe {
         /// A command that installs the tool.
         public let install: String
 
-        /// Tools Cairn can download into its own folder when this one is
+        /// Tools Kaimara can download into its own folder when this one is
         /// missing (names in the mise registry); empty when it cannot.
         public let managed: [String]
         /// The tool comes with Apple's Command Line Tools.
@@ -27,8 +27,8 @@ public enum RunRecipe {
         public var script: String { script(toolchains: nil) }
 
         /// As `script`, and when the tool is missing from the Mac but was
-        /// installed by Cairn into `toolchains`, runs with that one. A missing
-        /// tool Cairn could install exits with `RunRecipe.installable`, one
+        /// installed by Kaimara into `toolchains`, runs with that one. A missing
+        /// tool Kaimara could install exits with `RunRecipe.installable`, one
         /// from Apple's tools with `RunRecipe.needsAppleTools`.
         public func script(toolchains: String?) -> String {
             guard let tool else { return command }
@@ -45,15 +45,15 @@ public enum RunRecipe {
             let present = managed.map { "[ -d \(RunRecipe.quote(toolchains + "/data/installs/" + $0)) ]" }.joined(separator: " && ")
             return RunRecipe.mise(toolchains) + found
                 + "elif [ -x \"$M\" ] && \(present); then cm exec -- /bin/zsh -c \(RunRecipe.quote(command))\n"
-                + fail("\(name) isn't installed on this Mac. Click “Install \(name)” above the editor and Cairn downloads it into its own folder; nothing else on the Mac is changed.", RunRecipe.installable)
+                + fail("\(name) isn't installed on this Mac. Click “Install \(name)” above the editor and Kaimara downloads it into its own folder; nothing else on the Mac is changed.", RunRecipe.installable)
         }
 
-        /// Downloads the tool installer (mise) if Cairn does not have it yet,
+        /// Downloads the tool installer (mise) if Kaimara does not have it yet,
         /// then the tools, all inside `toolchains`.
         public func installScript(toolchains: String) -> String { RunRecipe.installScript(tools: managed, toolchains: toolchains) }
     }
 
-    /// Downloads the installer (mise) if Cairn does not have it yet, then
+    /// Downloads the installer (mise) if Kaimara does not have it yet, then
     /// `tools` (registry names), all inside `toolchains`.
     public static func installScript(tools: [String], toolchains: String) -> String {
         let d = quote(toolchains)
@@ -67,8 +67,8 @@ public enum RunRecipe {
     public static let installable: Int32 = 197
     public static let needsAppleTools: Int32 = 198
 
-    /// Shell lines defining `$M` (Cairn's own mise) and `cm`, which runs it
-    /// against Cairn's folder only: a mise the user has is left alone, and
+    /// Shell lines defining `$M` (Kaimara's own mise) and `cm`, which runs it
+    /// against Kaimara's folder only: a mise the user has is left alone, and
     /// Rust's rustup and cargo homes, which default to the home folder, stay inside too.
     public static func mise(_ toolchains: String) -> String {
         func q(_ sub: String) -> String { quote(toolchains + "/" + sub) }
@@ -76,7 +76,7 @@ public enum RunRecipe {
             + "cm() { MISE_DATA_DIR=\(q("data")) MISE_CACHE_DIR=\(q("cache")) MISE_CONFIG_DIR=\(q("config")) MISE_STATE_DIR=\(q("state")) MISE_RUSTUP_HOME=\(q("data/rustup")) MISE_CARGO_HOME=\(q("data/cargo")) MISE_YES=1 \"$M\" \"$@\"; }\n"
     }
 
-    /// The languages Cairn can install, as shown in Settings: the name in the
+    /// The languages Kaimara can install, as shown in Settings: the name in the
     /// mise registry, the everyday name, and what else it needs.
     public static let languages: [(tool: String, name: String, requires: [String])] = [
         ("python", "Python", []), ("node", "Node.js", []), ("java", "Java", []), ("go", "Go", []),
@@ -85,7 +85,7 @@ public enum RunRecipe {
         ("crystal", "Crystal", []), ("nim", "Nim", []), ("powershell", "PowerShell", []),
     ]
 
-    /// What Cairn installs for a missing tool. Only tools whose install was
+    /// What Kaimara installs for a missing tool. Only tools whose install was
     /// tried on a Mac without them.
     static let managed: [String: [String]] = [
         "python3": ["python"], "node": ["node"], "npx": ["node"], "javac": ["java"], "go": ["go"],
@@ -187,7 +187,7 @@ public enum RunRecipe {
         return "exec \(quote(sh)) -lic \(quote(command))"
     }
 
-    private static let out = "\"${TMPDIR:-/tmp}/cairn-run\""
+    private static let out = "\"${TMPDIR:-/tmp}/kaimara-run\""
 
     private static func build(_ compile: String, _ stem: String, run: String? = nil) -> String {
         "mkdir -p \(out) && \(compile) && \(run ?? "\(out)/\(stem)")"

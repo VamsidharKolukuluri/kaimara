@@ -105,9 +105,9 @@ final class TerminalModel: ObservableObject {
         view.processDelegate = d
         style(view)
         var env = ProcessInfo.processInfo.environment
-        env["TERM"] = "xterm-256color"; env["COLORTERM"] = "truecolor"; env["TERM_PROGRAM"] = "Cairn"
+        env["TERM"] = "xterm-256color"; env["COLORTERM"] = "truecolor"; env["TERM_PROGRAM"] = "Kaimara"
         if env["LANG"] == nil { env["LANG"] = "en_US.UTF-8" }
-        env.merge(CairnProfile.cliEnvironment) { _, new in new }
+        env.merge(KaimaraProfile.cliEnvironment) { _, new in new }
         // A login shell ("-zsh"), as Terminal does, so PATH and profiles load.
         view.startProcess(executable: shell, args: [], environment: env.map { "\($0.key)=\($0.value)" },
                           execName: "-" + name, currentDirectory: root.path)

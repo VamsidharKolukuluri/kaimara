@@ -16,7 +16,7 @@ public struct ModelPrice: Sendable, Equatable, Codable {
 }
 
 /// A configurable price table. The app writes the defaults to
-/// `~/Library/Application Support/Cairn/prices.json` on first launch; edit
+/// `~/Library/Application Support/Kaimara/prices.json` on first launch; edit
 /// that file to correct or add prices. Unknown models report no cost.
 public struct PriceTable: Sendable, Equatable, Codable {
     public var prices: [ModelPrice]

@@ -47,7 +47,7 @@ public final class PTYProcess: @unchecked Sendable {
         let masterFD = master
         lock.lock(); pid = child; fd = masterFD; lock.unlock()
         let t = Thread { [self] in readLoop(master: masterFD, child: child) }
-        t.name = "cairn.pty"
+        t.name = "kaimara.pty"
         t.start()
     }
 
@@ -182,13 +182,13 @@ public enum PTYCommand {
         env["PATH"] = path.joined(separator: ":")
         env["TERM"] = "xterm-256color"
         env["COLORTERM"] = "truecolor"
-        env["TERM_PROGRAM"] = "Cairn"
+        env["TERM_PROGRAM"] = "Kaimara"
         env["PAGER"] = "cat"
         env["GIT_PAGER"] = "cat"
         env["MANPAGER"] = "cat"
         env["CLICOLOR"] = "1"
-        // A separate Cairn profile keeps its own CLI sign-ins (claude, codex).
-        env.merge(CairnProfile.cliEnvironment) { _, new in new }
+        // A separate Kaimara profile keeps its own CLI sign-ins (claude, codex).
+        env.merge(KaimaraProfile.cliEnvironment) { _, new in new }
         if env["LANG"] == nil { env["LANG"] = "en_US.UTF-8" }
         return env
     }

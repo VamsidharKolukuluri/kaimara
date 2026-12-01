@@ -4,7 +4,7 @@ import Providers
 /// An offline, deterministic provider for demos and tests. It drives the real
 /// tool loop: list_files -> read_file -> propose_edit -> final answer. The
 /// edit inserts one line after the first line of README.md (or another
-/// Markdown/text file), or creates CAIRN_DEMO.md when there is none, so the
+/// Markdown/text file), or creates KAIMARA_DEMO.md when there is none, so the
 /// checkpoint, review and rewind flow can be tried without an API key.
 public struct DemoProvider: ChatProvider {
     public let providerID = "demo"
@@ -103,7 +103,7 @@ public struct DemoProvider: ChatProvider {
             }
             return Step(text: "There is no README, so I'll create a note.",
                         call: ToolCall(id: "demo-3", name: "propose_edit", input: [
-                            "path": "CAIRN_DEMO.md", "old_string": "", "new_string": .string("# Cairn demo\n\n\(noteLine(prompt))\n"),
+                            "path": "KAIMARA_DEMO.md", "old_string": "", "new_string": .string("# Kaimara demo\n\n\(noteLine(prompt))\n"),
                         ]))
         case "read_file":
             let path = request.messages.flatMap(\.toolCalls).last { $0.name == "read_file" }?.input["path"]?.stringValue ?? "README.md"
@@ -131,7 +131,7 @@ public struct DemoProvider: ChatProvider {
             if result.isError || firstLine.isEmpty || result.content == "(empty file)" {
                 return Step(text: "That file is empty, so I'll create a note instead.",
                             call: ToolCall(id: "demo-3", name: "propose_edit", input: [
-                                "path": "CAIRN_DEMO.md", "old_string": "", "new_string": .string("# Cairn demo\n\n\(noteLine(prompt))\n"),
+                                "path": "KAIMARA_DEMO.md", "old_string": "", "new_string": .string("# Kaimara demo\n\n\(noteLine(prompt))\n"),
                             ]))
             }
             if !path.hasSuffix(".md") && !path.hasSuffix(".txt"),
@@ -173,7 +173,7 @@ public struct DemoProvider: ChatProvider {
         let indent = String(line.prefix { $0 == " " || $0 == "\t" })
         let comment = line.trimmingCharacters(in: .whitespaces).hasPrefix("#") ? "#" : "//"
         let note = prompt.replacingOccurrences(of: "\n", with: " ").prefix(60)
-        var old = line, new = "\(indent)\(comment) Cairn demo: \(note)\n" + line.replacingOccurrences(of: " = ", with: " = /* tidied */ ")
+        var old = line, new = "\(indent)\(comment) Kaimara demo: \(note)\n" + line.replacingOccurrences(of: " = ", with: " = /* tidied */ ")
         if i + 2 < lines.count, lines[i + 1].trimmingCharacters(in: .whitespaces).isEmpty {
             old += "\n" + lines[i + 1] + "\n" + lines[i + 2]
             new += "\n" + lines[i + 2]
@@ -183,6 +183,6 @@ public struct DemoProvider: ChatProvider {
 
     static func noteLine(_ prompt: String) -> String {
         let p = prompt.replacingOccurrences(of: "\n", with: " ").prefix(120)
-        return "> Cairn demo edit: \(p)"
+        return "> Kaimara demo edit: \(p)"
     }
 }

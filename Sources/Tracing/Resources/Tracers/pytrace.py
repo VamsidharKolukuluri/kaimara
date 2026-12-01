@@ -280,7 +280,7 @@ class PyTracer:
 def main():
     src, stdin_path = sys.argv[1], sys.argv[2]
     max_steps = int(sys.argv[3]) if len(sys.argv) > 3 else 400
-    if len(sys.argv) > 4:  # Cairn: the program's own folder, so its relative imports and files work under -I
+    if len(sys.argv) > 4:  # Kaimara: the program's own folder, so its relative imports and files work under -I
         import os
         os.chdir(sys.argv[4])
         sys.path.insert(0, sys.argv[4])

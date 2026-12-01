@@ -27,7 +27,7 @@ import Testing
 }
 
 @Suite(.serialized) struct PTYCommandTests {
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-pty-\(UUID().uuidString)")
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kaimara-pty-\(UUID().uuidString)")
 
     init() throws { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
 

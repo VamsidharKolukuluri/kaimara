@@ -29,7 +29,7 @@ struct RootView: View {
     }
 }
 
-/// Calm empty state: a small cairn, recent folders, keyboard hints.
+/// Calm empty state: the signpost mark, recent folders, keyboard hints.
 struct WelcomeView: View {
     @EnvironmentObject var app: AppModel
     @EnvironmentObject var theme: ThemeStore
@@ -39,9 +39,9 @@ struct WelcomeView: View {
         let p = theme.palette
         VStack(spacing: 28) {
             Spacer()
-            CairnMark(palette: p).frame(width: 64, height: 64)
+            KaimaraMark(palette: p).frame(width: 64, height: 64)
             VStack(spacing: 6) {
-                Text("Cairn").font(.system(size: 26, weight: .light))
+                Text("Kaimara").font(.system(size: 26, weight: .light))
                 Text("A quiet editor with git and an agent that leaves checkpoints.")
                     .font(.system(size: 13)).foregroundStyle(p.dim)
             }
@@ -100,20 +100,53 @@ struct KeyHint: View {
     }
 }
 
-/// The app mark: three stacked stones, drawn, not an image asset.
-struct CairnMark: View {
+/// The app mark: a kaimara, the signpost at a crossroads. A post with two
+/// boards pointing opposite ways, drawn, not an image asset.
+struct KaimaraMark: View {
     let palette: Palette
     var body: some View {
         Canvas { ctx, size in
             let w = size.width, h = size.height
-            let stones: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
-                (0.18, 0.66, 0.64, 0.24), (0.27, 0.42, 0.46, 0.22), (0.36, 0.22, 0.28, 0.19),
-            ]
-            for (i, s) in stones.enumerated() {
-                let rect = CGRect(x: s.0 * w, y: s.1 * h, width: s.2 * w, height: s.3 * h)
-                let color = Color(nsColor: palette.accent).opacity(1 - Double(i) * 0.22)
-                ctx.fill(Path(ellipseIn: rect), with: .color(color))
+            let accent = Color(nsColor: palette.accent)
+            for shape in KaimaraMark.shapes {
+                ctx.fill(shape.path(in: CGRect(x: 0, y: 0, width: w, height: h)), with: .color(accent.opacity(shape.opacity)))
             }
         }
+    }
+
+    /// One part of the mark, in unit coordinates (y down), shared with the icon's proportions.
+    struct Shape {
+        let opacity: Double
+        let build: (CGFloat, CGFloat) -> Path
+        func path(in r: CGRect) -> Path { build(r.width, r.height) }
+    }
+
+    static let shapes: [Shape] = [
+        // The post.
+        Shape(opacity: 0.55) { w, h in Path(roundedRect: CGRect(x: 0.465 * w, y: 0.14 * h, width: 0.07 * w, height: 0.74 * h), cornerRadius: 0.035 * w) },
+        // The upper board, pointing right.
+        Shape(opacity: 1) { w, h in board(x: 0.30, y: 0.22, width: 0.50, height: 0.17, pointsRight: true, w: w, h: h) },
+        // The lower board, pointing left.
+        Shape(opacity: 0.78) { w, h in board(x: 0.20, y: 0.46, width: 0.46, height: 0.16, pointsRight: false, w: w, h: h) },
+        // The ground.
+        Shape(opacity: 0.4) { w, h in Path(ellipseIn: CGRect(x: 0.34 * w, y: 0.84 * h, width: 0.32 * w, height: 0.07 * h)) },
+    ]
+
+    /// A board with one pointed end, corners softened.
+    static func board(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat, pointsRight: Bool, w: CGFloat, h: CGFloat) -> Path {
+        let r = CGRect(x: x * w, y: y * h, width: width * w, height: height * h)
+        let tip = r.height * 0.55
+        var p = Path()
+        if pointsRight {
+            p.move(to: CGPoint(x: r.minX, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX - tip, y: r.minY))
+            p.addLine(to: CGPoint(x: r.maxX, y: r.midY)); p.addLine(to: CGPoint(x: r.maxX - tip, y: r.maxY))
+            p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+        } else {
+            p.move(to: CGPoint(x: r.maxX, y: r.minY)); p.addLine(to: CGPoint(x: r.minX + tip, y: r.minY))
+            p.addLine(to: CGPoint(x: r.minX, y: r.midY)); p.addLine(to: CGPoint(x: r.minX + tip, y: r.maxY))
+            p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+        }
+        p.closeSubpath()
+        return p.strokedPath(StrokeStyle(lineWidth: r.height * 0.18, lineJoin: .round)).union(p)
     }
 }

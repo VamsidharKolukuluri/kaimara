@@ -308,10 +308,10 @@ final class WorkspaceModel: ObservableObject {
         var label: String { recipe.isApple ? "Install Apple's Tools" : "Install \(recipe.name)" }
     }
 
-    /// Where Cairn keeps the languages it installs; shared by every profile.
-    /// (`CAIRN_TOOLCHAINS` points the scripted checks at a scratch folder.)
-    static let toolchains = ProcessInfo.processInfo.environment["CAIRN_TOOLCHAINS"].map { URL(fileURLWithPath: $0) }
-        ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Cairn/toolchains")
+    /// Where Kaimara keeps the languages it installs; shared by every profile.
+    /// (`KAIMARA_TOOLCHAINS` points the scripted checks at a scratch folder.)
+    static let toolchains = ProcessInfo.processInfo.environment["KAIMARA_TOOLCHAINS"].map { URL(fileURLWithPath: $0) }
+        ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Kaimara/toolchains")
 
     /// Installs the language the last run was missing, then runs the file.
     /// Apple's tools come from macOS's own installer, which the user finishes.
@@ -325,7 +325,7 @@ final class WorkspaceModel: ObservableObject {
             return
         }
         terminal.run(missing.recipe.installScript(toolchains: Self.toolchains.path),
-                     shown: "Installing \(missing.recipe.name) into Cairn's own folder",
+                     shown: "Installing \(missing.recipe.name) into Kaimara's own folder",
                      file: missing.file, directory: missing.file.deletingLastPathComponent()) { [weak self] result in
             guard let self, result?.status == 0, self.activeDocument?.url.standardizedFileURL == missing.file else { return }
             self.runActive()

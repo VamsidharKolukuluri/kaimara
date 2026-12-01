@@ -27,12 +27,12 @@ import Testing
         let a = TeX.buildDirectory(for: URL(fileURLWithPath: "/x/paper.tex"))
         #expect(a == TeX.buildDirectory(for: URL(fileURLWithPath: "/x/paper.tex")))
         #expect(a != TeX.buildDirectory(for: URL(fileURLWithPath: "/y/paper.tex")))
-        #expect(a.path.contains("/Caches/Cairn/latex/"))
+        #expect(a.path.contains("/Caches/Kaimara/latex/"))
     }
 
     /// Needs an engine; skipped when none is installed.
     @Test(.enabled(if: TeX.findEngine() != nil)) func compilesWithInputsFromTheSourceFolder() async throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-tex-\(UUID().uuidString)")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kaimara-tex-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         try "Included text.\n".write(to: dir.appendingPathComponent("part.tex"), atomically: true, encoding: .utf8)

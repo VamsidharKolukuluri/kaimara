@@ -94,7 +94,7 @@ public enum Tracer {
     /// `support` is a writable folder for the tracers' own build products.
     public static func trace(code: String, fileName: String, language: TraceLanguage, stdin: String, directory: URL,
                              support: URL, tools: TraceTools, maxSteps: Int = 1000, timeout: TimeInterval = 60) async -> Result<Trace, TraceFailure> {
-        let work = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-trace-\(UUID().uuidString)").resolvingSymlinksInPath()
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("kaimara-trace-\(UUID().uuidString)").resolvingSymlinksInPath()
         defer { try? FileManager.default.removeItem(at: work) }
         do {
             try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
@@ -107,7 +107,7 @@ public enum Tracer {
             try stdin.write(to: input, atomically: true, encoding: .utf8)
             switch language {
             case .python:
-                guard let python = tools.python else { return .failure(.init(stage: "setup", message: "Python isn't installed. Run the file once (⌘R) and Cairn offers to install it.")) }
+                guard let python = tools.python else { return .failure(.init(stage: "setup", message: "Python isn't installed. Run the file once (⌘R) and Kaimara offers to install it.")) }
                 internalName = "main.py"
                 executable = python
                 arguments = ["-I", tracers.appendingPathComponent("pytrace.py").path]
@@ -119,16 +119,16 @@ public enum Tracer {
                 executable = python
                 arguments = [tracers.appendingPathComponent("trace.py").path]
                 environment["PYTHONPATH"] = modules
-                environment["CAIRN_TRACE_CC"] = language == .c ? "clang -std=c17" : "clang++ -std=c++17"
-                environment["CAIRN_TRACE_CWD"] = directory.path
+                environment["KAIMARA_TRACE_CC"] = language == .c ? "clang -std=c17" : "clang++ -std=c++17"
+                environment["KAIMARA_TRACE_CWD"] = directory.path
             case .java:
-                guard let jdk = tools.jdkBin else { return .failure(.init(stage: "setup", message: "Java isn't installed. Run the file once (⌘R) and Cairn offers to install it.")) }
+                guard let jdk = tools.jdkBin else { return .failure(.init(stage: "setup", message: "Java isn't installed. Run the file once (⌘R) and Kaimara offers to install it.")) }
                 guard let python = tools.lldbPython ?? tools.python else { return .failure(.init(stage: "setup", message: "Tracing Java needs Python 3 to start its tracer; none was found.")) }
                 internalName = "Main.java"
                 executable = python
                 arguments = [tracers.appendingPathComponent("jtrace.py").path]
                 environment["CODETRACE_JDK"] = jdk
-                environment["CAIRN_TRACE_BUILD"] = support.appendingPathComponent("java-tracer").path
+                environment["KAIMARA_TRACE_BUILD"] = support.appendingPathComponent("java-tracer").path
             }
             let source = work.appendingPathComponent(internalName)
             try code.write(to: source, atomically: true, encoding: .utf8)

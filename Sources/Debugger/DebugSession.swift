@@ -181,7 +181,7 @@ public final class DebugSession: ObservableObject {
         do {
             try client.start()
             _ = try await client.request("initialize", [
-                "clientID": "cairn", "clientName": "Cairn", "adapterID": "cairn", "pathFormat": "path",
+                "clientID": "kaimara", "clientName": "Kaimara", "adapterID": "kaimara", "pathFormat": "path",
                 "linesStartAt1": true, "columnsStartAt1": true, "supportsVariableType": true,
                 "supportsRunInTerminalRequest": false,
             ])

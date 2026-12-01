@@ -50,8 +50,8 @@ import Testing
         let h1 = try attrs(of: "Title", in: s)
         let body = try attrs(of: "Some", in: s)
         #expect((h1[.font] as! NSFont).pointSize > (body[.font] as! NSFont).pointSize)
-        #expect(h1[.cairnBlock] as? String == "h1")
-        #expect(try attrs(of: "Lists", in: s)[.cairnBlock] as? String == "h2")
+        #expect(h1[.kaimaraBlock] as? String == "h1")
+        #expect(try attrs(of: "Lists", in: s)[.kaimaraBlock] as? String == "h2")
         #expect(!s.string.contains("#"), "markers are not shown")
     }
 
@@ -73,14 +73,14 @@ import Testing
         #expect(s.string.contains("◦\tnested"))
         #expect(s.string.contains("1.\tfirst"))
         #expect(s.string.contains("2.\tsecond"))
-        #expect(try attrs(of: "☑", in: s)[.cairnTask] as? Bool == true)
-        #expect(try attrs(of: "☐", in: s)[.cairnTask] as? Bool == false)
+        #expect(try attrs(of: "☑", in: s)[.kaimaraTask] as? Bool == true)
+        #expect(try attrs(of: "☐", in: s)[.kaimaraTask] as? Bool == false)
     }
 
     @Test func codeBlockIsHighlighted() throws {
         let s = render()
         let kw = try attrs(of: "let", in: s)
-        #expect(kw[.cairnBlock] as? String == "code")
+        #expect(kw[.kaimaraBlock] as? String == "code")
         #expect((kw[.font] as! NSFont).isFixedPitch)
         #expect(kw[.foregroundColor] as? NSColor == .systemPurple, "keyword coloured by the syntax palette")
     }
@@ -88,7 +88,7 @@ import Testing
     @Test func quoteTableRuleImage() throws {
         let s = render()
         #expect(try attrs(of: "quoted text", in: s)[.foregroundColor] as? NSColor == NSColor.secondaryLabelColor)
-        #expect(try attrs(of: "Name", in: s)[.cairnBlock] as? String == "th")
+        #expect(try attrs(of: "Name", in: s)[.kaimaraBlock] as? String == "th")
         #expect(s.string.contains("\na\t1"), "one line per row, cells separated by tabs")
         let p = try attrs(of: "Name", in: s)[.paragraphStyle] as! NSParagraphStyle
         #expect(p.tabStops.count == 1 && p.tabStops[0].location > ("Name" as NSString).size().width)

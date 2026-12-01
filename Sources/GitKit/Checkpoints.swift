@@ -26,18 +26,18 @@ public struct FileChange: Sendable, Equatable, Hashable {
 ///
 /// Snapshots are written through a *temporary* index (`GIT_INDEX_FILE`), so the
 /// user's index, HEAD, branches and stash are never modified. Each snapshot is a
-/// commit under `refs/cairn/checkpoints/<n>`; refs keep the objects alive
+/// commit under `refs/kaimara/checkpoints/<n>`; refs keep the objects alive
 /// across `git gc`. Untracked files are included; ignored files are not (and
 /// are never touched by a rewind).
 public struct CheckpointStore: Sendable {
-    public static let refPrefix = "refs/cairn/checkpoints/"
+    public static let refPrefix = "refs/kaimara/checkpoints/"
     public let git: Git
 
     public init(git: Git) { self.git = git }
 
     private static let identity = [
-        "GIT_AUTHOR_NAME": "Cairn", "GIT_AUTHOR_EMAIL": "cairn@localhost",
-        "GIT_COMMITTER_NAME": "Cairn", "GIT_COMMITTER_EMAIL": "cairn@localhost",
+        "GIT_AUTHOR_NAME": "Kaimara", "GIT_AUTHOR_EMAIL": "kaimara@localhost",
+        "GIT_COMMITTER_NAME": "Kaimara", "GIT_COMMITTER_EMAIL": "kaimara@localhost",
     ]
 
     // MARK: Snapshots
@@ -46,7 +46,7 @@ public struct CheckpointStore: Sendable {
     /// optionally seeded from the real index (for its stat cache).
     func withTemporaryIndex<T>(seedFromRealIndex: Bool, _ body: ([String: String]) throws -> T) throws -> T {
         let gitDir = try git.gitDirectory()
-        let tmp = gitDir.appendingPathComponent("cairn-\(UUID().uuidString).index")
+        let tmp = gitDir.appendingPathComponent("kaimara-\(UUID().uuidString).index")
         let fm = FileManager.default
         defer { try? fm.removeItem(at: tmp) }
         let realIndex = gitDir.appendingPathComponent("index")
@@ -82,15 +82,15 @@ public struct CheckpointStore: Sendable {
         let number = (existing.last?.number ?? 0) + 1
         let subject = label.replacingOccurrences(of: "\n", with: " ").prefix(200)
         var message = "\(subject.isEmpty ? "Checkpoint \(number)" : String(subject))\n\n"
-        if let head { message += "Cairn-Head: \(head)\n" }
-        if let idx { message += "Cairn-Index-Tree: \(idx)\n" }
+        if let head { message += "Kaimara-Head: \(head)\n" }
+        if let idx { message += "Kaimara-Index-Tree: \(idx)\n" }
         var args = ["commit-tree", tree]
         if let parent = existing.last?.oid { args += ["-p", parent] }
         let oid = try git.run(args, stdin: Data(message.utf8), env: Self.identity)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let ref = Self.refPrefix + String(number)
         // The empty old-value makes creation fail if the ref already exists.
-        try git.run(["update-ref", "-m", "cairn checkpoint", ref, oid, ""])
+        try git.run(["update-ref", "-m", "kaimara checkpoint", ref, oid, ""])
         return Checkpoint(number: number, oid: oid, tree: tree, label: String(subject), date: Date(),
                           head: head, indexTree: idx)
     }
@@ -105,8 +105,8 @@ public struct CheckpointStore: Sendable {
             guard p.count == 6, let n = Int(p[0].dropFirst(Self.refPrefix.count)) else { continue }
             var head: String?, idx: String?
             for line in p[5].split(separator: "\n") {
-                if line.hasPrefix("Cairn-Head: ") { head = String(line.dropFirst(12)) }
-                if line.hasPrefix("Cairn-Index-Tree: ") { idx = String(line.dropFirst(18)) }
+                if line.hasPrefix("Kaimara-Head: ") { head = String(line.dropFirst("Kaimara-Head: ".count)) }
+                if line.hasPrefix("Kaimara-Index-Tree: ") { idx = String(line.dropFirst("Kaimara-Index-Tree: ".count)) }
             }
             result.append(Checkpoint(number: n, oid: p[1], tree: p[2], label: p[4],
                                      date: Date(timeIntervalSince1970: TimeInterval(p[3]) ?? 0),

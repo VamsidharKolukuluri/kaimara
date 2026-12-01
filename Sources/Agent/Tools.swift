@@ -143,7 +143,7 @@ public struct RunCommandTool: AgentTool {
         name: "run_command",
         description: """
         Run a shell command (zsh) in the workspace root, e.g. to build or run tests. The user must approve each \
-        command, and sees it run in Cairn's terminal. Output (stdout and stderr together) is truncated.
+        command, and sees it run in Kaimara's terminal. Output (stdout and stderr together) is truncated.
         """,
         inputSchema: schema(["command": ["type": "string", "description": "The command line to run."]], required: ["command"]))
 

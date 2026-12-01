@@ -3,7 +3,7 @@ import Providers
 
 /// Signing in with a subscription (instead of an API key), through each
 /// vendor's own command-line tool: Claude (Claude Code), ChatGPT (Codex) and
-/// Gemini (Gemini CLI). Cairn never sees a password or token: the tool opens
+/// Gemini (Gemini CLI). Kaimara never sees a password or token: the tool opens
 /// the vendor's sign-in page in the browser (where "Continue with Google"
 /// and the like work) and keeps the session itself.
 public enum AccountService: String, CaseIterable, Sendable, Identifiable {
@@ -35,7 +35,7 @@ public enum AccountService: String, CaseIterable, Sendable, Identifiable {
         }
     }
 
-    /// Whether Cairn's agent can use it yet (the others are listed as coming).
+    /// Whether Kaimara's agent can use it yet (the others are listed as coming).
     public var agentReady: Bool { self == .claude }
 
     /// The provider entry that uses this account.
@@ -136,7 +136,7 @@ public struct AccountStatus: Equatable, Sendable {
         p.arguments = args
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = (env["PATH"].map { $0 + ":" } ?? "") + "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
-        env.merge(CairnProfile.cliEnvironment) { _, new in new }
+        env.merge(KaimaraProfile.cliEnvironment) { _, new in new }
         p.environment = env
         let out = Pipe()
         p.standardOutput = out

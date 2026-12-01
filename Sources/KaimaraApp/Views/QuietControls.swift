@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Cairn's own small controls, used instead of stock segmented pickers,
+// Kaimara's own small controls, used instead of stock segmented pickers,
 // checkboxes, pop-ups and bordered fields: faint fills from the theme, the
 // accent only for what is on, hairline edges and quick, soft transitions.
 

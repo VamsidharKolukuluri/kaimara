@@ -12,14 +12,14 @@ final class PlanStore: ObservableObject {
     enum Plan: String { case free, pro }
 
     /// Checks run on the free plan and leave the real setting alone.
-    private static let fixed = ProcessInfo.processInfo.environment["CAIRN_BENCH"] != nil
-    @Published var plan: Plan = fixed ? .free : Plan(rawValue: UserDefaults.standard.string(forKey: "cairn.plan") ?? "") ?? .free {
-        didSet { if !Self.fixed { UserDefaults.standard.set(plan.rawValue, forKey: "cairn.plan") } }
+    private static let fixed = ProcessInfo.processInfo.environment["KAIMARA_BENCH"] != nil
+    @Published var plan: Plan = fixed ? .free : Plan(rawValue: UserDefaults.standard.string(forKey: "kaimara.plan") ?? "") ?? .free {
+        didSet { if !Self.fixed { UserDefaults.standard.set(plan.rawValue, forKey: "kaimara.plan") } }
     }
     var isPro: Bool { plan == .pro }
 
     /// Sponsors, when there are any: a JSON list beside the other settings. No network is involved.
-    static var sponsorsFile: URL { CairnProfile.supportDirectory.appendingPathComponent("sponsors.json") }
+    static var sponsorsFile: URL { KaimaraProfile.supportDirectory.appendingPathComponent("sponsors.json") }
     private var turn = Int.random(in: 0..<SponsorLine.house.count)
 
     /// The line for a prompt that is starting now; nil on Pro.

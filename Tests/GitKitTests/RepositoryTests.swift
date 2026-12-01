@@ -22,7 +22,7 @@ import Testing
         let r = try TempRepo()
         let sub = r.url.appendingPathComponent("src")
         #expect(Git.discoverRoot(from: sub)?.resolvingSymlinksInPath().path == r.url.path)
-        let notRepo = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-norepo-\(UUID())")
+        let notRepo = FileManager.default.temporaryDirectory.appendingPathComponent("kaimara-norepo-\(UUID())")
         try FileManager.default.createDirectory(at: notRepo, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: notRepo) }
         #expect(Git.discoverRoot(from: notRepo) == nil)

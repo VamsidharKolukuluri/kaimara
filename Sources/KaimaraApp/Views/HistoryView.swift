@@ -49,7 +49,7 @@ final class HistoryModel: ObservableObject {
             lastPageMillis = (CFAbsoluteTimeGetCurrent() - start) * 1000
             exhausted = commits.count < Self.pageSize
             loading = false
-            if ProcessInfo.processInfo.environment["CAIRN_LATENCY"] == "1" {
+            if ProcessInfo.processInfo.environment["KAIMARA_LATENCY"] == "1" {
                 FileHandle.standardError.write(Data(String(format: "history: page of %d commits (skip %d) in %.0f ms\n", commits.count, skip, lastPageMillis).utf8))
             }
         }
@@ -93,7 +93,7 @@ struct HistoryView: View {
             HStack(spacing: 10) {
                 QuietSegments(options: [.init(true, title: "All branches"), .init(false, title: "Current branch")], selection: $model.query.allBranches)
                 QuietToggleChip(title: "Checkpoints", symbol: "square.stack.3d.up", isOn: $model.query.showCheckpoints)
-                    .help("Show Cairn's agent checkpoints (refs/cairn/*)")
+                    .help("Show Kaimara's agent checkpoints (refs/kaimara/*)")
                 Spacer()
                 QuietField(prompt: "Search message, author, hash", text: $model.search)
                     .frame(width: 240)
@@ -227,7 +227,7 @@ struct CommitText: View {
         let p = theme.palette
         HStack(spacing: 6) {
             ForEach(commit.refs.filter { $0.kind != .head }, id: \.self) { ref in
-                Text(ref.name.replacingOccurrences(of: "refs/cairn/checkpoints/", with: "checkpoint "))
+                Text(ref.name.replacingOccurrences(of: "refs/kaimara/checkpoints/", with: "checkpoint "))
                     .font(.system(size: 10.5, weight: .medium))
                     .padding(.horizontal, 6).padding(.vertical, 1.5)
                     .background(Capsule().fill(pillColor(ref).opacity(0.16)))

@@ -70,8 +70,8 @@ class Tracer:
     # ---------- process control ----------
     def run(self):
         exe = os.path.join(os.path.dirname(self.src), "prog_traced")
-        # Cairn: the compiler comes from the editor (C files are compiled as C).
-        compiler = os.environ.get("CAIRN_TRACE_CC", "clang++ -std=c++17").split()
+        # Kaimara: the compiler comes from the editor (C files are compiled as C).
+        compiler = os.environ.get("KAIMARA_TRACE_CC", "clang++ -std=c++17").split()
         cc = subprocess.run(compiler + ["-g", "-O0", "-fno-omit-frame-pointer", self.src, "-o", exe],
                             capture_output=True, text=True)
         if cc.returncode != 0:
@@ -82,7 +82,7 @@ class Tracer:
         tgt = dbg.CreateTarget(exe)
         tgt.BreakpointCreateByName("main")
         li = lldb.SBLaunchInfo(None)
-        li.SetWorkingDirectory(os.environ.get("CAIRN_TRACE_CWD") or os.path.dirname(self.src))
+        li.SetWorkingDirectory(os.environ.get("KAIMARA_TRACE_CWD") or os.path.dirname(self.src))
         li.AddOpenFileAction(0, self.stdin_path, True, False)
         err = lldb.SBError()
         self.proc = tgt.Launch(li, err)
@@ -822,7 +822,7 @@ class Tracer:
                     h["hl"] = list(range(len(h["cells"])))
             else:
                 h["hl"] = [i for i, c in enumerate(h["cells"]) if i >= len(pc[h["id"]]) or pc[h["id"]][i] != c]
-                # Cairn: a write into an element (through a pointer, a reference or an index) is said in words too.
+                # Kaimara: a write into an element (through a pointer, a reference or an index) is said in words too.
                 for i in h["hl"]:
                     if i < len(pc[h["id"]]) and h["cells"][i] != "":
                         cell_notes.append(f"<b>{esc(h.get('owner') or 'the block')}[{i}]</b> changed: {esc(pc[h['id']][i]) or 'unused'} → <b>{esc(h['cells'][i])}</b>, written in place on the heap.")

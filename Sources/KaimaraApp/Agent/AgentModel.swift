@@ -153,7 +153,7 @@ final class AgentModel: ObservableObject {
     func send(_ prompt: String) {
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isRunning else { return }
-        // Cairn's own commands; anything else starting with "/" goes to Claude Code as typed.
+        // Kaimara's own commands; anything else starting with "/" goes to Claude Code as typed.
         if text.hasPrefix("/"), runSlashCommand(text) { return }
         let cfg = config
         // Claude Code switches mode in place (plan ↔ default), as Shift-Tab does in its terminal.
@@ -166,7 +166,7 @@ final class AgentModel: ObservableObject {
                 claudeProvider = nil
                 if let cc = provider as? ClaudeCodeProvider {
                     cc.sessionID = claudeSessionID
-                    cc.permissionHandler = { [weak self] req in await self?.askPermission(req) ?? .deny(message: "Cairn closed.") }
+                    cc.permissionHandler = { [weak self] req in await self?.askPermission(req) ?? .deny(message: "Kaimara closed.") }
                     claudeProvider = cc
                 }
                 var tools = ToolRegistry()

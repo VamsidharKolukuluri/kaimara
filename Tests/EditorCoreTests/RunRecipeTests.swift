@@ -12,10 +12,10 @@ import Testing
 
     @Test func compiledLanguagesBuildIntoATemporaryFolderThenRun() {
         let c = RunRecipe.command(fileName: "hello.c")
-        #expect(c == "mkdir -p \"${TMPDIR:-/tmp}/cairn-run\" && cc -Wall -g 'hello.c' -o \"${TMPDIR:-/tmp}/cairn-run\"/'hello' && \"${TMPDIR:-/tmp}/cairn-run\"/'hello'")
+        #expect(c == "mkdir -p \"${TMPDIR:-/tmp}/kaimara-run\" && cc -Wall -g 'hello.c' -o \"${TMPDIR:-/tmp}/kaimara-run\"/'hello' && \"${TMPDIR:-/tmp}/kaimara-run\"/'hello'")
         #expect(RunRecipe.command(fileName: "a.cpp")?.contains("c++ -std=c++20") == true)
         #expect(RunRecipe.command(fileName: "a.rs")?.hasPrefix("mkdir -p") == true)
-        #expect(RunRecipe.command(fileName: "Main.java")?.hasSuffix("&& java -cp \"${TMPDIR:-/tmp}/cairn-run\"/'Main'.classes 'Main'") == true)
+        #expect(RunRecipe.command(fileName: "Main.java")?.hasSuffix("&& java -cp \"${TMPDIR:-/tmp}/kaimara-run\"/'Main'.classes 'Main'") == true)
         #expect(RunRecipe.recipe(fileName: "Main.java")?.tool == "javac")
     }
 
@@ -62,20 +62,20 @@ import Testing
             return (p.terminationStatus, String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
         }
         let dir = FileManager.default.temporaryDirectory
-        try "echo ran-$((6*7))\n".write(to: dir.appendingPathComponent("cairn-recipe.sh"), atomically: true, encoding: .utf8)
-        let ok = try sh(#require(RunRecipe.recipe(fileName: "cairn-recipe.sh")).script)
+        try "echo ran-$((6*7))\n".write(to: dir.appendingPathComponent("kaimara-recipe.sh"), atomically: true, encoding: .utf8)
+        let ok = try sh(#require(RunRecipe.recipe(fileName: "kaimara-recipe.sh")).script)
         #expect(ok.0 == 0 && ok.1.contains("ran-42"))
-        let missing = RunRecipe.Recipe(command: "no-such-tool-cairn 'x'", tool: "no-such-tool-cairn", name: "Nothing", install: "brew install nothing", managed: [])
+        let missing = RunRecipe.Recipe(command: "no-such-tool-kaimara 'x'", tool: "no-such-tool-kaimara", name: "Nothing", install: "brew install nothing", managed: [])
         let bad = try sh(missing.script)
         #expect(bad.0 == 127 && bad.1.contains("Nothing isn't installed on this Mac") && bad.1.contains("brew install nothing"))
     }
 
     /// With a stand-in for mise: a tool missing from the Mac asks to be
-    /// installed, and once Cairn has it, the command runs through it.
-    @Test func aToolCairnCanInstallIsOfferedThenUsed() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn tools \(UUID().uuidString)")
+    /// installed, and once Kaimara has it, the command runs through it.
+    @Test func aToolKaimaraCanInstallIsOfferedThenUsed() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kaimara tools \(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
-        let recipe = RunRecipe.Recipe(command: "echo \"via $CAIRN_FAKE\" 'x y'", tool: "no-such-tool-cairn", name: "Nothing",
+        let recipe = RunRecipe.Recipe(command: "echo \"via $KAIMARA_FAKE\" 'x y'", tool: "no-such-tool-kaimara", name: "Nothing",
                                       install: "brew install nothing", managed: ["nothing", "its-runtime"])
         let script = recipe.script(toolchains: dir.path)
         var r = try sh(script)
@@ -84,7 +84,7 @@ import Testing
         // "Install": a mise that marks what it ran with, and the folders mise would have made.
         try FileManager.default.createDirectory(at: dir.appendingPathComponent("mise/bin"), withIntermediateDirectories: true)
         let fake = dir.appendingPathComponent("mise/bin/mise")
-        try "#!/bin/sh\n[ \"$1\" = exec ] && [ \"$2\" = -- ] || exit 9\nshift 2\n[ \"$MISE_DATA_DIR\" = \"\(dir.path)/data\" ] || exit 8\nCAIRN_FAKE=mise exec \"$@\"\n"
+        try "#!/bin/sh\n[ \"$1\" = exec ] && [ \"$2\" = -- ] || exit 9\nshift 2\n[ \"$MISE_DATA_DIR\" = \"\(dir.path)/data\" ] || exit 8\nKAIMARA_FAKE=mise exec \"$@\"\n"
             .write(to: fake, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path)
         try FileManager.default.createDirectory(at: dir.appendingPathComponent("data/installs/nothing"), withIntermediateDirectories: true)

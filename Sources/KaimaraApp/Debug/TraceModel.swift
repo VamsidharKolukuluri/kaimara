@@ -150,12 +150,12 @@ final class TraceModel: ObservableObject {
         return t
     }
 
-    /// A JDK's `bin`: the one a terminal would use, Homebrew's (which is not on the PATH), or Cairn's own.
+    /// A JDK's `bin`: the one a terminal would use, Homebrew's (which is not on the PATH), or Kaimara's own.
     private static func findJDK() async -> String? {
         let shell = ProcessInfo.processInfo.environment["SHELL"]
         let tools = WorkspaceModel.toolchains.path
-        let probe = "if javac -version >/dev/null 2>&1; then echo \"CAIRN-JDK|$(dirname \"$(command -v javac)\")\"; fi"
-        let fallbacks = "for d in /opt/homebrew/opt/openjdk/bin /usr/local/opt/openjdk/bin \(RunRecipe.quote(tools))/data/installs/java/*/bin; do if [ -x \"$d/javac\" ]; then echo \"CAIRN-JDK|$d\"; break; fi; done"
+        let probe = "if javac -version >/dev/null 2>&1; then echo \"KAIMARA-JDK|$(dirname \"$(command -v javac)\")\"; fi"
+        let fallbacks = "for d in /opt/homebrew/opt/openjdk/bin /usr/local/opt/openjdk/bin \(RunRecipe.quote(tools))/data/installs/java/*/bin; do if [ -x \"$d/javac\" ]; then echo \"KAIMARA-JDK|$d\"; break; fi; done"
         for command in [RunRecipe.inLoginShell(probe, shell: shell), fallbacks] {
             let output = await Task.detached { () -> String in
                 let p = Process(); let pipe = Pipe()
@@ -167,7 +167,7 @@ final class TraceModel: ObservableObject {
                 return String(decoding: data, as: UTF8.self)
             }.value
             for line in output.split(whereSeparator: \.isNewline) {
-                if let r = line.range(of: "CAIRN-JDK|") { return String(line[r.upperBound...]) }
+                if let r = line.range(of: "KAIMARA-JDK|") { return String(line[r.upperBound...]) }
             }
         }
         return nil
@@ -267,7 +267,7 @@ final class TraceWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         // The handler must be in the configuration before the view copies it.
         let relay = WeakHandler()
         let config = WKWebViewConfiguration()
-        config.userContentController.add(relay, name: "cairn")
+        config.userContentController.add(relay, name: "kaimara")
         view = WKWebView(frame: .zero, configuration: config)
         super.init()
         relay.target = self
@@ -302,14 +302,14 @@ final class TraceWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
 
     func load(_ trace: Trace, step: Int) {
         whenReady { [view] in
-            view.callAsyncJavaScript("return cairnLoad(trace, step)", arguments: ["trace": trace.json, "step": step], in: nil, in: .page) { _ in }
+            view.callAsyncJavaScript("return kaimaraLoad(trace, step)", arguments: ["trace": trace.json, "step": step], in: nil, in: .page) { _ in }
         }
     }
 
-    func go(_ step: Int) { whenReady { [view] in view.evaluateJavaScript("cairnGo(\(step))") } }
+    func go(_ step: Int) { whenReady { [view] in view.evaluateJavaScript("kaimaraGo(\(step))") } }
 
     func showEmpty(_ text: String) {
-        whenReady { [view] in view.callAsyncJavaScript("cairnEmpty(text)", arguments: ["text": text], in: nil, in: .page) { _ in } }
+        whenReady { [view] in view.callAsyncJavaScript("kaimaraEmpty(text)", arguments: ["text": text], in: nil, in: .page) { _ in } }
     }
 
     func apply(_ p: Palette) {
@@ -328,7 +328,7 @@ final class TraceWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             "--frame": css(p.text, dark ? 0.06 : 0.045), "--heap": css(p.accent, dark ? 0.09 : 0.07),
         ]
         whenReady { [view] in
-            view.callAsyncJavaScript("cairnTheme(vars, dark)", arguments: ["vars": vars, "dark": dark], in: nil, in: .page) { _ in }
+            view.callAsyncJavaScript("kaimaraTheme(vars, dark)", arguments: ["vars": vars, "dark": dark], in: nil, in: .page) { _ in }
         }
     }
 

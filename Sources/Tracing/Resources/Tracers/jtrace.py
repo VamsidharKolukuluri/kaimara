@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 JDK = os.environ.get("CODETRACE_JDK", "/opt/homebrew/opt/openjdk/bin")
 JAVAC, JAVA = os.path.join(JDK, "javac"), os.path.join(JDK, "java")
 TRACER_SRC = os.path.join(HERE, "java", "JavaTracer.java")
-TRACER_BIN = os.environ.get("CAIRN_TRACE_BUILD") or os.path.join(HERE, "java", "build")  # Cairn: the app bundle is read-only
+TRACER_BIN = os.environ.get("KAIMARA_TRACE_BUILD") or os.path.join(HERE, "java", "build")  # Kaimara: the app bundle is read-only
 
 
 def fail(stage, msg):

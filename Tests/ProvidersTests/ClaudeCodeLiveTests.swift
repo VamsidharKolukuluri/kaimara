@@ -2,11 +2,11 @@ import Foundation
 import Testing
 @testable import Providers
 
-/// Runs the real `claude` (Haiku, a scratch folder) when CAIRN_LIVE_CLAUDE=1:
+/// Runs the real `claude` (Haiku, a scratch folder) when KAIMARA_LIVE_CLAUDE=1:
 /// one session, a permission prompt answered by the host, a second message
 /// in the same process, and an interrupt. Skipped otherwise (it uses the
 /// signed-in account).
-@Suite(.enabled(if: ProcessInfo.processInfo.environment["CAIRN_LIVE_CLAUDE"] == "1"))
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["KAIMARA_LIVE_CLAUDE"] == "1"))
 struct ClaudeCodeLiveTests {
     @Test func sessionWithPermissionAndInterrupt() async throws {
         let exe = try #require(ClaudeCodeProvider.locate())

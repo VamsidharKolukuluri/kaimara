@@ -64,7 +64,7 @@ public enum InlineEdit {
 
     /// Marks the system prompt, so the offline demo provider can tell an
     /// inline edit from an agent turn.
-    public static let marker = "[cairn-inline-edit]"
+    public static let marker = "[kaimara-inline-edit]"
 
     public static let systemPrompt = """
     \(marker)
@@ -279,6 +279,6 @@ public enum InlineEdit {
             }
         }
         let indent = String(target.prefix { $0 == " " || $0 == "\t" })
-        return indent + comment("Cairn demo: " + instruction.trimmingCharacters(in: .whitespacesAndNewlines)) + "\n" + target
+        return indent + comment("Kaimara demo: " + instruction.trimmingCharacters(in: .whitespacesAndNewlines)) + "\n" + target
     }
 }

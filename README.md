@@ -1,4 +1,8 @@
-# Cairn
+# Kaimara
+
+*Kaimara* (ಕೈಮರ) is the Kannada word for the signpost at a crossroads that
+points the way; by extension, someone or something that guides. Until
+December 2026 this project was called Cairn.
 
 A small, quiet, native macOS code editor with Git built in and a
 bring-your-own-provider AI agent whose every turn leaves a **git checkpoint**
@@ -16,11 +20,11 @@ you can rewind to.
 ## Why
 
 Most AI editors let an agent rewrite your files and leave you to sort out the
-result. Cairn treats the working tree as something to protect:
+result. Kaimara treats the working tree as something to protect:
 
-- **Every agent turn starts with a checkpoint.** Before a turn runs, Cairn
+- **Every agent turn starts with a checkpoint.** Before a turn runs, Kaimara
   snapshots the whole working tree (tracked, modified and untracked files) as a
-  commit on a hidden ref, `refs/cairn/checkpoints/<n>`, written through a
+  commit on a hidden ref, `refs/kaimara/checkpoints/<n>`, written through a
   *temporary* index. Your index, HEAD, branches and stash are never touched.
 - **Edits are reviewed per hunk.** After a turn, its changes are diffed against
   the checkpoint; you keep or revert each hunk.
@@ -42,7 +46,7 @@ find bar; go to line; undo; save; auto-indent; tabs; file tree that loads
 folders on expand; files changed on disk (by the agent or git) reload in place
 with a brief warm highlight on the changed lines, unless you have unsaved edits.
 
-**The caret** — drawn by Cairn on Core Animation, not by AppKit. The
+**The caret** — drawn by Kaimara on Core Animation, not by AppKit. The
 `NSTextView` insertion point and its timer are suppressed; a `CALayer` overlay
 is positioned from TextKit 2's text segments. The timing rules live in a
 unit-tested model (`EditorCore/CaretTiming.swift`):
@@ -63,13 +67,13 @@ is no polling timer.
 **History graph** — commit graph with coloured lanes, merge/fork curves, HEAD
 marker and ref pills; pages of 400 commits loaded as you scroll; commit details
 with changed files that open as diffs; search by message, author or hash;
-all branches vs current; Cairn's checkpoint refs hidden unless you ask; context
+all branches vs current; Kaimara's checkpoint refs hidden unless you ask; context
 menu with Copy Hash, Create Branch Here, Check Out (asks first if the tree is
 dirty).
 
 **Agent panel** — provider and model picker, streaming text (coalesced to
 ≤ 30 UI updates/s), tool-call cards, per-hunk review cards, an approval card
-before `run_command`, the checkpoint "cairn" (one small stone per checkpoint;
+before `run_command`, the checkpoint stack (one small stone per checkpoint;
 click one to rewind), and a token / cost meter (configurable price table).
 Tools: `list_files`, `read_file`, `search_text`, `propose_edit` (exact
 old/new string replacement), `run_command` (needs approval).
@@ -107,7 +111,7 @@ mention. **/** lists commands: `/new`, `/agent`, `/plan`, `/ask`,
 `/model <name>`, `/review`, `/terminal`. Replies render Markdown (headings,
 lists, inline code) and code blocks have **Copy** and **Insert** (at the
 cursor, one undo step). Go to Line moved to ⌃G. Conversations are saved per
-project after every turn (Application Support/Cairn/conversations, newest
+project after every turn (Application Support/Kaimara/conversations, newest
 100); the clock in the panel header lists them to resume or delete, and
 `/history` reopens the latest. Switching provider mid-conversation keeps the
 history.
@@ -137,7 +141,7 @@ from the editor's palette: the 16 ANSI colours are picked from the theme's
 own hues), ⌃` again hides it and gives focus back to the editor; ⌃⇧` opens
 another shell. Drag the top edge to resize. When the agent wants to run a
 command you approve it in the panel (or *Always* for that exact command,
-until Cairn quits), and it runs in an **Agent** tab in plain view: in a real
+until Kaimara quits), and it runs in an **Agent** tab in plain view: in a real
 pseudo-terminal, so colours and prompts work, and you can type into it or
 stop it. The model gets the exit status and the output as plain text
 (escape codes removed, progress bars collapsed to their last state). Pagers
@@ -172,13 +176,13 @@ awk, Tcl, and any file with a `#!` line.
 language is missing, the tab says so and the Run button becomes *Install
 Python* (or Node.js, Java, Go, Rust, Zig, Kotlin, Scala, Groovy, Julia, Lua,
 Dart, Crystal, Nim, PowerShell): one click downloads it into
-`~/Library/Application Support/Cairn/toolchains` and runs the file. No
+`~/Library/Application Support/Kaimara/toolchains` and runs the file. No
 administrator password, nothing added to your PATH or shell profile, and a
 language you install yourself later takes precedence. The downloads are done
-by [mise](https://mise.jdx.dev), which Cairn fetches the first time (about
+by [mise](https://mise.jdx.dev), which Kaimara fetches the first time (about
 20 MB). *Settings › Languages* lists them with their versions, installs any of
 them ahead of time, removes them, and keeps them current: about once a week
-Cairn looks for new releases and installs them (switch *Weekly* off to do it
+Kaimara looks for new releases and installs them (switch *Weekly* off to do it
 yourself with *Check Now*). An installed language's version is a menu: follow
 the newest release, or stay on one release line (Python 3.12, Java 21) and
 get only that line's fixes. C, C++, Objective-C and Swift come from Apple's Command Line Tools:
@@ -206,7 +210,7 @@ their line) and Java (JDI). The tracers and the diagram are
 
 **Debugger** — the panel's *Live* mode. Click beside a line number for a breakpoint (a dot in the
 margin; it stays with its line as you edit above it), then F5 or Start in the
-Debug panel (the ladybird in the tab bar, ⇧⌘D). Cairn builds the file with
+Debug panel (the ladybird in the tab bar, ⇧⌘D). Kaimara builds the file with
 debug information and runs it; when it stops, the line is washed in the
 editor with a pointer in the margin, and the panel shows the call stack and
 the variables of the frame you pick. Structures and collections open in
@@ -226,7 +230,7 @@ prepared before it starts; leave it empty and a field in the panel takes lines
 while the program runs, with *End* for "no more input".
 The program's output is in a **Debug** tab of the terminal. C, C++,
 Objective-C, Swift and Rust run under LLDB, which comes with Apple's tools;
-Python under debugpy, which Cairn fetches into its own folder the first time.
+Python under debugpy, which Kaimara fetches into its own folder the first time.
 Both speak the Debug Adapter Protocol, so other languages are a matter of
 adding their adapter.
 
@@ -272,10 +276,10 @@ PDFs and code files have no Export button.
 
 **Free and Pro (a preview)** — Pro is not for sale yet; *Settings › Plan*
 switches between the two so both can be tried. On Free, one still line sits
-under the agent's working status: a tip about Cairn, or a sponsor's message
+under the agent's working status: a tip about Kaimara, or a sponsor's message
 with a link, a new one each prompt. It is picked in rotation without looking
 at your code or prompts, and nothing is sent anywhere for it; sponsors, when
-there are any, come from `sponsors.json` in Cairn's settings folder (a list of
+there are any, come from `sponsors.json` in Kaimara's settings folder (a list of
 `{"kind": "sponsored", "text": …, "link": …}`). On Pro there is no such line.
 The conversation's total in the agent panel's header opens the usage meter:
 tokens read and written and the cost for everyone; on Pro also how full the
@@ -285,11 +289,11 @@ water and electricity.
 **LaTeX** — `.tex` files open with the source beside a live PDF preview,
 built with Tectonic (or latexmk / pdfLaTeX, whichever is installed) a moment
 after typing stops and on save, from the editor's text, saved or not. Builds
-go to `~/Library/Caches/Cairn/latex`, never next to your files; `\input` and
+go to `~/Library/Caches/Kaimara/latex`, never next to your files; `\input` and
 images resolve from the file's folder. Errors are listed under the preview
 with their line, and a click jumps there. The reading position survives
 rebuilds. LaTeX source is coloured (commands, environments, math, comments)
-and Export writes a fresh build. Without an engine, Cairn says how to get one
+and Export writes a fresh build. Without an engine, Kaimara says how to get one
 (`brew install tectonic`).
 
 **Files and tabs** — **+** and a folder button next to the project name (and
@@ -303,7 +307,7 @@ from the terminal too.
 a line, `>` for commands only. ⌘P opens files, ⇧⌘P commands.
 
 **Markdown** — editor with Markdown colouring and a live native preview (no
-WebView): swift-markdown parses, Cairn renders to an attributed string
+WebView): swift-markdown parses, Kaimara renders to an attributed string
 (headings, emphasis, links, lists, task lists, quotes, fenced code with the
 same syntax colours, tables, rules, images relative to the file). The preview
 re-renders off the main thread 120 ms after typing pauses. Editor / split /
@@ -320,7 +324,7 @@ bundle id), otherwise "Open in Preview".
 
 **Themes** — data files (JSON) with UI tokens, syntax colours, graph lane
 colours and optional effects. One theme for Light and one for Dark, following
-the system. Paper and Dusk are Cairn's own; ported: Synthwave '84 (with an
+the system. Paper and Dusk are Kaimara's own; ported: Synthwave '84 (with an
 optional, off-by-default neon glow), Nord, Rosé Pine, Rosé Pine Dawn, Gruvbox
 Dark, Catppuccin Mocha and Latte, Solarized Dark and Light. Credits and
 licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
@@ -328,7 +332,7 @@ licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 ## Screenshots
 
 All captured from the running app with `screencapture -l` (window only) by
-its `CAIRN_SHOTS` mode, on a small demo repository.
+its `KAIMARA_SHOTS` mode, on a small demo repository.
 
 | | Light (Paper) | Dark (Dusk) |
 |---|---|---|
@@ -352,7 +356,7 @@ photo is restored from the original render):
 Requires macOS 14+ and Xcode (for the SwiftUI/AppKit SDK).
 
 ```sh
-Scripts/build-app.sh --open      # builds build/Cairn.app (release) and opens it
+Scripts/build-app.sh --open      # builds build/Kaimara.app (release) and opens it
 swift test                        # all unit tests, no network
 ```
 
@@ -369,7 +373,7 @@ offers to connect a model when the chosen one isn't ready (signed out, or no
 key).
 
 **Sign in with your plan** — use a subscription you already have, through the
-vendor's own CLI, so Cairn never handles a password or token. *Sign In…* runs
+vendor's own CLI, so Kaimara never handles a password or token. *Sign In…* runs
 the tool's browser sign-in (for Claude, `claude auth login`) in a small
 window: the vendor's page opens in your browser, where Google, email or SSO
 work; if the page shows a code, paste it into the window. Status comes from
@@ -378,7 +382,7 @@ missing, *Install…* runs its installer. Claude works today; ChatGPT (Codex)
 and Gemini (Gemini CLI) are listed as coming next.
 
 **API keys** are stored in the login Keychain under the service
-`dev.cairn.api-keys`.
+`dev.kaimara.api-keys`.
 
 | Provider | Needs | Notes |
 |---|---|---|
@@ -389,7 +393,7 @@ and Gemini (Gemini CLI) are listed as coming next.
 | Ollama, LM Studio | nothing (on this Mac) | `http://localhost:11434/v1`, `http://localhost:1234/v1` |
 | Offline demo | nothing | deterministic; drives the real tool loop (lists, reads, edits a Markdown file) so you can try review and rewind offline |
 
-**Claude in Cairn works like Claude Code in the terminal** — Cairn keeps one
+**Claude in Kaimara works like Claude Code in the terminal** — Kaimara keeps one
 `claude -p --input-format stream-json --output-format stream-json
 --permission-prompt-tool stdio` process per conversation and talks to it
 both ways, as the VS Code extension does:
@@ -400,7 +404,7 @@ both ways, as the VS Code extension does:
   "✻ Thinking" with whatever thinking the model shares.
 - A status line says what is actually happening, not a random verb:
   "Running a command… (12s · ↓ 1.2k tokens · esc to interrupt)".
-- Permission questions come to Cairn: "Make this edit to src/a.swift?" with
+- Permission questions come to Kaimara: "Make this edit to src/a.swift?" with
   the diff, or "Run this command?", answered with 1 *Yes*, 2 *Yes, and don't
   ask again* (Claude Code's own suggestion: all edits this session, or a rule
   such as `Bash(npm test)`), or 3 *No, and tell Claude what to do differently*.
@@ -414,21 +418,21 @@ both ways, as the VS Code extension does:
   resumes its own session (`--resume`). Every turn still gets a checkpoint
   and the review card.
 
-`CAIRN_LIVE_CLAUDE=1 swift test --filter ClaudeCodeLive` checks this against
+`KAIMARA_LIVE_CLAUDE=1 swift test --filter ClaudeCodeLive` checks this against
 the real `claude` (Haiku, a scratch folder): a permission prompt, a second
 message in the same session, and an interrupt.
 
-**A fresh profile** — `Scripts/fresh-app.sh` opens "Cairn (fresh)", a copy of
+**A fresh profile** — `Scripts/fresh-app.sh` opens "Kaimara (fresh)", a copy of
 the built app with its own bundle id: separate settings, keys (Keychain
-service `dev.cairn.api-keys.fresh`), conversations and CLI sign-ins
+service `dev.kaimara.api-keys.fresh`), conversations and CLI sign-ins
 (`CLAUDE_CONFIG_DIR` and `CODEX_HOME` under its own Application Support
 folder). Each run wipes them, so it starts as a new install would: no folder
-open, nothing signed in. The everyday Cairn is not touched.
+open, nothing signed in. The everyday Kaimara is not touched.
 
 ## Architecture
 
 ```
-CairnApp  (SwiftUI shell + AppKit editor, PDFKit)          Sources/CairnApp
+KaimaraApp  (SwiftUI shell + AppKit editor, PDFKit)          Sources/KaimaraApp
   ├─ EditorCore      line index, incremental tree-sitter highlighter,
   │                  caret timing model, fuzzy matcher, run recipes
   ├─ Debugger        Debug Adapter Protocol client and session
@@ -535,13 +539,13 @@ matches in the open file; and a file written from outside the app appears in the
 tree and goes when deleted; and Run: a script's output and exit status in the
 Run tab, unsaved edits saved first, Stop; and Debug: a C program stopped at a
 breakpoint set in the margin, its stack and variables, a step, its output, a
-build error explained (with `CAIRN_BENCH_PYTHON=1`, a Python script too); and
+build error explained (with `KAIMARA_BENCH_PYTHON=1`, a Python script too); and
 Trace: a Python run recorded, its line marked, two frames and a shared list
 drawn with arrows, a step back, a jump to a line, a live re-trace after an
 edit, a compile error, and C under LLDB; and the editing commands. All 154
 steps pass.
-`CAIRN_BENCH_ONLY=run-debug` runs just the Run, Debug and Trace steps, which
-send no keystrokes; `CAIRN_BENCH_ONLY=languages` (with `CAIRN_TOOLCHAINS` set
+`KAIMARA_BENCH_ONLY=run-debug` runs just the Run, Debug and Trace steps, which
+send no keystrokes; `KAIMARA_BENCH_ONLY=languages` (with `KAIMARA_TOOLCHAINS` set
 to a scratch folder) installs a language, runs a file with it and removes it. It brings the app to the front and types
 into it, so leave the machine alone while it runs.
 
@@ -595,7 +599,7 @@ Reproduce:
 
 ```sh
 Scripts/build-app.sh
-CAIRN_HISTORY_REPO=/path/to/big.git Scripts/measure.sh /path/to/workspace relative/file.py
+KAIMARA_HISTORY_REPO=/path/to/big.git Scripts/measure.sh /path/to/workspace relative/file.py
 Scripts/check-flows.sh
 ```
 
@@ -632,18 +636,18 @@ Scripts/check-flows.sh
   timeout) after you approve it; there is no sandbox beyond that approval.
 - SwiftTerm is pinned to 1.11.2, the last release without Metal shaders
   (newer ones need Xcode's optional Metal toolchain to build).
-- Languages Cairn installs come as the latest release, fetched by mise from
+- Languages Kaimara installs come as the latest release, fetched by mise from
   each language's own distribution, and follow new releases (a weekly update
   can move one to its next major version) unless you pick a release line for
   it in Settings. One version of a language at a time, for the whole Mac
   user, not per project.
   Rust, Nim and Crystal still need Apple's Command Line Tools to link.
   Haskell, OCaml, R, Fortran, D, Erlang/Elixir, Clojure, PHP and C# scripts
-  are not installed by Cairn.
+  are not installed by Kaimara.
 - Trace is for single-file programs that finish: up to 1,000 steps and 60
   seconds, one statement per line reads best, and the traced program cannot
   be typed into while it runs (give its input beforehand). Java traces need a
-  JDK. The diagram is a web view; everything else in Cairn is native.
+  JDK. The diagram is a web view; everything else in Kaimara is native.
 - The debugger debugs one file at a time (no projects, launch configurations
   or arguments yet). The program's keyboard input is given beforehand in the
   Input box; it cannot be typed while the program runs. There are no conditional breakpoints, watch list or values shown inline in the

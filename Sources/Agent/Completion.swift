@@ -6,7 +6,7 @@ import Providers
 /// there as is.
 public enum Completion {
     /// Prefixes the system prompt so the demo provider can recognise the request.
-    public static let marker = "[cairn-autocomplete]"
+    public static let marker = "[kaimara-autocomplete]"
     /// A suggestion longer than this is cut (the rest rarely gets accepted).
     public static let maxLines = 8
 

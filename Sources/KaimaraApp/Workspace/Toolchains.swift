@@ -2,9 +2,9 @@ import EditorCore
 import Foundation
 import SwiftUI
 
-/// The languages Cairn has installed into its own folder: what is there,
+/// The languages Kaimara has installed into its own folder: what is there,
 /// what is newer, and installing, updating or removing them. Everything
-/// runs Cairn's own copy of mise against that folder only.
+/// runs Kaimara's own copy of mise against that folder only.
 @MainActor
 final class Toolchains: ObservableObject {
     static let shared = Toolchains()
@@ -13,7 +13,7 @@ final class Toolchains: ObservableObject {
         let id: String        // the name in the mise registry
         let name: String
         let requires: [String]
-        var version: String?  // installed by Cairn
+        var version: String?  // installed by Kaimara
         var latest: String?   // a newer release, when there is one
         /// The release line it is kept on ("3.12"); nil follows the newest release.
         var line: String?
@@ -28,7 +28,7 @@ final class Toolchains: ObservableObject {
     @Published private(set) var note: String?
     @Published private(set) var noteIsProblem = false
     @Published private(set) var lastChecked: Date? = UserDefaults.standard.object(forKey: "toolchains.checked") as? Date
-    /// Install new releases of the languages Cairn manages, about once a week.
+    /// Install new releases of the languages Kaimara manages, about once a week.
     @Published var autoUpdate: Bool = UserDefaults.standard.object(forKey: "toolchains.auto") as? Bool ?? true {
         didSet { UserDefaults.standard.set(autoUpdate, forKey: "toolchains.auto") }
     }
@@ -157,7 +157,7 @@ final class Toolchains: ObservableObject {
         else { say("\(language.name) could not be removed: " + lastLine(out.errors), problem: true) }
     }
 
-    /// At launch: about once a week, look for new releases of what Cairn
+    /// At launch: about once a week, look for new releases of what Kaimara
     /// installed, and install them when that is switched on. Quiet unless something changes.
     func weeklyCheck() {
         guard hasInstaller else { return }
@@ -206,7 +206,7 @@ final class Toolchains: ObservableObject {
     }
 }
 
-/// Settings › Languages: what Cairn installed, with install, update and remove.
+/// Settings › Languages: what Kaimara installed, with install, update and remove.
 struct LanguagesSettings: View {
     @ObservedObject var tools = Toolchains.shared
     @EnvironmentObject var theme: ThemeStore
@@ -279,7 +279,7 @@ private struct LanguageRow: View {
                 QuietButton(title: "Install") { Task { await tools.install(language.id) } }
             } else {
                 if language.latest != nil { QuietButton(title: "Update") { Task { await tools.update(language.id) } } }
-                QuietButton(symbol: "trash", help: "Remove \(language.name) from Cairn's folder") { Task { await tools.remove(language.id) } }
+                QuietButton(symbol: "trash", help: "Remove \(language.name) from Kaimara's folder") { Task { await tools.remove(language.id) } }
                     .opacity(hover ? 1 : 0.35)
             }
         }

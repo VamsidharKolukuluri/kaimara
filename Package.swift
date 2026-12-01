@@ -3,7 +3,7 @@ import PackageDescription
 
 // One package, layered targets:
 //
-//   CairnApp (executable, SwiftUI + AppKit; SwiftTerm for the terminal panel)
+//   KaimaraApp (executable, SwiftUI + AppKit; SwiftTerm for the terminal panel)
 //     -> Agent       tool loop, workspace tools, review, cost meter
 //          -> Providers   ChatProvider + Anthropic / OpenAI-compatible / Gemini / Claude Code
 //          -> GitKit      git CLI wrapper, porcelain v2 parsing, hidden-ref checkpoints
@@ -14,10 +14,10 @@ import PackageDescription
 //
 // Every library target is covered by `swift test`; the app target stays thin.
 let package = Package(
-    name: "Cairn",
+    name: "Kaimara",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "Cairn", targets: ["CairnApp"]),
+        .executable(name: "Kaimara", targets: ["KaimaraApp"]),
         .library(name: "EditorCore", targets: ["EditorCore"]),
         .library(name: "GitKit", targets: ["GitKit"]),
         .library(name: "Providers", targets: ["Providers"]),
@@ -82,7 +82,7 @@ let package = Package(
         .target(name: "Tracing", resources: [.copy("Resources/Tracers"), .copy("Resources/viewer.html")]),
         .target(name: "Agent", dependencies: ["GitKit", "Providers"]),
         .executableTarget(
-            name: "CairnApp",
+            name: "KaimaraApp",
             dependencies: ["EditorCore", "GitKit", "Providers", "Agent", "Themes", "MarkdownRender", "PDFTone", "Typeset", "Debugger", "Tracing",
                            .product(name: "SwiftTerm", package: "SwiftTerm")],
             swiftSettings: [.swiftLanguageMode(.v5)]

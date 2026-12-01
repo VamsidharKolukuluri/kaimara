@@ -89,7 +89,7 @@ private func lanes(_ rows: some Collection<GraphRow>) -> [Int] { rows.map(\.lane
     }
 
     @Test func decorations() {
-        let labels = Git.parseDecorations("HEAD -> refs/heads/main, refs/remotes/origin/main, refs/remotes/origin/HEAD, tag: refs/tags/v1.0, refs/cairn/checkpoints/3")
+        let labels = Git.parseDecorations("HEAD -> refs/heads/main, refs/remotes/origin/main, refs/remotes/origin/HEAD, tag: refs/tags/v1.0, refs/kaimara/checkpoints/3")
         #expect(labels == [RefLabel(kind: .head, name: "HEAD"), RefLabel(kind: .branch, name: "main"),
                            RefLabel(kind: .remote, name: "origin/main"), RefLabel(kind: .tag, name: "v1.0"),
                            RefLabel(kind: .checkpoint, name: "#3")])

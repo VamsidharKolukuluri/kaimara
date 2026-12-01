@@ -73,7 +73,7 @@ public enum UsageFacts {
 }
 
 /// One line shown under the working status on the free plan: a tip about
-/// Cairn, or a sponsor's message. Chosen without looking at anything the
+/// Kaimara, or a sponsor's message. Chosen without looking at anything the
 /// user wrote: nothing about their code or prompts leaves the app for it.
 public struct SponsorLine: Sendable, Equatable, Codable {
     public enum Kind: String, Sendable, Codable { case tip, sponsored }
@@ -86,7 +86,7 @@ public struct SponsorLine: Sendable, Equatable, Codable {
 
     public var label: String { kind == .tip ? "Tip" : "Sponsored" }
 
-    /// Cairn's own lines, shown until there are sponsors.
+    /// Kaimara's own lines, shown until there are sponsors.
     public static let house: [SponsorLine] = [
         .init(kind: .tip, text: "⇧⌘T traces the file: every step, forwards and backwards."),
         .init(kind: .tip, text: "Right-click beside a line number for a breakpoint that waits for a condition."),
@@ -94,7 +94,7 @@ public struct SponsorLine: Sendable, Equatable, Codable {
         .init(kind: .tip, text: "⌥↑ and ⌥↓ move the line; ⇧⌥↓ duplicates it."),
         .init(kind: .tip, text: "@ in the prompt attaches a file to your question."),
         .init(kind: .tip, text: "Esc stops the turn; every edit can be reviewed and rewound."),
-        .init(kind: .tip, text: "Cairn Pro puts the usual status back here, and adds the usage meter."),
+        .init(kind: .tip, text: "Kaimara Pro puts the usual status back here, and adds the usage meter."),
     ]
 
     /// The lines to rotate through: sponsors from `file` when it holds any

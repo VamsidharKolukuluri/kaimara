@@ -112,7 +112,7 @@ public actor AgentSession {
 
     public var systemPrompt: String {
         """
-        You are Cairn's coding agent, working inside the user's project at \(workspace.root.path).
+        You are Kaimara's coding agent, working inside the user's project at \(workspace.root.path).
         Use the tools to inspect files before changing them. Make changes only with propose_edit, \
         using an exact, unique old_string copied from read_file output without the line-number prefix. \
         A <context> block before the user's message says which file, lines and tabs they are looking at \

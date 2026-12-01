@@ -57,7 +57,7 @@ private let lldbAdapter = DebugAdapters.lldb()
     """
 
     private func build() throws -> (dir: URL, source: String, program: String) {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-debug-\(UUID().uuidString)").resolvingSymlinksInPath()
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kaimara-debug-\(UUID().uuidString)").resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let src = dir.appendingPathComponent("demo.c")
         try Self.source.write(to: src, atomically: true, encoding: .utf8)
@@ -126,7 +126,7 @@ private let lldbAdapter = DebugAdapters.lldb()
     }
 
     @Test(.enabled(if: lldbAdapter != nil)) func theProgramReadsItsInputFromAFile() async throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-debug-\(UUID().uuidString)").resolvingSymlinksInPath()
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kaimara-debug-\(UUID().uuidString)").resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let src = dir.appendingPathComponent("echo.c")
@@ -155,7 +155,7 @@ private let lldbAdapter = DebugAdapters.lldb()
     }
 
     @Test(.enabled(if: lldbAdapter != nil)) func stoppingEndsARunningProgram() async throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-debug-\(UUID().uuidString)").resolvingSymlinksInPath()
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kaimara-debug-\(UUID().uuidString)").resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let src = dir.appendingPathComponent("spin.c")
@@ -216,7 +216,7 @@ private let lldbAdapter = DebugAdapters.lldb()
     }
 
     @Test(.enabled(if: lldbAdapter != nil)) func aConditionStopsOnlyWhenItHoldsAndWatchesFollow() async throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-debug-\(UUID().uuidString)").resolvingSymlinksInPath()
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kaimara-debug-\(UUID().uuidString)").resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let src = dir.appendingPathComponent("loop.c")

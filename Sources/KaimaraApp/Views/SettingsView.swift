@@ -4,7 +4,7 @@ import Providers
 import SwiftUI
 import Themes
 
-/// One short page, in Cairn's own controls: how the agent reaches a model
+/// One short page, in Kaimara's own controls: how the agent reaches a model
 /// (signing in with a plan, or API keys), then appearance and the editor.
 struct SettingsView: View {
     @EnvironmentObject var app: AppModel
@@ -16,12 +16,12 @@ struct SettingsView: View {
         let p = theme.palette
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                if let profile = CairnProfile.name {
+                if let profile = KaimaraProfile.name {
                     Text("Profile “\(profile)”: separate settings, keys and sign-ins.")
                         .font(.system(size: 11)).foregroundStyle(p.dim)
                 }
                 section("Sign in with your plan",
-                        note: "Use a subscription you already have. Sign-in happens in your browser (Google, email or SSO); the vendor's own tool keeps the session, Cairn never sees a password.") {
+                        note: "Use a subscription you already have. Sign-in happens in your browser (Google, email or SSO); the vendor's own tool keeps the session, Kaimara never sees a password.") {
                     VStack(spacing: 2) {
                         ForEach(AccountService.allCases) { AccountRow(service: $0) }
                     }
@@ -31,10 +31,10 @@ struct SettingsView: View {
                         ForEach(ProviderConfig.defaults.filter { $0.group == .apiKey }) { APIKeyRow(config: $0) }
                     }
                 }
-                section("Languages", note: "Run uses what your Mac already has. These are the languages Cairn can download itself when one is missing: they go into Cairn's own folder (Application Support › Cairn › toolchains), need no administrator password and change nothing else. C, C++ and Swift come with Apple's Command Line Tools.") {
+                section("Languages", note: "Run uses what your Mac already has. These are the languages Kaimara can download itself when one is missing: they go into Kaimara's own folder (Application Support › Kaimara › toolchains), need no administrator password and change nothing else. C, C++ and Swift come with Apple's Command Line Tools.") {
                     LanguagesSettings()
                 }
-                section("Plan", note: "Cairn Pro is not for sale yet; this switch lets you see both. Free shows one line (a tip, later a sponsor) while the agent works. It is chosen without looking at your code or prompts, and nothing is sent anywhere for it. Pro shows no such line and opens the full usage meter.") {
+                section("Plan", note: "Kaimara Pro is not for sale yet; this switch lets you see both. Free shows one line (a tip, later a sponsor) while the agent works. It is chosen without looking at your code or prompts, and nothing is sent anywhere for it. Pro shows no such line and opens the full usage meter.") {
                     row("This Mac is on") {
                         QuietSegments(options: [.init(PlanStore.Plan.free, title: "Free"), .init(.pro, title: "Pro")], selection: $plan.plan)
                     }

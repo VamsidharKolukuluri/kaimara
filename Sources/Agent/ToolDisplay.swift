@@ -10,7 +10,7 @@ import Providers
 ///     ⏺ Update(Sources/App.swift)
 ///       ⎿  Updated Sources/App.swift with 2 additions and 1 removal
 ///
-/// Covers Claude Code's tools and Cairn's own (read_file, run_command…).
+/// Covers Claude Code's tools and Kaimara's own (read_file, run_command…).
 public struct ToolDisplay: Equatable, Sendable {
     /// "Bash", "Read", "Update", "Write", "Search", "Task", "Update Todos"…
     public var title: String
@@ -78,7 +78,7 @@ public struct ToolDisplay: Equatable, Sendable {
         switch call.name {
         case "Bash", "run_command":
             var body = text
-            // Cairn's run_command: "exit status: N\noutput:\n…"
+            // Kaimara's run_command: "exit status: N\noutput:\n…"
             if call.name == "run_command", let r = body.range(of: "output:\n") { body = String(body[r.upperBound...]) }
             let l = lines(body)
             if l.isEmpty || body == "(no output)" { return ("(No content)", [], 0) }

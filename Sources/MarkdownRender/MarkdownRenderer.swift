@@ -23,8 +23,8 @@ public struct MarkdownStyle {
 
 /// Custom attribute marking a task-list checkbox (value: Bool, checked).
 public extension NSAttributedString.Key {
-    static let cairnTask = NSAttributedString.Key("cairn.task")
-    static let cairnBlock = NSAttributedString.Key("cairn.block")
+    static let kaimaraTask = NSAttributedString.Key("kaimara.task")
+    static let kaimaraBlock = NSAttributedString.Key("kaimara.block")
 }
 
 /// Renders Markdown (CommonMark + GFM) to an attributed string for a TextKit
@@ -89,11 +89,11 @@ public struct MarkdownRenderer {
             var a = baseAttributes(ctx)
             a[.font] = headingFont(h.level)
             a[.paragraphStyle] = paragraph(ctx, before: h.level <= 2 ? 14 : 8, after: 8, lineHeight: 1.2)
-            a[.cairnBlock] = "h\(h.level)"
+            a[.kaimaraBlock] = "h\(h.level)"
             renderInlines(h.children, into: out, attributes: a)
         case let p as Paragraph:
             var a = baseAttributes(ctx)
-            a[.cairnBlock] = "p"
+            a[.kaimaraBlock] = "p"
             renderInlines(p.children, into: out, attributes: a)
         case let code as CodeBlock:
             renderCode(code, into: out, context: ctx)
@@ -111,7 +111,7 @@ public struct MarkdownRenderer {
         case is ThematicBreak:
             var a = baseAttributes(ctx)
             a[.foregroundColor] = style.secondary.withAlphaComponent(0.5)
-            a[.cairnBlock] = "hr"
+            a[.kaimaraBlock] = "hr"
             a[.paragraphStyle] = { let p = NSMutableParagraphStyle(); p.alignment = .center; p.paragraphSpacing = 10; p.paragraphSpacingBefore = 6; return p }()
             out.append(NSAttributedString(string: "· · ·", attributes: a))
         case let html as HTMLBlock:
@@ -141,7 +141,7 @@ public struct MarkdownRenderer {
             var a = baseAttributes(ctx)
             if let checkbox = item.checkbox {
                 marker = checkbox == .checked ? "☑\t" : "☐\t"
-                a[.cairnTask] = checkbox == .checked
+                a[.kaimaraTask] = checkbox == .checked
             } else {
                 marker = ordered ? "\(start + i).\t" : (ctx.listDepth % 2 == 0 ? "•\t" : "◦\t")
             }
@@ -170,7 +170,7 @@ public struct MarkdownRenderer {
         (p as! NSMutableParagraphStyle).headIndent = ctx.indent + 12
         (p as! NSMutableParagraphStyle).firstLineHeadIndent = ctx.indent + 12
         let a: [NSAttributedString.Key: Any] = [.font: codeFont, .foregroundColor: style.text, .backgroundColor: style.codeBackground,
-                                               .paragraphStyle: p, .cairnBlock: "code"]
+                                               .paragraphStyle: p, .kaimaraBlock: "code"]
         let start = out.length
         out.append(NSAttributedString(string: text, attributes: a))
         let lang = Self.language(forFence: code.language ?? "")
@@ -209,7 +209,7 @@ public struct MarkdownRenderer {
             if r > 0 { out.append(NSAttributedString(string: "\n")) }
             let p = paragraph(ctx, after: r == all.count - 1 ? 10 : 3, lineHeight: 1.3)
             (p as! NSMutableParagraphStyle).tabStops = stops
-            let a: [NSAttributedString.Key: Any] = [.font: r == 0 ? bold : font, .foregroundColor: style.text, .paragraphStyle: p, .cairnBlock: r == 0 ? "th" : "td"]
+            let a: [NSAttributedString.Key: Any] = [.font: r == 0 ? bold : font, .foregroundColor: style.text, .paragraphStyle: p, .kaimaraBlock: r == 0 ? "th" : "td"]
             out.append(NSAttributedString(string: row.joined(separator: "\t"), attributes: a))
         }
     }

@@ -39,7 +39,7 @@ public struct Conversation: Codable, Identifiable, Sendable, Equatable {
 }
 
 /// Saved conversations for one project, newest first, as JSON files under
-/// Application Support/Cairn/conversations/<project hash>/.
+/// Application Support/Kaimara/conversations/<project hash>/.
 public struct ConversationStore: Sendable {
     public let directory: URL
     public var limit = 100
@@ -49,7 +49,7 @@ public struct ConversationStore: Sendable {
     public init(project: URL) {
         var h: UInt64 = 1469598103934665603
         for b in project.resolvingSymlinksInPath().standardizedFileURL.path.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
-        self.init(directory: CairnProfile.supportDirectory.appendingPathComponent("conversations/" + String(h, radix: 36)))
+        self.init(directory: KaimaraProfile.supportDirectory.appendingPathComponent("conversations/" + String(h, radix: 36)))
     }
 
     public struct Summary: Sendable, Equatable, Identifiable {
