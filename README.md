@@ -268,6 +268,18 @@ locale) or to a standalone **HTML** page with a small stylesheet that follows
 light and dark mode. An export saved inside the project opens in a tab.
 PDFs and code files have no Export button.
 
+**Free and Pro (a preview)** — Pro is not for sale yet; *Settings › Plan*
+switches between the two so both can be tried. On Free, one still line sits
+under the agent's working status: a tip about Cairn, or a sponsor's message
+with a link, a new one each prompt. It is picked in rotation without looking
+at your code or prompts, and nothing is sent anywhere for it; sponsors, when
+there are any, come from `sponsors.json` in Cairn's settings folder (a list of
+`{"kind": "sponsored", "text": …, "link": …}`). On Pro there is no such line.
+The conversation's total in the agent panel's header opens the usage meter:
+tokens read and written and the cost for everyone; on Pro also how full the
+context is, a line per model, and, roughly and for fun, what it comes to in
+water and electricity.
+
 **LaTeX** — `.tex` files open with the source beside a live PDF preview,
 built with Tectonic (or latexmk / pdfLaTeX, whichever is installed) a moment
 after typing stops and on save, from the editor's text, saved or not. Builds

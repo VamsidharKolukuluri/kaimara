@@ -62,9 +62,7 @@ struct AgentPanel: View {
                 })
             }
             Spacer()
-            Text(agent.config.kind == .claudeCode ? agent.planUsageText : agent.costText).font(.system(size: 11)).foregroundStyle(p.dim).monospacedDigit()
-                .contentTransition(.numericText())
-                .animation(Motion.quick, value: agent.costText)
+            UsageMeterButton(agent: agent, plan: PlanStore.shared)
         }
     }
 
@@ -352,6 +350,127 @@ struct ContextChip: View {
 }
 
 /// The clock in the panel header: past conversations in this project, to resume or delete.
+/// The conversation's running total in the header; a click opens the meter:
+/// how full the context is, tokens and dollars by model, and (for fun) what
+/// that comes to in water and electricity.
+struct UsageMeterButton: View {
+    @ObservedObject var agent: AgentModel
+    @ObservedObject var plan: PlanStore
+    @EnvironmentObject var theme: ThemeStore
+    @State private var open = false
+    @State private var hover = false
+
+    var body: some View {
+        let p = theme.palette
+        let text = agent.config.kind == .claudeCode && !agent.planUsageText.isEmpty ? agent.planUsageText : agent.costText
+        if !text.isEmpty {
+            Button { open.toggle() } label: {
+                Text(text).font(.system(size: 11)).foregroundStyle(hover || open ? p.fg.opacity(0.85) : p.dim).monospacedDigit()
+                    .contentTransition(.numericText())
+                    .padding(.horizontal, 6).frame(height: 20)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(p.fg.opacity(hover || open ? 0.06 : 0)))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hover = $0 }
+            .animation(Motion.quick, value: text)
+            .animation(Motion.quick, value: hover)
+            .help("What this conversation has used")
+            .popover(isPresented: $open, arrowEdge: .bottom) {
+                UsageMeterView(agent: agent, plan: plan).environmentObject(theme)
+            }
+        }
+    }
+}
+
+struct UsageMeterView: View {
+    @ObservedObject var agent: AgentModel
+    @ObservedObject var plan: PlanStore
+    @EnvironmentObject var theme: ThemeStore
+
+    var body: some View {
+        let p = theme.palette
+        let lines = agent.meter.byModel.sorted { $0.key < $1.key }
+        let total = lines.reduce(Usage()) { $0 + $1.value.usage }
+        VStack(alignment: .leading, spacing: 12) {
+            Text("This conversation").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(p.dim)
+            VStack(alignment: .leading, spacing: 5) {
+                figure("Read", UsageFacts.tokens(total.inputTokens + total.cacheReadTokens + total.cacheWriteTokens) + " tokens",
+                       note: total.cacheReadTokens > 0 ? "\(UsageFacts.tokens(total.cacheReadTokens)) from cache" : nil)
+                figure("Written", UsageFacts.tokens(total.outputTokens) + " tokens")
+                if agent.meter.totalCostUSD > 0 {
+                    figure(agent.config.kind == .claudeCode ? "Worth" : "Cost", UsageFacts.dollars(agent.meter.totalCostUSD),
+                           note: agent.config.kind == .claudeCode ? "covered by your plan" : agent.meter.hasUnpricedUsage ? "some models have no price" : "estimated")
+                }
+            }
+            if plan.isPro {
+                if agent.contextTokens > 0, let window = ContextWindow.tokens(for: agent.config.model) {
+                    let fraction = min(1, Double(agent.contextTokens) / Double(window))
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            Text("Context").font(.system(size: 11.5)).foregroundStyle(p.dim)
+                            Spacer()
+                            Text("\(Int((fraction * 100).rounded()))% of \(UsageFacts.tokens(window))").font(.system(size: 11.5).monospacedDigit()).foregroundStyle(p.fg.opacity(0.9))
+                        }
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(p.fg.opacity(0.08))
+                                Capsule().fill(fraction > 0.85 ? Color(nsColor: p.lane(4)) : p.tint.opacity(0.8))
+                                    .frame(width: max(4, geo.size.width * fraction))
+                            }
+                        }
+                        .frame(height: 4)
+                    }
+                }
+                if lines.count > 1 {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(lines, id: \.key) { key, line in
+                            HStack {
+                                Text(key.split(separator: "/").last.map(String.init) ?? key).font(.system(size: 11, design: .monospaced)).foregroundStyle(p.dim).lineLimit(1)
+                                Spacer(minLength: 8)
+                                Text(UsageFacts.tokens(line.usage.inputTokens + line.usage.outputTokens + line.usage.cacheReadTokens + line.usage.cacheWriteTokens)
+                                     + (line.costUSD.map { " · " + UsageFacts.dollars($0) } ?? ""))
+                                    .font(.system(size: 11).monospacedDigit()).foregroundStyle(p.fg.opacity(0.85))
+                            }
+                        }
+                    }
+                }
+                Rectangle().fill(p.hairline).frame(height: 1)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Roughly, for fun").font(.system(size: 11)).foregroundStyle(p.dim)
+                    fact("drop", UsageFacts.water(UsageFacts.waterML(total)))
+                    fact("bolt", UsageFacts.energy(UsageFacts.energyWh(total)))
+                }
+            } else {
+                Rectangle().fill(p.hairline).frame(height: 1)
+                Text("Cairn Pro adds how full the context is, a line per model, and what it all comes to in water and electricity.")
+                    .font(.system(size: 11)).foregroundStyle(p.dim).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(14)
+        .frame(width: 290, alignment: .leading)
+        .background(p.bg)
+    }
+
+    private func figure(_ label: String, _ value: String, note: String? = nil) -> some View {
+        let p = theme.palette
+        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(label).font(.system(size: 11.5)).foregroundStyle(p.dim).frame(width: 54, alignment: .leading)
+            Text(value).font(.system(size: 12).monospacedDigit()).foregroundStyle(p.fg)
+            if let note { Text(note).font(.system(size: 10.5)).foregroundStyle(p.dim) }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func fact(_ symbol: String, _ text: String) -> some View {
+        let p = theme.palette
+        return HStack(spacing: 7) {
+            Image(systemName: symbol).font(.system(size: 10)).foregroundStyle(p.tint.opacity(0.9)).frame(width: 12)
+            Text(text).font(.system(size: 11.5)).foregroundStyle(p.fg.opacity(0.9))
+        }
+    }
+}
+
 struct ConversationHistoryButton: View {
     @ObservedObject var agent: AgentModel
     @EnvironmentObject var theme: ThemeStore

@@ -10,6 +10,7 @@ struct SettingsView: View {
     @EnvironmentObject var app: AppModel
     @EnvironmentObject var theme: ThemeStore
     @ObservedObject private var accounts = AccountsModel.shared
+    @ObservedObject private var plan = PlanStore.shared
 
     var body: some View {
         let p = theme.palette
@@ -32,6 +33,11 @@ struct SettingsView: View {
                 }
                 section("Languages", note: "Run uses what your Mac already has. These are the languages Cairn can download itself when one is missing: they go into Cairn's own folder (Application Support › Cairn › toolchains), need no administrator password and change nothing else. C, C++ and Swift come with Apple's Command Line Tools.") {
                     LanguagesSettings()
+                }
+                section("Plan", note: "Cairn Pro is not for sale yet; this switch lets you see both. Free shows one line (a tip, later a sponsor) while the agent works. It is chosen without looking at your code or prompts, and nothing is sent anywhere for it. Pro shows no such line and opens the full usage meter.") {
+                    row("This Mac is on") {
+                        QuietSegments(options: [.init(PlanStore.Plan.free, title: "Free"), .init(.pro, title: "Pro")], selection: $plan.plan)
+                    }
                 }
                 section("Appearance") {
                     VStack(alignment: .leading, spacing: 10) {

@@ -52,6 +52,10 @@ final class AgentModel: ObservableObject {
     @Published var isRunning = false
     @Published var checkpoints: [Checkpoint] = []
     @Published var meter = UsageMeter()
+    /// What the last request sent in, for the context meter (not known for Claude Code, which reports a turn's total).
+    @Published private(set) var contextTokens = 0
+    /// The tip or sponsor line of the running turn (free plan).
+    @Published private(set) var sponsor: SponsorLine?
     @Published var providers: [ProviderConfig]
     @Published var selectedID: String { didSet { UserDefaults.standard.set(selectedID, forKey: "agent.provider"); session = nil } }
     @Published var pendingApproval: (ApprovalRequest, (Bool) -> Void)?
@@ -189,6 +193,7 @@ final class AgentModel: ObservableObject {
         let restore = pendingRestore
         pendingRestore = nil
         activity = TurnActivity(started: Date())
+        sponsor = PlanStore.shared.nextSponsorLine()
         runTask = Task {
             await session.setMode(mode)
             if let r = restore { await session.restore(r.messages, turn: r.turns) }
@@ -440,8 +445,10 @@ final class AgentModel: ObservableObject {
                 items.append(ChatItem(kind: .tool(ToolCall(id: id, name: "tool", input: .null), output)))
             }
         case .usage(let u, let m):
+            if m.totalTokens < meter.totalTokens { contextTokens = 0 }   // a new conversation
             meter = m
             activity.outputTokens += u.outputTokens
+            if config.kind != .claudeCode, ContextWindow.filled(by: u) > 0 { contextTokens = ContextWindow.filled(by: u) }
         case .review(let r):
             flushText()
             pending[r.turn] = r.files

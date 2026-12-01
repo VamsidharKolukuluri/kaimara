@@ -449,3 +449,43 @@ func call(_ id: String, _ name: String, _ input: JSONValue) -> StreamEvent { .to
         #expect(await session.turn == 4)
     }
 }
+
+@Suite struct UsageFactsTests {
+    @Test func contextWindowsGoByModelFamily() {
+        #expect(ContextWindow.tokens(for: "claude-sonnet-5-5") == 200_000)
+        #expect(ContextWindow.tokens(for: "gpt-4.1-mini") == 1_000_000)
+        #expect(ContextWindow.tokens(for: "some-local-model") == nil)
+        #expect(ContextWindow.filled(by: Usage(inputTokens: 10, outputTokens: 99, cacheReadTokens: 200, cacheWriteTokens: 3)) == 213)
+    }
+
+    @Test func tokensBecomeEverydayThings() {
+        let small = Usage(inputTokens: 2_000, outputTokens: 1_000)
+        #expect(abs(UsageFacts.waterML(small) - 0.36) < 0.001)
+        #expect(UsageFacts.water(0.36) == "less than 1 ml of water (a few drops)")
+        #expect(UsageFacts.water(30) == "about 30 ml of water (an espresso)")
+        #expect(UsageFacts.water(2400) == "about 2.4 litres of water (2 bottles)")
+        #expect(UsageFacts.energy(5) == "about 5 Wh of electricity (an LED bulb for 30 minutes)")
+        #expect(UsageFacts.energy(30) == "about 30 Wh of electricity (2 phone charges)")
+        #expect(UsageFacts.tokens(950) == "950" && UsageFacts.tokens(12_340) == "12.3k" && UsageFacts.tokens(2_500_000) == "2.50M")
+        #expect(UsageFacts.dollars(0.0042) == "$0.0042" && UsageFacts.dollars(1.5) == "$1.50")
+    }
+
+    @Test func aNewLineEachPromptAndSponsorsMixWithTips() throws {
+        let house = SponsorLine.lines(from: nil)
+        #expect(house == SponsorLine.house && house.allSatisfy { $0.kind == .tip && $0.label == "Tip" })
+        #expect(SponsorLine.pick(house, turn: 0) != SponsorLine.pick(house, turn: 1))
+        #expect(SponsorLine.pick(house, turn: house.count) == SponsorLine.pick(house, turn: 0))
+        #expect(SponsorLine.pick([], turn: 3) == nil)
+
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("sponsors-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try #"[{"kind":"sponsored","text":"Acme CI: builds in seconds.","link":"https://example.com"},{"kind":"sponsored","text":"  "}]"#
+            .write(to: file, atomically: true, encoding: .utf8)
+        let mixed = SponsorLine.lines(from: file)
+        #expect(mixed.first?.kind == .sponsored && mixed.first?.label == "Sponsored" && mixed.first?.link == "https://example.com")
+        #expect(mixed[1].kind == .tip && mixed.filter { $0.kind == .sponsored }.allSatisfy { $0.text.hasPrefix("Acme") })
+        // A file that is not a list of lines changes nothing.
+        try "nonsense".write(to: file, atomically: true, encoding: .utf8)
+        #expect(SponsorLine.lines(from: file) == SponsorLine.house)
+    }
+}

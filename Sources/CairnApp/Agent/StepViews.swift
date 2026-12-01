@@ -201,7 +201,8 @@ struct StatusLine: View {
             .font(.system(size: 11.5, design: .monospaced))
             .lineLimit(1)
         }
-        .padding(.horizontal, 16).padding(.vertical, 6)
+        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, agent.sponsor == nil ? 6 : 3)
+        if let line = agent.sponsor { SponsorLineView(line: line) }
     }
 
     private func label(_ a: TurnActivity) -> String {
@@ -233,6 +234,39 @@ struct StatusLine: View {
     }
 
     private func tokens(_ n: Int) -> String { n < 1000 ? "\(n)" : String(format: "%.1fk", Double(n) / 1000) }
+}
+
+/// The free plan's one line while the agent works: a tip, or a sponsor's
+/// message with a link. Still text, a new one each prompt; nothing moves.
+struct SponsorLineView: View {
+    let line: SponsorLine
+    @EnvironmentObject var theme: ThemeStore
+    @State private var hover = false
+
+    var body: some View {
+        let p = theme.palette
+        let link = line.link.flatMap { URL(string: $0) }.flatMap { ["https", "http"].contains($0.scheme ?? "") ? $0 : nil }
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(line.label).font(.system(size: 9.5, weight: .medium)).foregroundStyle(p.dim.opacity(0.85))
+                .padding(.horizontal, 5).frame(height: 15)
+                .background(RoundedRectangle(cornerRadius: 4).fill(p.fg.opacity(0.06)))
+            Text(line.text).font(.system(size: 11.5)).foregroundStyle(hover && link != nil ? p.fg.opacity(0.9) : p.dim)
+                .underline(hover && link != nil, color: p.dim.opacity(0.5))
+                .lineLimit(2).truncationMode(.tail).fixedSize(horizontal: false, vertical: true)
+            if link != nil {
+                Image(systemName: "arrow.up.right").font(.system(size: 8, weight: .semibold)).foregroundStyle(p.dim.opacity(0.7))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 34).padding(.trailing, 16).padding(.bottom, 7)
+        .contentShape(Rectangle())
+        .onHover { hover = $0 }
+        .onTapGesture { if let link { NSWorkspace.shared.open(link) } }
+        .help(link.map { "Opens \($0.host ?? $0.absoluteString) in your browser. Cairn Pro removes this line." }
+              ?? "Shown on the free plan. Chosen without looking at your code or prompts.")
+        .animation(Motion.quick, value: hover)
+        .transition(.opacity)
+    }
 }
 
 /// Claude Code's permission question, with the terminal's three answers:

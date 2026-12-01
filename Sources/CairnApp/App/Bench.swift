@@ -451,6 +451,8 @@ enum Bench {
         let ctx = agent.currentContext()
         check("agent context names the open file and caret", ctx.activeFile == "README.md" && ctx.caretLine != nil && ctx.excerpt != nil)
         agent.send("Add a short note to the README")
+        check("on the free plan the working turn carries one line, a tip", agent.sponsor?.kind == .tip && agent.sponsor?.text.isEmpty == false)
+        let firstLine = agent.sponsor
         check("agent turn finishes", await waitUntil(20) { !agent.isRunning && agent.items.count > 1 })
         let hasReview = agent.items.contains { if case .review = $0.kind { return true }; return false }
         check("turn produced a review card", hasReview)
@@ -528,6 +530,7 @@ enum Bench {
         check("context carries the terminal's last lines", agent.currentContext().terminal?.text.contains("cairn-42") == true)
         agent.newConversation()
         agent.send("run echo from-agent; exit 3")
+        check("the next prompt gets a new line", agent.sponsor != nil && agent.sponsor != firstLine)
         check("agent command waits for approval", await waitUntil(10) { agent.pendingApproval != nil })
         if let (req, answer) = agent.pendingApproval {
             check("approval shows the command", req.summary == "echo from-agent; exit 3")
@@ -542,7 +545,10 @@ enum Bench {
         }.first
         check("model gets exit status and plain output", toolOut == "exit status: 3\noutput:\nfrom-agent\n")
         check("focus follows from the shell to the Agent tab", await waitUntil(3) { term.isFocused && term.active?.kind == .agent })
+        PlanStore.shared.plan = .pro
         agent.send("run echo nope")
+        check("on Pro there is no such line", agent.sponsor == nil)
+        PlanStore.shared.plan = .free
         _ = await waitUntil(10) { agent.pendingApproval != nil }
         if let (_, answer) = agent.pendingApproval { agent.pendingApproval = nil; answer(false) }
         _ = await waitUntil(15) { !agent.isRunning }
@@ -855,6 +861,18 @@ enum Bench {
         }
         NSApp.windows.first(where: \.isVisible)?.setFrame(NSRect(origin: NSPoint(x: 80, y: 80), size: size), display: true)
         guard let ws = AppModel.shared.workspace else { await shot("welcome"); exit(0) }
+        if env["CAIRN_SHOT_ONLY"] == "agent" {
+            // The working status with the free plan's line under it.
+            ws.rightPanel = .agent
+            ws.agent.selectedID = "demo"
+            await wait(0.5)
+            ws.agent.send("Add a short note to the README")
+            await wait(0.15)
+            await shot("agent-working")
+            _ = await waitUntil(20) { !ws.agent.isRunning }
+            await shot("agent-done")
+            exit(0)
+        }
         if env["CAIRN_SHOT_ONLY"] == "debug" {
             // Trace and Live debugging, on programs written here.
             let py = ws.root.appendingPathComponent("linked.py").standardizedFileURL
