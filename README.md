@@ -219,7 +219,9 @@ beside the line, or *when…* on its row in the panel, and type an expression
 in the program's own language (`i == 7`); it then stops only when that holds,
 and its dot carries an equals sign. *Watch* keeps expressions on show with
 their value at every pause, marked when it changed.
-*Input* is what the program reads from the keyboard (the same box as Trace's).
+*Input* is what the program reads from the keyboard (the same box as Trace's),
+prepared before it starts; leave it empty and a field in the panel takes lines
+while the program runs, with *End* for "no more input".
 The program's output is in a **Debug** tab of the terminal. C, C++,
 Objective-C, Swift and Rust run under LLDB, which comes with Apple's tools;
 Python under debugpy, which Cairn fetches into its own folder the first time.

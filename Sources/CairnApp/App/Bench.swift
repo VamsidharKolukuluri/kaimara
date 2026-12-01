@@ -231,6 +231,12 @@ enum Bench {
             check("and prints their sum", await waitUntil(10) { debug.session.state == .ended } && ws.terminal.debugTab?.recentText().contains("sum 42") == true)
             debug.removeAllBreakpoints()
             ws.trace.setInput("", for: cURL)
+            // 13d. With the Input box empty, lines are typed to the program while it runs.
+            debug.startOrContinue()
+            check("with no prepared input the program waits for the keyboard", await waitUntil(60) { debug.session.state == .running && debug.acceptsInput })
+            debug.sendInput("30 12")
+            check("a line typed in the panel reaches it", await waitUntil(10) { debug.session.state == .ended } && ws.terminal.debugTab?.recentText().contains("sum 42") == true)
+            check("and the keyboard is put away when it ends", !debug.acceptsInput)
             // 13c. A breakpoint with a condition, and a watched expression.
             try? "#include <stdio.h>\nint main(void) {\n    int total = 0;\n    for (int i = 1; i <= 3; i++) {\n        total += i;\n    }\n    printf(\"total %d\\n\", total);\n    return 0;\n}\n"
                 .write(to: cURL, atomically: true, encoding: .utf8)

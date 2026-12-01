@@ -46,6 +46,10 @@ final class DebugModel: ObservableObject {
     private var startTask: Task<Void, Never>?
     private var stateSub: AnyCancellable?
     private var scopesSub: AnyCancellable?
+    /// The running program's keyboard, when nothing was given in the Input box: what is typed in the panel goes here.
+    private var keyboard: FileHandle?
+    private var keyboardPath: String?
+    @Published private(set) var acceptsInput = false
 
     init(root: URL) {
         self.root = root
@@ -291,6 +295,7 @@ final class DebugModel: ObservableObject {
     }
 
     private func fail(_ text: String) {
+        closeKeyboard()
         note = text
         noteIsProblem = true
         ws?.terminal.debugWrite("\n" + text + "\n", style: "33")
@@ -319,7 +324,7 @@ final class DebugModel: ObservableObject {
                 return nil
             }
             var launch = DebugLaunch(engine: .lldb, adapter: adapter, program: program.path, directory: dir.path)
-            launch.stdinPath = inputFile(for: url)
+            launch.stdinPath = inputFile(for: url) ?? openKeyboard()
             return launch
 
         case .python:
@@ -344,7 +349,7 @@ final class DebugModel: ObservableObject {
             var launch = DebugLaunch(engine: .python(python: python.path), adapter: URL(fileURLWithPath: python.path),
                                      adapterArguments: ["-m", "debugpy.adapter"], adapterEnvironment: ["PYTHONPATH": support.path],
                                      program: realPath(url), directory: dir.path)
-            if let input = inputFile(for: url) {
+            if let input = inputFile(for: url) ?? openKeyboard() {
                 // debugpy has no setting for standard input: a start-up module in the program's Python opens the file as stdin.
                 let site = WorkspaceModel.toolchains.appendingPathComponent("debug-stdin")
                 try? FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
@@ -363,6 +368,47 @@ final class DebugModel: ObservableObject {
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard (try? text.write(to: file, atomically: true, encoding: .utf8)) != nil else { return nil }
         return file.path
+    }
+
+    // MARK: Typing to the running program
+
+    /// A pipe the program reads as its keyboard, held open here so lines can be typed while it runs.
+    private func openKeyboard() -> String? {
+        closeKeyboard()
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-debug", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let path = dir.appendingPathComponent("keyboard-\(UUID().uuidString.prefix(8))").path
+        guard mkfifo(path, 0o600) == 0 else { return nil }
+        // Read-write: the program's open does not wait for a writer, and the pipe stays open between lines.
+        let fd = open(path, O_RDWR | O_NONBLOCK)
+        guard fd >= 0 else { unlink(path); return nil }
+        keyboard = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        keyboardPath = path
+        acceptsInput = true
+        return path
+    }
+
+    /// Sends a line to the running program, as if typed at its keyboard.
+    func sendInput(_ line: String) {
+        guard let keyboard, session.isActive else { return }
+        do {
+            try keyboard.write(contentsOf: Data((line + "\n").utf8))
+            ws?.terminal.debugWrite(line + "\n", style: "36")
+        } catch { NSSound.beep() }
+    }
+
+    /// Tells the program there is no more input (what ⌃D does in a terminal).
+    func endInput() {
+        guard keyboard != nil else { return }
+        try? keyboard?.close()
+        keyboard = nil
+        acceptsInput = false
+    }
+
+    private func closeKeyboard() {
+        endInput()
+        if let keyboardPath { unlink(keyboardPath) }
+        keyboardPath = nil
     }
 
     /// The Python a terminal would use (the login shell's), else the one Cairn installed.
@@ -400,6 +446,7 @@ final class DebugModel: ObservableObject {
         startTask = nil
         preparing = false
         ws?.terminal.debugTab?.running = false
+        closeKeyboard()
         Task { await session.stop() }
     }
 
@@ -436,6 +483,7 @@ final class DebugModel: ObservableObject {
 
     private func ended(_ code: Int?) {
         location = nil
+        closeKeyboard()
         syncMarks()
         guard let ws else { return }
         ws.terminal.debugTab?.running = false

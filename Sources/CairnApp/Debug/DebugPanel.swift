@@ -15,6 +15,7 @@ struct DebugPanel: View {
     @State private var evaluation: String?
     @State private var showInput = false
     @State private var newWatch = ""
+    @State private var typed = ""
     @State private var addingWatch = false
 
     /// The active file's program input (shared with Trace).
@@ -44,6 +45,19 @@ struct DebugPanel: View {
         return VStack(alignment: .leading, spacing: 0) {
             controls.padding(.horizontal, 12).padding(.bottom, 8)
             status.padding(.horizontal, 16).padding(.bottom, 10)
+            if debug.acceptsInput && session.isActive {
+                HStack(spacing: 8) {
+                    QuietField(prompt: "Type what the program reads, then Return", symbol: "keyboard", text: $typed, clearable: false) {
+                        debug.sendInput(typed)
+                        typed = ""
+                    }
+                    Button("End") { debug.endInput() }.buttonStyle(.plain)
+                        .font(.system(size: 11)).foregroundStyle(p.dim)
+                        .help("Tell the program there is no more input  (what ⌃D does in a terminal)")
+                }
+                .padding(.leading, 12).padding(.trailing, 16).padding(.bottom, 10)
+                .transition(.opacity)
+            }
             if showInput || !liveInput.wrappedValue.isEmpty {
                 ProgramInputBox(text: liveInput, readsWith: ws.activeDocument.flatMap { TraceLanguage.of($0.url)?.inputName })
                     .padding(.horizontal, 12).padding(.bottom, 10)
@@ -146,7 +160,7 @@ struct DebugPanel: View {
             DebugControl(symbol: "arrow.up.to.line", help: "Step Out  ⇧F11", enabled: stopped) { session.stepOut() }
             Spacer()
             QuietToggleChip(title: "Input", symbol: "keyboard", isOn: Binding(get: { showInput || !liveInput.wrappedValue.isEmpty }, set: { showInput = $0; if !$0 { liveInput.wrappedValue = "" } }))
-                .help("What the program reads from the keyboard, given before it starts")
+                .help("What the program reads from the keyboard, prepared before it starts. Leave it empty to type while it runs.")
             DebugControl(symbol: "arrow.clockwise", help: "Restart", enabled: active) { debug.restart() }
             DebugControl(symbol: "stop.fill", help: "Stop  ⇧F5", enabled: active) { debug.stop() }
         }
