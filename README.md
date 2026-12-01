@@ -179,7 +179,9 @@ by [mise](https://mise.jdx.dev), which Cairn fetches the first time (about
 20 MB). *Settings › Languages* lists them with their versions, installs any of
 them ahead of time, removes them, and keeps them current: about once a week
 Cairn looks for new releases and installs them (switch *Weekly* off to do it
-yourself with *Check Now*). C, C++, Objective-C and Swift come from Apple's Command Line Tools:
+yourself with *Check Now*). An installed language's version is a menu: follow
+the newest release, or stay on one release line (Python 3.12, Java 21) and
+get only that line's fixes. C, C++, Objective-C and Swift come from Apple's Command Line Tools:
 there the button opens macOS's own installer. For the other languages the tab
 gives the command that installs them.
 
@@ -631,8 +633,10 @@ Scripts/check-flows.sh
 - SwiftTerm is pinned to 1.11.2, the last release without Metal shaders
   (newer ones need Xcode's optional Metal toolchain to build).
 - Languages Cairn installs come as the latest release, fetched by mise from
-  each language's own distribution; there is no version picker, so a weekly
-  update can move a language to its next major version.
+  each language's own distribution, and follow new releases (a weekly update
+  can move one to its next major version) unless you pick a release line for
+  it in Settings. One version of a language at a time, for the whole Mac
+  user, not per project.
   Rust, Nim and Crystal still need Apple's Command Line Tools to link.
   Haskell, OCaml, R, Fortran, D, Erlang/Elixir, Clojure, PHP and C# scripts
   are not installed by Cairn.

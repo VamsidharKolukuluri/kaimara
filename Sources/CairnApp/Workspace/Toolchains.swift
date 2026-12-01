@@ -15,6 +15,10 @@ final class Toolchains: ObservableObject {
         let requires: [String]
         var version: String?  // installed by Cairn
         var latest: String?   // a newer release, when there is one
+        /// The release line it is kept on ("3.12"); nil follows the newest release.
+        var line: String?
+        /// The lines on offer, newest first, once asked for.
+        var lines: [String] = []
         var busy = false
     }
 
@@ -43,16 +47,47 @@ final class Toolchains: ObservableObject {
         guard let data = out.output.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: [[String: Any]]] else { return }
         var versions: [String: String] = [:]
+        var lines: [String: String] = [:]
         for (tool, entries) in object {
-            if let v = entries.last(where: { $0["installed"] as? Bool == true })?["version"] as? String { versions[tool] = v }
+            guard let entry = entries.last(where: { $0["installed"] as? Bool == true }), let v = entry["version"] as? String else { continue }
+            versions[tool] = v
+            if let asked = entry["requested_version"] as? String, asked != "latest", VersionLines.version(v, isOn: asked) { lines[tool] = asked }
         }
-        set(versions: versions)
+        set(versions: versions, lines: lines)
     }
 
-    private func set(versions: [String: String]) {
+    private func set(versions: [String: String], lines: [String: String] = [:]) {
         for i in languages.indices {
             let v = versions[languages[i].id]
             if languages[i].version != v { languages[i].version = v; if v == nil { languages[i].latest = nil } }
+            if languages[i].line != lines[languages[i].id] { languages[i].line = lines[languages[i].id] }
+        }
+    }
+
+    /// Asks which release lines a language has (the network, once per launch).
+    func loadLines(_ id: String) async {
+        guard hasInstaller, let i = languages.firstIndex(where: { $0.id == id }), languages[i].lines.isEmpty else { return }
+        let out = await run("cm ls-remote \(RunRecipe.quote(id))")
+        guard out.status == 0 else { return }
+        let found = VersionLines.choices(from: out.output.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }, tool: id)
+        if let i = languages.firstIndex(where: { $0.id == id }) { languages[i].lines = found }
+    }
+
+    /// Keeps a language on one release line ("3.12": its fixes still arrive, the next line does not), or with nil on the newest release.
+    func keep(_ id: String, on line: String?) async {
+        guard let language = languages.first(where: { $0.id == id }), language.version != nil, language.line != line else { return }
+        setBusy([id], true)
+        say(line.map { "Getting \(language.name) \($0)…" } ?? "Getting the newest \(language.name)…")
+        // The release it replaces is cleared away.
+        let out = await run("cm use -g \(RunRecipe.quote(id + "@" + (line ?? "latest"))) && { cm prune >/dev/null 2>&1 || true; }")
+        setBusy([id], false)
+        await refresh()
+        if out.status == 0 {
+            if let i = languages.firstIndex(where: { $0.id == id }) { languages[i].latest = nil }
+            let now = languages.first { $0.id == id }?.version ?? ""
+            say(line == nil ? "\(language.name) \(now) is installed and follows new releases." : "\(language.name) \(now) is installed and stays on \(line!).")
+        } else {
+            say("\(language.name) \(line ?? "") could not be installed: " + lastLine(out.errors.isEmpty ? out.output : out.errors), problem: true)
         }
     }
 
@@ -211,13 +246,25 @@ private struct LanguageRow: View {
     @EnvironmentObject var theme: ThemeStore
     @State private var hover = false
 
+    private var versionChoices: [QuietMenuButton.Item] {
+        let id = language.id, tools = tools
+        func choose(_ line: String?) -> () -> Void { { _ = Task { @MainActor in await tools.keep(id, on: line) } } }
+        return [(title: "Newest release", checked: language.line == nil, action: choose(nil))]
+            + language.lines.map { (title: "Stay on \($0)", checked: language.line == $0, action: choose($0)) }
+    }
+
     var body: some View {
         let p = theme.palette
         HStack(spacing: 8) {
             Text(language.name).font(.system(size: 12.5)).foregroundStyle(language.version == nil ? p.fg.opacity(0.75) : p.fg)
                 .frame(width: 96, alignment: .leading)
             if let version = language.version {
-                Text(version).font(.system(size: 11.5).monospacedDigit()).foregroundStyle(p.dim)
+                // The version is a menu: follow new releases, or stay on one release line.
+                QuietMenuButton(title: version + (language.line == nil ? "" : "  ·  stays on \(language.line!)"), dim: true, items: versionChoices)
+                    .disabled(language.busy)
+                    .help("Follow new releases, or stay on one release line and get only its fixes")
+                    .task(id: language.version) { await tools.loadLines(language.id) }
+                    .padding(.leading, -6)
                 if let latest = language.latest {
                     Text("→ \(latest)").font(.system(size: 11.5).monospacedDigit()).foregroundStyle(p.tint)
                 }

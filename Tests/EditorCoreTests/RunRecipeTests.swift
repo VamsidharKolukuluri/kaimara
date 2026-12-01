@@ -118,3 +118,26 @@ import Testing
         #expect(RunRecipe.inLoginShell("ls", shell: nil).hasPrefix("exec '/bin/zsh' -lic"))
     }
 }
+
+@Suite struct VersionLinesTests {
+    @Test func languagesWithManyMajorsOfferMajors() {
+        let java = ["8.0.2", "11.0.2", "17.0.2", "21", "21.0.2", "22-ea", "22.0.1", "temurin-21.0.5+11", "openjdk-23"]
+        #expect(VersionLines.choices(from: java, tool: "java") == ["22", "21", "17", "11", "8"])
+    }
+
+    @Test func languagesThatStayOnOneMajorOfferMinors() {
+        let python = ["2.7.18", "3.11.9", "3.12.0", "3.12.4", "3.13.0rc1", "3.13.0", "3.14-dev"]
+        #expect(VersionLines.choices(from: python, tool: "python") == ["3.13", "3.12", "3.11", "2.7"])
+        #expect(VersionLines.choices(from: python, tool: "python", limit: 2) == ["3.13", "3.12"])
+        #expect(VersionLines.choices(from: ["nightly", "dev"], tool: "python").isEmpty)
+        // Lua 1 to 4 are history; its lines are 5.x.
+        let lua = ["1.0", "2.1", "3.0", "4.0.1"] + (0...8).map { "5.1.\($0)" } + (0...8).map { "5.2.\($0)" } + (0...8).map { "5.3.\($0)" }
+            + (0...9).map { "5.4.\($0)" } + ["5.5.0", "5.5.1"]
+        #expect(VersionLines.choices(from: lua, tool: "lua", limit: 3) == ["5.5", "5.4", "5.3"])
+    }
+
+    @Test func aVersionIsOnItsOwnLineOnly() {
+        #expect(VersionLines.version("3.12.4", isOn: "3.12") && VersionLines.version("21", isOn: "21"))
+        #expect(!VersionLines.version("3.12.4", isOn: "3.1") && !VersionLines.version("210.1", isOn: "21"))
+    }
+}

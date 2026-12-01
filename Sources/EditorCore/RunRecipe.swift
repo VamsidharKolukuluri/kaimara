@@ -241,3 +241,35 @@ public enum RunRecipe {
         }
     }
 }
+
+/// The release lines of a language a user may want to stay on ("3.12",
+/// "21"), worked out from the list of every published version.
+public enum VersionLines {
+    /// Languages whose release lines are whole major versions (Java 21, Node 22);
+    /// the others keep one major for years (Python 3, Go 1, Lua 5), so their lines are major.minor ("3.12").
+    public static let byMajor: Set<String> = ["java", "node"]
+
+    /// Newest first.
+    public static func choices(from versions: [String], tool: String, limit: Int = 8) -> [String] {
+        // Finished releases only: digits and dots.
+        let stable = versions.compactMap { v -> [Int]? in
+            let parts = v.split(separator: ".", omittingEmptySubsequences: false).map { Int($0) }
+            return parts.isEmpty || parts.contains(nil) ? nil : parts.map { $0! }
+        }
+        guard !stable.isEmpty else { return [] }
+        let depth = byMajor.contains(tool) ? 1 : 2
+        var seen = Set<[Int]>()
+        var lines: [[Int]] = []
+        for v in stable where v.count >= depth {
+            let line = Array(v.prefix(depth))
+            if seen.insert(line).inserted { lines.append(line) }
+        }
+        lines.sort { $0.lexicographicallyPrecedes($1) }
+        return lines.suffix(limit).reversed().map { $0.map(String.init).joined(separator: ".") }
+    }
+
+    /// Whether an installed version is on a line ("3.12.4" is on "3.12", not on "3.1").
+    public static func version(_ version: String, isOn line: String) -> Bool {
+        version == line || version.hasPrefix(line + ".")
+    }
+}

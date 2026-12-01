@@ -408,6 +408,20 @@ enum Bench {
                     try? p.run(); p.waitUntilExit()
                 }
             }
+            await tools.loadLines("lua")
+            let lines = tools.languages.first { $0.id == "lua" }?.lines ?? []
+            check("the language's release lines are offered, newest first", lines.count >= 3 && lines.first.map { VersionLines.version(tools.languages.first { $0.id == "lua" }?.version ?? "", isOn: $0) } == true)
+            if lines.count >= 2 {
+                await tools.keep("lua", on: lines[1])
+                let now = tools.languages.first { $0.id == "lua" }
+                print("  (lines \(lines), now \(now?.version ?? "-") on \(now?.line ?? "-"), note: \(tools.note ?? "-"))")
+                check("it can be kept on an older line", now?.line == lines[1] && VersionLines.version(now?.version ?? "", isOn: lines[1]) && !tools.noteIsProblem)
+                await tools.checkForUpdates()
+                check("and is then not offered the newer line as an update", tools.outdatedCount == 0)
+                await tools.keep("lua", on: nil)
+                let back = tools.languages.first { $0.id == "lua" }
+                check("or follow the newest again", back?.line == nil && VersionLines.version(back?.version ?? "", isOn: lines[0]) && !tools.noteIsProblem)
+            }
             await tools.remove("lua")
             check("Remove takes it away again", tools.languages.first { $0.id == "lua" }?.version == nil && !tools.noteIsProblem)
             print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
