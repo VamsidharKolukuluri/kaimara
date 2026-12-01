@@ -100,53 +100,34 @@ struct KeyHint: View {
     }
 }
 
-/// The app mark: a kaimara, the signpost at a crossroads. A post with two
-/// boards pointing opposite ways, drawn, not an image asset.
+/// The app mark: the K of the wordmark, a heavy slab letter, drawn, not an
+/// image asset. The same shapes as `Scripts/make-brand.py` and the app icon.
 struct KaimaraMark: View {
     let palette: Palette
     var body: some View {
         Canvas { ctx, size in
-            let w = size.width, h = size.height
-            let accent = Color(nsColor: palette.accent)
-            for shape in KaimaraMark.shapes {
-                ctx.fill(shape.path(in: CGRect(x: 0, y: 0, width: w, height: h)), with: .color(accent.opacity(shape.opacity)))
+            // The letter is 114 by 100; centred and scaled to fit.
+            let scale = min(size.width / 114, size.height / 100) * 0.9
+            let origin = CGPoint(x: (size.width - 114 * scale) / 2, y: (size.height - 100 * scale) / 2)
+            var path = Path()
+            for shape in KaimaraMark.k {
+                path.addLines(shape.map { CGPoint(x: origin.x + $0.0 * scale, y: origin.y + $0.1 * scale) })
+                path.closeSubpath()
             }
+            let color = Color(nsColor: palette.accent)
+            ctx.fill(path, with: .color(color))
+            ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 1.6 * scale, lineJoin: .round))
         }
     }
 
-    /// One part of the mark, in unit coordinates (y down), shared with the icon's proportions.
-    struct Shape {
-        let opacity: Double
-        let build: (CGFloat, CGFloat) -> Path
-        func path(in r: CGRect) -> Path { build(r.width, r.height) }
-    }
-
-    static let shapes: [Shape] = [
-        // The post.
-        Shape(opacity: 0.55) { w, h in Path(roundedRect: CGRect(x: 0.465 * w, y: 0.14 * h, width: 0.07 * w, height: 0.74 * h), cornerRadius: 0.035 * w) },
-        // The upper board, pointing right.
-        Shape(opacity: 1) { w, h in board(x: 0.30, y: 0.22, width: 0.50, height: 0.17, pointsRight: true, w: w, h: h) },
-        // The lower board, pointing left.
-        Shape(opacity: 0.78) { w, h in board(x: 0.20, y: 0.46, width: 0.46, height: 0.16, pointsRight: false, w: w, h: h) },
-        // The ground.
-        Shape(opacity: 0.4) { w, h in Path(ellipseIn: CGRect(x: 0.34 * w, y: 0.84 * h, width: 0.32 * w, height: 0.07 * h)) },
+    /// The K as four-cornered pieces, on a 100-unit cap height, y down: stem,
+    /// its two slabs, the arm and its slab, the leg and its slab.
+    static let k: [[(CGFloat, CGFloat)]] = [
+        [(10, 0), (42, 0), (42, 100), (10, 100)],
+        [(0, 0), (52, 0), (52, 17), (0, 17)], [(0, 83), (52, 83), (52, 100), (0, 100)],
+        [(36, 60), (74, 15), (93, 15), (38, 80)],
+        [(64, 0), (103, 0), (103, 17), (64, 17)],
+        [(53, 63), (71, 40), (108, 83), (76, 83)],
+        [(67, 83), (114, 83), (114, 100), (67, 100)],
     ]
-
-    /// A board with one pointed end, corners softened.
-    static func board(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat, pointsRight: Bool, w: CGFloat, h: CGFloat) -> Path {
-        let r = CGRect(x: x * w, y: y * h, width: width * w, height: height * h)
-        let tip = r.height * 0.55
-        var p = Path()
-        if pointsRight {
-            p.move(to: CGPoint(x: r.minX, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX - tip, y: r.minY))
-            p.addLine(to: CGPoint(x: r.maxX, y: r.midY)); p.addLine(to: CGPoint(x: r.maxX - tip, y: r.maxY))
-            p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
-        } else {
-            p.move(to: CGPoint(x: r.maxX, y: r.minY)); p.addLine(to: CGPoint(x: r.minX + tip, y: r.minY))
-            p.addLine(to: CGPoint(x: r.minX, y: r.midY)); p.addLine(to: CGPoint(x: r.minX + tip, y: r.maxY))
-            p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
-        }
-        p.closeSubpath()
-        return p.strokedPath(StrokeStyle(lineWidth: r.height * 0.18, lineJoin: .round)).union(p)
-    }
 }

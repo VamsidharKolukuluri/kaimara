@@ -1,27 +1,18 @@
-// Draws Kaimara's app icon (a signpost with two boards, on a warm tile) and
-// writes Resources/AppIcon.icns. Original art, generated in code:
+// Draws Kaimara's app icon (the K of the wordmark on a warm tile) and writes
+// Resources/AppIcon.icns. Original art, generated in code:
 //   swift Scripts/make-icon.swift
 import AppKit
 
-/// A board with one pointed end; coordinates are fractions of the icon, y up.
-func board(_ s: CGFloat, x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat, right: Bool) -> NSBezierPath {
-    let r = NSRect(x: s * x, y: s * y, width: s * w, height: s * h)
-    let tip = r.height * 0.55
-    let p = NSBezierPath()
-    if right {
-        p.move(to: NSPoint(x: r.minX, y: r.minY)); p.line(to: NSPoint(x: r.maxX - tip, y: r.minY))
-        p.line(to: NSPoint(x: r.maxX, y: r.midY)); p.line(to: NSPoint(x: r.maxX - tip, y: r.maxY))
-        p.line(to: NSPoint(x: r.minX, y: r.maxY))
-    } else {
-        p.move(to: NSPoint(x: r.maxX, y: r.minY)); p.line(to: NSPoint(x: r.minX + tip, y: r.minY))
-        p.line(to: NSPoint(x: r.minX, y: r.midY)); p.line(to: NSPoint(x: r.minX + tip, y: r.maxY))
-        p.line(to: NSPoint(x: r.maxX, y: r.maxY))
-    }
-    p.close()
-    p.lineJoinStyle = .round
-    p.lineWidth = r.height * 0.18
-    return p
-}
+/// The K as four-cornered pieces, on a 100-unit cap height, y down (the same
+/// shapes as Scripts/make-brand.py and the mark drawn in the app).
+let k: [[(CGFloat, CGFloat)]] = [
+    [(10, 0), (42, 0), (42, 100), (10, 100)],
+    [(0, 0), (52, 0), (52, 17), (0, 17)], [(0, 83), (52, 83), (52, 100), (0, 100)],
+    [(36, 60), (74, 15), (93, 15), (38, 80)],
+    [(64, 0), (103, 0), (103, 17), (64, 17)],
+    [(53, 63), (71, 40), (108, 83), (76, 83)],
+    [(67, 83), (114, 83), (114, 100), (67, 100)],
+]
 
 func render(_ px: Int) -> Data {
     let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8, samplesPerPixel: 4,
@@ -33,19 +24,23 @@ func render(_ px: Int) -> Data {
     let path = NSBezierPath(roundedRect: tile, xRadius: s * 0.18, yRadius: s * 0.18)
     NSGradient(starting: NSColor(srgbRed: 0.98, green: 0.96, blue: 0.93, alpha: 1),
                ending: NSColor(srgbRed: 0.91, green: 0.88, blue: 0.83, alpha: 1))!.draw(in: path, angle: -90)
-    let deep = NSColor(srgbRed: 0.27, green: 0.44, blue: 0.42, alpha: 1)
-    let mid = NSColor(srgbRed: 0.36, green: 0.56, blue: 0.53, alpha: 1)
-    let warm = NSColor(srgbRed: 0.83, green: 0.62, blue: 0.42, alpha: 1)
-    // The ground, the post, then the two boards.
-    NSColor(srgbRed: 0.27, green: 0.44, blue: 0.42, alpha: 0.22).setFill()
-    NSBezierPath(ovalIn: NSRect(x: s * 0.37, y: s * 0.205, width: s * 0.26, height: s * 0.045)).fill()
-    warm.setFill()
-    NSBezierPath(roundedRect: NSRect(x: s * 0.475, y: s * 0.225, width: s * 0.05, height: s * 0.56), xRadius: s * 0.025, yRadius: s * 0.025).fill()
-    for (p, c) in [(board(s, x: 0.36, y: 0.585, w: 0.36, h: 0.125, right: true), deep),
-                   (board(s, x: 0.27, y: 0.405, w: 0.34, h: 0.115, right: false), mid)] {
-        c.setFill(); c.setStroke()
-        p.fill(); p.stroke()
+    // The letter: 43% of the icon tall, centred (drawing space has y up, the letter y down).
+    let unit = s * 0.43 / 100
+    let left = (s - 114 * unit) / 2, top = (s + 100 * unit) / 2
+    let letter = NSBezierPath()
+    for shape in k {
+        for (n, point) in shape.enumerated() {
+            let p = NSPoint(x: left + point.0 * unit, y: top - point.1 * unit)
+            if n == 0 { letter.move(to: p) } else { letter.line(to: p) }
+        }
+        letter.close()
     }
+    let teal = NSColor(srgbRed: 0.27, green: 0.44, blue: 0.42, alpha: 1)
+    teal.setFill(); teal.setStroke()
+    letter.lineJoinStyle = .round
+    letter.lineWidth = 1.6 * unit
+    letter.windingRule = .nonZero
+    letter.fill(); letter.stroke()
     NSGraphicsContext.restoreGraphicsState()
     return rep.representation(using: .png, properties: [:])!
 }
