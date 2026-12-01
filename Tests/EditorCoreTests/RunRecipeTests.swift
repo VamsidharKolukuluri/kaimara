@@ -19,6 +19,13 @@ import Testing
         #expect(RunRecipe.recipe(fileName: "Main.java")?.tool == "javac")
     }
 
+    @Test func theLinePrintedAboveTheOutputIsTheShortForm() {
+        #expect(RunRecipe.recipe(fileName: "hello.c")?.shown == "cc -Wall -g hello.c -o $TMPDIR/hello && $TMPDIR/hello")
+        #expect(RunRecipe.recipe(fileName: "x.py")?.shown == "python3 -u x.py")
+        // A name the shell would split keeps its quotes.
+        #expect(RunRecipe.recipe(fileName: "my file.py")?.shown == "python3 -u 'my file.py'")
+    }
+
     @Test func extensionsMatchWhateverTheirCase() {
         #expect(RunRecipe.command(fileName: "MAIN.PY") == "python3 -u 'MAIN.PY'")
         #expect(RunRecipe.command(fileName: "stats.R") == "Rscript 'stats.R'")

@@ -9,9 +9,11 @@ public enum RunRecipe {
         /// The command, as shown above the output.
         public let command: String
         /// The command as printed above the output: a compiled language's build folder is
-        /// written `$TMPDIR` and the step that makes it is left out.
+        /// written `$TMPDIR`, the step that makes it is left out, and plain names are unquoted.
         public var shown: String {
             command.replacingOccurrences(of: "mkdir -p \(RunRecipe.out) && ", with: "").replacingOccurrences(of: RunRecipe.out, with: "$TMPDIR")
+                // Quotes the shell needs only for unusual names are not shown around plain ones.
+                .replacingOccurrences(of: "'([A-Za-z0-9_.+-]+)'", with: "$1", options: .regularExpression)
         }
         /// The program it starts with (`python3`, `cc`), nil for a `#!` line.
         public let tool: String?

@@ -19,6 +19,8 @@ public enum InlineValues {
                 if seen.count == maxPerLine { break }
             }
             guard !seen.isEmpty else { continue }
+            // A bare address says least, and the page edge cuts notes short: those go last.
+            seen = seen.filter { !isAddress(values[$0]!) } + seen.filter { isAddress(values[$0]!) }
             out[n] = seen.map { "\($0) = \(short(values[$0]!, maxValueLength))" }.joined(separator: "   ")
         }
         return out
@@ -73,6 +75,10 @@ public enum InlineValues {
         }
         flush()
         return out
+    }
+
+    static func isAddress(_ value: String) -> Bool {
+        value.hasPrefix("0x") && value.count > 2 && value.dropFirst(2).allSatisfy(\.isHexDigit)
     }
 
     static func short(_ value: String, _ limit: Int) -> String {

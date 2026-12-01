@@ -960,6 +960,73 @@ enum Bench {
             writeBeats()
             exit(0)
         }
+        if env["KAIMARA_SHOT_ONLY"] == "clip-debug" {
+            // The Live debugger finding a real mistake: a loop that starts one too late.
+            let c = ws.root.appendingPathComponent("average.c").standardizedFileURL
+            try? "#include <stdio.h>\n\ndouble average(const int *scores, int count) {\n    int total = 0;\n    for (int i = 1; i < count; i++) {\n        total += scores[i];\n    }\n    return (double)total / count;\n}\n\nint main(void) {\n    int scores[] = {72, 85, 91, 64};\n    printf(\"average %.1f\\n\", average(scores, 4));\n    return 0;\n}\n".write(to: c, atomically: true, encoding: .utf8)
+            ws.open(c)
+            _ = await waitUntil(3) { ws.activeDocument?.controller?.textView.window != nil }
+            if let w = NSApp.windows.first(where: \.isVisible), w.frame.size != size {
+                w.setFrame(NSRect(origin: w.frame.origin, size: size), display: true)
+            }
+            // Wider than the other films: the Debug panel takes a third of the window.
+            let wide = NSSize(width: 1440, height: 820)
+            if let w = NSApp.windows.first(where: \.isVisible) {
+                w.setFrame(NSRect(origin: w.frame.origin, size: wide), display: true)
+                _ = await waitUntil(3) { w.frame.size == wide }
+            }
+            let debug = ws.debug
+            debug.removeAllBreakpoints()
+            for w in debug.watches { debug.removeWatch(w) }
+            await wait(1.2)
+            ws.runActive()
+            _ = await waitUntil(60) { ws.terminal.runTab?.recentText().contains("average") == true && ws.terminal.runningFile == nil }
+            await wait(0.8)
+            await frame(hold: 3.0, caption: "Four scores. The average should be 78, and it says 60.")
+            debug.mode = .live
+            ws.rightPanel = .debug
+            debug.toggleBreakpoint(c, line: 6)
+            await wait(1.0)
+            await frame(hold: 2.4, caption: "Click beside a line to stop there.")
+            debug.startOrContinue()
+            _ = await waitUntil(120) { debug.session.isStopped && debug.location?.line == 6 }
+            await wait(1.0)
+            await frame(hold: 3.2, caption: "Start. The program pauses, with its values written beside the code.")
+            debug.addWatch("scores[i]")
+            _ = await waitUntil(5) { debug.session.watchValues["scores[i]"] != nil }
+            await wait(0.8)
+            await frame(hold: 2.6, caption: "Watch any expression.")
+            for _ in 0..<4 {
+                let line = debug.location?.line
+                debug.session.stepOver()
+                _ = await waitUntil(10) { debug.session.isStopped && debug.location?.line != line }
+                await wait(0.7)
+                await frame(hold: 1.1, caption: "Step, and see each one change.")
+            }
+            debug.setCondition("i == 3", url: c, line: 6)
+            await wait(0.8)
+            await frame(hold: 2.2, caption: "Or give the breakpoint a condition.")
+            debug.session.resume()
+            _ = await waitUntil(20) { debug.session.isStopped && debug.session.localValues["i"] == "3" }
+            await wait(0.9)
+            await frame(hold: 2.8, caption: "It stops only when that is true. And i never was 0: the first score is skipped.")
+            debug.stop()
+            _ = await waitUntil(10) { !debug.session.isStopped }
+            debug.removeAllBreakpoints()
+            debug.removeWatch("scores[i]")
+            if let e = ws.activeDocument?.controller {
+                let r = (e.text as NSString).range(of: "int i = 1")
+                if r.location != NSNotFound { e.textView.insertText("int i = 0", replacementRange: r) }
+            }
+            await wait(0.9)
+            await frame(hold: 2.0, caption: "One character to fix.")
+            ws.runActive()
+            _ = await waitUntil(60) { ws.terminal.runTab?.recentText().contains("78.0") == true && ws.terminal.runningFile == nil }
+            await wait(0.8)
+            await frame(hold: 3.2, caption: "78. Found by looking, not guessing.")
+            writeBeats()
+            exit(0)
+        }
         if env["KAIMARA_SHOT_ONLY"] == "clip-trace" {
             let py = ws.root.appendingPathComponent("linked.py").standardizedFileURL
             try? "class Node:\n    def __init__(self, value):\n        self.value = value\n        self.next = None\n\ndef push(head, value):\n    node = Node(value)\n    node.next = head\n    return node\n\nhead = None\nfor n in [3, 1, 4]:\n    head = push(head, n)\n\nalias = head\nalias.value = 99\nprint(head.value)\n".write(to: py, atomically: true, encoding: .utf8)

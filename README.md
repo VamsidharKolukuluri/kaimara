@@ -370,6 +370,8 @@ swift Scripts/make-clip.swift /tmp/frames site/assets/trace.mp4 "Trace" "See you
 a Lua script on a Mac without Lua, installed on the first Run, then a C++
 file. Its install is real, so give it `KAIMARA_TOOLCHAINS=<an empty folder>`
 whose path you don't mind being on screen (the install log prints it).
+`KAIMARA_SHOT_ONLY=clip-debug` films the Live debugger finding a loop that
+starts one too late (`site/assets/debug.mp4`).
 
 ## Build and run
 

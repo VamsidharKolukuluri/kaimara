@@ -206,6 +206,12 @@ private let lldbAdapter = DebugAdapters.lldb()
         let notes = InlineValues.notes(lines: lines, pausedLine: 3, values: ["xs": String(repeating: "9", count: 80), "total": "6"], maxValueLength: 10)
         #expect(notes[1] == "xs = 999999999…" && notes[2] == "total = 6   xs = 999999999…" && notes[3] == "total = 6")
     }
+
+    @Test func aBareAddressGoesAfterTheValuesThatSayMore() {
+        let notes = InlineValues.notes(lines: ["int f(int *scores, int i) {", "    total += scores[i];"], pausedLine: 2,
+                                       values: ["scores": "0x000000016fdfe990", "i": "1", "total": "0"])
+        #expect(notes[2] == "total = 0   i = 1   scores = 0x000000016fdfe990")
+    }
 }
 
 @Suite(.serialized) @MainActor struct LLDBConditionTests {
