@@ -210,7 +210,7 @@ final class TerminalModel: ObservableObject {
     /// Runs a file's program in the Run tab (one tab, cleared for each run),
     /// in `directory`. A program still running there is stopped first. Focus
     /// stays in the editor; click the tab to type into the program.
-    func run(_ command: String, shown: String, file: URL, directory: URL) {
+    func run(_ command: String, shown: String, file: URL, directory: URL, then: (@MainActor (CommandResult?) -> Void)? = nil) {
         let previous = runTask
         previous?.cancel()
         runTask = Task { [weak self] in
@@ -224,8 +224,9 @@ final class TerminalModel: ObservableObject {
             }()
             tab.title = file.lastPathComponent
             self.runningFile = file
-            _ = try? await self.execute(command, shown: shown, in: tab, root: directory, timeout: 86_400, clear: true)
+            let result = try? await self.execute(command, shown: shown, in: tab, root: directory, timeout: 86_400, clear: true)
             self.runningFile = nil
+            then?(result)
         }
     }
 

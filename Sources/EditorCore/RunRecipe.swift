@@ -15,15 +15,70 @@ public enum RunRecipe {
         /// A command that installs the tool.
         public let install: String
 
+        /// Tools Cairn can download into its own folder when this one is
+        /// missing (names in the mise registry); empty when it cannot.
+        public let managed: [String]
+        /// The tool comes with Apple's Command Line Tools.
+        public var isApple: Bool { tool.map { ["cc", "c++", "swift"].contains($0) } ?? false }
+
         /// The command guarded by a check that the tool exists, so a missing
         /// one gives a plain sentence (and exit status 127) in place of the
         /// shell's "command not found" or macOS's placeholder programs.
-        public var script: String {
+        public var script: String { script(toolchains: nil) }
+
+        /// As `script`, and when the tool is missing from the Mac but was
+        /// installed by Cairn into `toolchains`, runs with that one. A missing
+        /// tool Cairn could install exits with `RunRecipe.installable`, one
+        /// from Apple's tools with `RunRecipe.needsAppleTools`.
+        public func script(toolchains: String?) -> String {
             guard let tool else { return command }
-            let say = "\(name) isn't installed on this Mac (no \(tool) found). To install it:  \(install)"
-            return "if ! { \(RunRecipe.check(tool)); }; then printf '\\033[33m%s\\033[0m\\n' \(RunRecipe.quote(say)); exit 127; fi; \(command)"
+            let found = "if { \(RunRecipe.check(tool)); }; then \(command)\n"
+            func fail(_ text: String, _ status: Int32) -> String {
+                "else printf '\\033[33m%s\\033[0m\\n' \(RunRecipe.quote(text)); exit \(status); fi"
+            }
+            if isApple {
+                return found + fail("\(name) isn't installed on this Mac. Click “Install Apple's Tools” above the editor: macOS asks to download them. When it has finished, run again.", RunRecipe.needsAppleTools)
+            }
+            guard let toolchains, !managed.isEmpty else {
+                return found + fail("\(name) isn't installed on this Mac (no \(tool) found). To install it:  \(install)", 127)
+            }
+            let present = managed.map { "[ -d \(RunRecipe.quote(toolchains + "/data/installs/" + $0)) ]" }.joined(separator: " && ")
+            return RunRecipe.mise(toolchains) + found
+                + "elif [ -x \"$M\" ] && \(present); then cm exec -- /bin/zsh -c \(RunRecipe.quote(command))\n"
+                + fail("\(name) isn't installed on this Mac. Click “Install \(name)” above the editor and Cairn downloads it into its own folder; nothing else on the Mac is changed.", RunRecipe.installable)
+        }
+
+        /// Downloads the tool installer (mise) if Cairn does not have it yet,
+        /// then the tools, all inside `toolchains`.
+        public func installScript(toolchains: String) -> String {
+            let d = RunRecipe.quote(toolchains)
+            return "set -e; set -o pipefail; mkdir -p \(d)\n" + RunRecipe.mise(toolchains)
+                + "if [ ! -x \"$M\" ]; then echo 'Getting the installer (mise)…'; [ \"$(uname -m)\" = x86_64 ] && a=x64 || a=arm64; "
+                + "curl -fL --progress-bar \"https://mise.jdx.dev/mise-latest-macos-$a.tar.gz\" | tar -xz -C \(d); fi\n"
+                + "cm use -g \(managed.map { $0 + "@latest" }.joined(separator: " "))"
         }
     }
+
+    /// Exit statuses of `Recipe.script(toolchains:)` for a missing tool.
+    public static let installable: Int32 = 197
+    public static let needsAppleTools: Int32 = 198
+
+    /// Shell lines defining `$M` (Cairn's own mise) and `cm`, which runs it
+    /// against Cairn's folder only: a mise the user has is left alone.
+    static func mise(_ toolchains: String) -> String {
+        func q(_ sub: String) -> String { quote(toolchains + "/" + sub) }
+        return "M=\(q("mise/bin/mise"))\n"
+            + "cm() { MISE_DATA_DIR=\(q("data")) MISE_CACHE_DIR=\(q("cache")) MISE_CONFIG_DIR=\(q("config")) MISE_STATE_DIR=\(q("state")) MISE_YES=1 \"$M\" \"$@\"; }\n"
+    }
+
+    /// What Cairn installs for a missing tool. Only tools whose install was
+    /// tried on a Mac without them.
+    static let managed: [String: [String]] = [
+        "python3": ["python"], "node": ["node"], "npx": ["node"], "javac": ["java"], "go": ["go"],
+        "rustc": ["rust"], "zig": ["zig"], "kotlinc": ["java", "kotlin"], "scala": ["java", "scala"],
+        "groovy": ["java", "groovy"], "julia": ["julia"], "lua": ["lua"], "dart": ["dart"],
+        "crystal": ["crystal"], "nim": ["nim"], "pwsh": ["powershell"],
+    ]
 
     /// The command for `fileName` (a name in the working directory), or nil
     /// when the kind of file is not known. `firstLine` lets a `#!` line decide
@@ -39,11 +94,11 @@ public enum RunRecipe {
         if let c = byExtension(ext.lowercased(), f: f, stem: stem) {
             let tool = tool(of: c)
             let info = tools[tool] ?? (tool, "brew install \(tool)")
-            return Recipe(command: c, tool: tool, name: info.name, install: info.install)
+            return Recipe(command: c, tool: tool, name: info.name, install: info.install, managed: managed[tool] ?? [])
         }
         if let line = firstLine, line.hasPrefix("#!") {
             let interpreter = line.dropFirst(2).trimmingCharacters(in: .whitespaces)
-            if !interpreter.isEmpty { return Recipe(command: "\(interpreter) \(f)", tool: nil, name: "", install: "") }
+            if !interpreter.isEmpty { return Recipe(command: "\(interpreter) \(f)", tool: nil, name: "", install: "", managed: []) }
         }
         return nil
     }

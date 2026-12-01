@@ -173,6 +173,7 @@ struct Tab: Identifiable, Equatable {
 @MainActor
 final class WorkspaceModel: ObservableObject {
     let root: URL
+    @Published var missingTool: MissingTool?
     let rootNode: FileNode
     let git: Git?
     @Published var tabs: [Tab] = []
@@ -269,8 +270,45 @@ final class WorkspaceModel: ObservableObject {
             agent.refreshAllPending()
         }
         let shell = ProcessInfo.processInfo.environment["SHELL"]
-        terminal.run(RunRecipe.inLoginShell(recipe.script, shell: shell), shown: recipe.command,
-                     file: doc.url.standardizedFileURL, directory: doc.url.deletingLastPathComponent())
+        let file = doc.url.standardizedFileURL
+        missingTool = nil
+        terminal.run(RunRecipe.inLoginShell(recipe.script(toolchains: Self.toolchains.path), shell: shell), shown: recipe.command,
+                     file: file, directory: doc.url.deletingLastPathComponent()) { [weak self] result in
+            if let s = result?.status, s == RunRecipe.installable || s == RunRecipe.needsAppleTools {
+                self?.missingTool = MissingTool(file: file, recipe: recipe)
+            }
+        }
+    }
+
+    /// A file that could not run because its language is not on the Mac.
+    struct MissingTool: Equatable {
+        let file: URL
+        let recipe: RunRecipe.Recipe
+        /// The Run button's label while this is the case.
+        var label: String { recipe.isApple ? "Install Apple's Tools" : "Install \(recipe.name)" }
+    }
+
+    /// Where Cairn keeps the languages it installs; shared by every profile.
+    static let toolchains = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Cairn/toolchains")
+
+    /// Installs the language the last run was missing, then runs the file.
+    /// Apple's tools come from macOS's own installer, which the user finishes.
+    func installMissingTool() {
+        guard let missing = missingTool else { return }
+        missingTool = nil
+        if missing.recipe.isApple {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/xcode-select"); p.arguments = ["--install"]
+            try? p.run()
+            return
+        }
+        terminal.run(missing.recipe.installScript(toolchains: Self.toolchains.path),
+                     shown: "Installing \(missing.recipe.name) into Cairn's own folder",
+                     file: missing.file, directory: missing.file.deletingLastPathComponent()) { [weak self] result in
+            guard let self, result?.status == 0, self.activeDocument?.url.standardizedFileURL == missing.file else { return }
+            self.runActive()
+        }
     }
 
     func newTerminal() {

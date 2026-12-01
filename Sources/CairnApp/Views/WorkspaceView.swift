@@ -254,15 +254,18 @@ struct RunButton: View {
     var body: some View {
         if let doc = ws.activeDocument, let recipe = ws.runRecipe(for: doc) {
             let running = terminal.runningFile == doc.url.standardizedFileURL
+            // The last run found the language missing: the button offers to install it.
+            let missing = running ? nil : ws.missingTool.flatMap { $0.file == doc.url.standardizedFileURL ? $0 : nil }
             let p = theme.palette
             Button {
-                if running { terminal.stopRun() } else { ws.runActive() }
+                if running { terminal.stopRun() } else if missing != nil { ws.installMissingTool() } else { ws.runActive() }
             } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: running ? "stop.fill" : "play.fill").font(.system(size: running ? 9 : 10, weight: .medium))
-                    Text(running ? "Stop" : "Run").font(.system(size: 11.5))
+                    Image(systemName: running ? "stop.fill" : missing != nil ? "arrow.down.circle" : "play.fill")
+                        .font(.system(size: running ? 9 : missing != nil ? 11.5 : 10, weight: .medium))
+                    Text(running ? "Stop" : missing?.label ?? "Run").font(.system(size: 11.5))
                 }
-                .foregroundStyle(running ? p.tint : (hover ? p.fg : p.dim))
+                .foregroundStyle(running || missing != nil ? p.tint : (hover ? p.fg : p.dim))
                 .padding(.horizontal, 8).frame(height: 24)
                 .background(RoundedRectangle(cornerRadius: 6).fill(p.fg.opacity(hover ? 0.06 : 0)))
                 .contentShape(Rectangle())
@@ -270,7 +273,8 @@ struct RunButton: View {
             .buttonStyle(.plain)
             .onHover { hover = $0 }
             .animation(Motion.quick, value: running)
-            .help(running ? "Stop the program  ⌘." : "Run  ⌘R\n\(recipe.command)")
+            .animation(Motion.quick, value: missing)
+            .help(running ? "Stop  ⌘." : missing.map { $0.recipe.isApple ? "macOS downloads Apple's Command Line Tools" : "Downloads \($0.recipe.name) into Cairn's own folder, then runs the file" } ?? "Run  ⌘R\n\(recipe.command)")
             .transition(.opacity)
         }
     }

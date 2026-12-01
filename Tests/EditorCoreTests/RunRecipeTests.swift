@@ -65,9 +65,51 @@ import Testing
         try "echo ran-$((6*7))\n".write(to: dir.appendingPathComponent("cairn-recipe.sh"), atomically: true, encoding: .utf8)
         let ok = try sh(#require(RunRecipe.recipe(fileName: "cairn-recipe.sh")).script)
         #expect(ok.0 == 0 && ok.1.contains("ran-42"))
-        let missing = RunRecipe.Recipe(command: "no-such-tool-cairn 'x'", tool: "no-such-tool-cairn", name: "Nothing", install: "brew install nothing")
+        let missing = RunRecipe.Recipe(command: "no-such-tool-cairn 'x'", tool: "no-such-tool-cairn", name: "Nothing", install: "brew install nothing", managed: [])
         let bad = try sh(missing.script)
         #expect(bad.0 == 127 && bad.1.contains("Nothing isn't installed on this Mac") && bad.1.contains("brew install nothing"))
+    }
+
+    /// With a stand-in for mise: a tool missing from the Mac asks to be
+    /// installed, and once Cairn has it, the command runs through it.
+    @Test func aToolCairnCanInstallIsOfferedThenUsed() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn tools \(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let recipe = RunRecipe.Recipe(command: "echo \"via $CAIRN_FAKE\" 'x y'", tool: "no-such-tool-cairn", name: "Nothing",
+                                      install: "brew install nothing", managed: ["nothing", "its-runtime"])
+        let script = recipe.script(toolchains: dir.path)
+        var r = try sh(script)
+        #expect(r.0 == RunRecipe.installable && r.1.contains("Click “Install Nothing”"))
+
+        // "Install": a mise that marks what it ran with, and the folders mise would have made.
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent("mise/bin"), withIntermediateDirectories: true)
+        let fake = dir.appendingPathComponent("mise/bin/mise")
+        try "#!/bin/sh\n[ \"$1\" = exec ] && [ \"$2\" = -- ] || exit 9\nshift 2\n[ \"$MISE_DATA_DIR\" = \"\(dir.path)/data\" ] || exit 8\nCAIRN_FAKE=mise exec \"$@\"\n"
+            .write(to: fake, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path)
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent("data/installs/nothing"), withIntermediateDirectories: true)
+        r = try sh(script)
+        #expect(r.0 == RunRecipe.installable, "one of its two tools is still missing")
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent("data/installs/its-runtime"), withIntermediateDirectories: true)
+        r = try sh(script)
+        #expect(r.0 == 0 && r.1.contains("via mise x y"))
+    }
+
+    @Test func appleToolsAndUnmanagedToolsSayHowToGetThem() {
+        let c = RunRecipe.recipe(fileName: "a.c")
+        #expect(c?.isApple == true && c?.script(toolchains: "/t").contains("exit \(RunRecipe.needsAppleTools)") == true)
+        let tcl = RunRecipe.recipe(fileName: "a.tcl")
+        #expect(tcl?.managed.isEmpty == true && tcl?.script(toolchains: "/t").contains("exit 127") == true)
+        #expect(RunRecipe.recipe(fileName: "a.py")?.installScript(toolchains: "/t t").contains("cm use -g python@latest") == true)
+    }
+
+    private func sh(_ script: String) throws -> (Int32, String) {
+        let p = Process(); let pipe = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/bin/zsh"); p.arguments = ["-c", script]
+        p.standardOutput = pipe; p.standardError = pipe
+        p.currentDirectoryURL = FileManager.default.temporaryDirectory
+        try p.run(); p.waitUntilExit()
+        return (p.terminationStatus, String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
     }
 
     @Test func theLoginShellWrapKeepsTheCommandIntact() {

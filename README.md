@@ -155,8 +155,19 @@ Rust, D and Fortran are compiled into a temporary folder first, so nothing is
 left beside the source. Also Python, JavaScript, TypeScript, Swift, Go, Ruby,
 PHP, Perl, Lua, R, Julia, Dart, Scala, Groovy, Haskell, OCaml, Elixir,
 Erlang, Clojure, Zig, Nim, Crystal, C# scripts, PowerShell, shell scripts,
-awk, Tcl, and any file with a `#!` line. If the language's tool is not on the
-Mac, the tab says so in a sentence and gives the command that installs it.
+awk, Tcl, and any file with a `#!` line.
+
+**Languages install themselves** — Run uses what the Mac already has. When a
+language is missing, the tab says so and the Run button becomes *Install
+Python* (or Node.js, Java, Go, Rust, Zig, Kotlin, Scala, Groovy, Julia, Lua,
+Dart, Crystal, Nim, PowerShell): one click downloads it into
+`~/Library/Application Support/Cairn/toolchains` and runs the file. No
+administrator password, nothing added to your PATH or shell profile, and a
+language you install yourself later takes precedence. The downloads are done
+by [mise](https://mise.jdx.dev), which Cairn fetches the first time (about
+20 MB). C, C++, Objective-C and Swift come from Apple's Command Line Tools:
+there the button opens macOS's own installer. For the other languages the tab
+gives the command that installs them.
 
 **Resizable panels** — drag the divider beside the sidebar, the agent or
 source-control panel, the terminal, or between source and preview (Markdown,
@@ -520,8 +531,12 @@ Scripts/check-flows.sh
   timeout) after you approve it; there is no sandbox beyond that approval.
 - SwiftTerm is pinned to 1.11.2, the last release without Metal shaders
   (newer ones need Xcode's optional Metal toolchain to build).
-- Run needs the language's own compiler or interpreter on the Mac; Cairn does
-  not install them. There is no debugger.
+- Languages Cairn installs come as the latest release, fetched by mise from
+  each language's own distribution; there is no version picker, and Cairn does
+  not update or remove them (delete the `toolchains` folder to start over).
+  Rust, Nim and Crystal still need Apple's Command Line Tools to link.
+  Haskell, OCaml, R, Fortran, D, Erlang/Elixir, Clojure, PHP and C# scripts
+  are not installed by Cairn. There is no debugger.
 - Terminal tabs are not restored after relaunch. No MCP client yet.
 - The app is ad-hoc signed and not notarized.
 
