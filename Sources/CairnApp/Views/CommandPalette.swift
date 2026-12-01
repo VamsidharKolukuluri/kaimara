@@ -213,6 +213,9 @@ struct CommandPalette: View {
                   detail: "Placeholder suggestions from the offline demo provider") {
                 UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "autocomplete.demo"), forKey: "autocomplete.demo")
             },
+            .init(id: "c:run", kind: .command, title: "Run File", shortcut: "⌘R") {
+                DispatchQueue.main.async { ws.runActive() }
+            },
             .init(id: "c:terminal", kind: .command, title: "Toggle Terminal", shortcut: "⌃`") {
                 DispatchQueue.main.async { ws.toggleTerminal() }
             },

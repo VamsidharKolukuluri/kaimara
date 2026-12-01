@@ -34,7 +34,7 @@ struct TerminalPanel: View {
                 TerminalTabButton(tab: tab, active: tab.id == terminal.activeID,
                                   select: { terminal.select(tab) },
                                   close: { terminal.close(tab) },
-                                  stop: { terminal.stopAgentCommand() })
+                                  stop: { tab.kind == .run ? terminal.stopRun() : terminal.stopAgentCommand() })
             }
             IconButton(symbol: "plus", help: "New Terminal (⌃⇧`)") { terminal.newShell(); terminal.focusSoon() }
             Spacer()
@@ -80,19 +80,23 @@ private struct TerminalTabButton: View {
                 Image(systemName: "sparkle").font(.system(size: 9.5, weight: .semibold))
                     .foregroundStyle(p.tint)
                     .symbolEffect(.pulse, isActive: tab.running)
+            } else if tab.kind == .run {
+                Image(systemName: "play.fill").font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(tab.running ? p.tint : p.dim)
+                    .symbolEffect(.pulse, isActive: tab.running)
             } else {
                 Image(systemName: "chevron.right").font(.system(size: 8.5, weight: .bold)).foregroundStyle(p.dim)
             }
             Text(tab.title).font(.system(size: 11.5, weight: active ? .medium : .regular))
                 .foregroundStyle(active ? p.fg : p.dim)
                 .lineLimit(1)
-            if tab.kind == .agent && tab.running {
+            if tab.kind != .shell && tab.running {
                 Button(action: stop) {
                     Image(systemName: "stop.fill").font(.system(size: 7.5)).foregroundStyle(p.dim)
                         .frame(width: 14, height: 14)
                         .background(Circle().fill(p.fg.opacity(0.08)))
                 }
-                .buttonStyle(.plain).help("Stop the command")
+                .buttonStyle(.plain).help(tab.kind == .run ? "Stop the program (⌘.)" : "Stop the command")
             } else {
                 Button(action: close) {
                     Image(systemName: "xmark").font(.system(size: 7.5, weight: .bold)).foregroundStyle(p.dim)
@@ -100,7 +104,7 @@ private struct TerminalTabButton: View {
                 }
                 .buttonStyle(.plain)
                 .opacity(hover ? 1 : 0)
-                .help(tab.kind == .agent ? "Close the Agent log" : "Close this terminal")
+                .help(tab.kind == .agent ? "Close the Agent log" : tab.kind == .run ? "Close the Run output" : "Close this terminal")
             }
         }
         .padding(.leading, 8).padding(.trailing, 4).frame(height: 22)

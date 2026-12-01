@@ -145,6 +145,19 @@ are off for these commands, and the panel opens without taking focus. While
 a shell is showing, its last 40 lines go into the agent's context, so "fix
 this error" works after a failed build.
 
+**Run** — a source file has ▶ at its top right (⌘R, or *Run File* in the
+palette). It saves the file and runs it from its own folder in a **Run** tab
+of the terminal, through your login shell, so the Python or Node your
+terminal uses is the one that runs. The tab shows the command, the output as
+it comes, then the exit status and the time; click it to type into the
+program; ▶ becomes ■ (⌘.) while it runs. C, C++, Objective-C, Java, Kotlin,
+Rust, D and Fortran are compiled into a temporary folder first, so nothing is
+left beside the source. Also Python, JavaScript, TypeScript, Swift, Go, Ruby,
+PHP, Perl, Lua, R, Julia, Dart, Scala, Groovy, Haskell, OCaml, Elixir,
+Erlang, Clojure, Zig, Nim, Crystal, C# scripts, PowerShell, shell scripts,
+awk, Tcl, and any file with a `#!` line. If the language's tool is not on the
+Mac, the tab says so in a sentence and gives the command that installs it.
+
 **Resizable panels** — drag the divider beside the sidebar, the agent or
 source-control panel, the terminal, or between source and preview (Markdown,
 LaTeX). The divider lights up under the pointer; double-click it to go back
@@ -349,7 +362,7 @@ Every module except the app target is covered by `swift test`.
 
 ## Tests
 
-`swift test` runs **213 tests** (Swift Testing), all offline, in about 3 s:
+`swift test` runs **222 tests** (Swift Testing), all offline, in about 3 s:
 
 - **GitKit** — porcelain v2 and diff parsing; stage/unstage/discard per hunk
   against temp repos (including paths with spaces and Unicode, binary files,
@@ -416,7 +429,8 @@ and in an open editor (undone in one step); then find in the file: ⌘F
 highlights every match, next and previous wrap, whole word, replace all and
 one undo, closing clears the highlights, and project search highlights its
 matches in the open file; and a file written from outside the app appears in the
-tree and goes when deleted. All 103 steps pass. It brings the app to the front and types
+tree and goes when deleted; and Run: a script's output and exit status in the
+Run tab, unsaved edits saved first, Stop. All 110 steps pass. It brings the app to the front and types
 into it, so leave the machine alone while it runs.
 
 ## Performance
@@ -506,6 +520,8 @@ Scripts/check-flows.sh
   timeout) after you approve it; there is no sandbox beyond that approval.
 - SwiftTerm is pinned to 1.11.2, the last release without Metal shaders
   (newer ones need Xcode's optional Metal toolchain to build).
+- Run needs the language's own compiler or interpreter on the Mac; Cairn does
+  not install them. There is no debugger.
 - Terminal tabs are not restored after relaunch. No MCP client yet.
 - The app is ad-hoc signed and not notarized.
 

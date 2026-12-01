@@ -4,15 +4,15 @@ import AppKit
 import SwiftTerm
 import SwiftUI
 
-/// One tab of the terminal panel: the user's shell, or the agent's log of
-/// commands it ran (with approval), each streamed live.
+/// One tab of the terminal panel: the user's shell, the agent's log of
+/// commands it ran (with approval), or the output of Run; each streamed live.
 @MainActor
 final class TerminalTab: ObservableObject, Identifiable {
-    enum Kind { case shell, agent }
+    enum Kind { case shell, agent, run }
     let id = UUID()
     let kind: Kind
     @Published var title: String
-    /// Agent tab: a command is running.
+    /// Agent and Run tabs: a command is running.
     @Published var running = false
     let view: TerminalView
     fileprivate var shellDelegate: ShellDelegate?
@@ -119,6 +119,7 @@ final class TerminalModel: ObservableObject {
     func close(_ tab: TerminalTab) {
         if tab.kind == .shell, let v = tab.view as? LocalProcessTerminalView { v.terminate() }
         if tab.kind == .agent { tab.agentDelegate?.process?.stop() }
+        if tab.kind == .run { stopRun() }
         let i = tabs.firstIndex { $0.id == tab.id }
         tabs.removeAll { $0.id == tab.id }
         if activeID == tab.id { activeID = i.flatMap { tabs.indices.contains(max(0, $0 - 1)) ? tabs[max(0, $0 - 1)].id : nil } ?? tabs.first?.id }
@@ -141,14 +142,20 @@ final class TerminalModel: ObservableObject {
     /// (without taking focus) so the user sees it happen and can type into it
     /// or stop it.
     func runForAgent(_ command: String, root: URL, timeout: TimeInterval) async throws -> CommandResult {
-        let tab = agentTab ?? makeAgentTab()
-        // Typing in a shell: follow to the Agent tab (to answer a prompt). Otherwise focus stays put.
+        try await execute(command, shown: command, in: agentTab ?? makeAgentTab(), root: root, timeout: timeout)
+    }
+
+    /// Runs `command` in a log tab (Agent or Run), printing `shown` as its
+    /// heading and the exit status and time after it.
+    private func execute(_ command: String, shown: String, in tab: TerminalTab, root: URL, timeout: TimeInterval, clear: Bool = false) async throws -> CommandResult {
+        // Typing in a shell: follow to this tab (to answer a prompt). Otherwise focus stays put.
         let hadFocus = isFocused
         activeID = tab.id
         if hadFocus { focusSoon() }
         if !visible { withAnimation(Motion.panel) { visible = true } }
         let view = tab.view
-        let header = (tab.commandsRun > 0 ? "\r\n" : "") + "\u{1B}[2m❯\u{1B}[0m \u{1B}[1m\(command.replacingOccurrences(of: "\n", with: "\r\n  "))\u{1B}[0m\r\n"
+        if clear { view.feed(text: "\u{1B}[2J\u{1B}[3J\u{1B}[H"); tab.commandsRun = 0 }
+        let header = (tab.commandsRun > 0 ? "\r\n" : "") + "\u{1B}[2m❯\u{1B}[0m \u{1B}[1m\(shown.replacingOccurrences(of: "\n", with: "\r\n  "))\u{1B}[0m\r\n"
         view.feed(text: header + "\u{1B}[?25h")   // the cursor shows only while a command runs
         tab.commandsRun += 1
         tab.running = true
@@ -176,16 +183,54 @@ final class TerminalModel: ObservableObject {
     func stopAgentCommand() { agentTab?.agentDelegate?.process?.stop() }
 
     private func makeAgentTab() -> TerminalTab {
+        let tab = makeLogTab(.agent, title: "Agent")
+        tab.view.feed(text: "\u{1B}[?25l\u{1B}[2mCommands the agent runs appear here. You can type into a running command, or stop it.\u{1B}[0m\r\n\r\n")
+        tabs.insert(tab, at: 0)
+        return tab
+    }
+
+    /// A tab without a shell of its own: keystrokes go to its running command.
+    private func makeLogTab(_ kind: TerminalTab.Kind, title: String) -> TerminalTab {
         let view = TerminalView(frame: NSRect(x: 0, y: 0, width: 600, height: 200))
-        let tab = TerminalTab(kind: .agent, title: "Agent", view: view)
+        let tab = TerminalTab(kind: kind, title: title, view: view)
         let d = AgentTerminalDelegate()
         tab.agentDelegate = d
         view.terminalDelegate = d
         style(view)
-        view.feed(text: "\u{1B}[?25l\u{1B}[2mCommands the agent runs appear here. You can type into a running command, or stop it.\u{1B}[0m\r\n\r\n")
-        tabs.insert(tab, at: 0)
         return tab
     }
+
+    // MARK: Run
+
+    /// The file whose program is running in the Run tab.
+    @Published private(set) var runningFile: URL?
+    private var runTask: Task<Void, Never>?
+    var runTab: TerminalTab? { tabs.first { $0.kind == .run } }
+
+    /// Runs a file's program in the Run tab (one tab, cleared for each run),
+    /// in `directory`. A program still running there is stopped first. Focus
+    /// stays in the editor; click the tab to type into the program.
+    func run(_ command: String, shown: String, file: URL, directory: URL) {
+        let previous = runTask
+        previous?.cancel()
+        runTask = Task { [weak self] in
+            await previous?.value
+            guard let self, !Task.isCancelled else { return }
+            let tab = self.runTab ?? {
+                let t = self.makeLogTab(.run, title: "Run")
+                t.view.feed(text: "\u{1B}[?25l")
+                self.tabs.append(t)
+                return t
+            }()
+            tab.title = file.lastPathComponent
+            self.runningFile = file
+            _ = try? await self.execute(command, shown: shown, in: tab, root: directory, timeout: 86_400, clear: true)
+            self.runningFile = nil
+        }
+    }
+
+    /// Stops the program in the Run tab.
+    func stopRun() { runTask?.cancel() }
 
     // MARK: Theme
 

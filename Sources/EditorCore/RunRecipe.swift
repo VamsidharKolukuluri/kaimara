@@ -1,0 +1,173 @@
+import Foundation
+
+/// How to run a source file: the shell command for its language, to be run
+/// in the file's own folder. Compiled languages build into a temporary folder
+/// so nothing is left beside the source.
+public enum RunRecipe {
+    /// What a file needs in order to run.
+    public struct Recipe: Equatable, Sendable {
+        /// The command, as shown above the output.
+        public let command: String
+        /// The program it starts with (`python3`, `cc`), nil for a `#!` line.
+        public let tool: String?
+        /// The tool's everyday name ("Python", "Node.js").
+        public let name: String
+        /// A command that installs the tool.
+        public let install: String
+
+        /// The command guarded by a check that the tool exists, so a missing
+        /// one gives a plain sentence (and exit status 127) in place of the
+        /// shell's "command not found" or macOS's placeholder programs.
+        public var script: String {
+            guard let tool else { return command }
+            let say = "\(name) isn't installed on this Mac (no \(tool) found). To install it:  \(install)"
+            return "if ! { \(RunRecipe.check(tool)); }; then printf '\\033[33m%s\\033[0m\\n' \(RunRecipe.quote(say)); exit 127; fi; \(command)"
+        }
+    }
+
+    /// The command for `fileName` (a name in the working directory), or nil
+    /// when the kind of file is not known. `firstLine` lets a `#!` line decide
+    /// for files without a known extension.
+    public static func command(fileName: String, firstLine: String? = nil) -> String? {
+        recipe(fileName: fileName, firstLine: firstLine)?.command
+    }
+
+    public static func recipe(fileName: String, firstLine: String? = nil) -> Recipe? {
+        let ext = (fileName as NSString).pathExtension
+        let f = quote(fileName)
+        let stem = quote((fileName as NSString).deletingPathExtension)
+        if let c = byExtension(ext.lowercased(), f: f, stem: stem) {
+            let tool = tool(of: c)
+            let info = tools[tool] ?? (tool, "brew install \(tool)")
+            return Recipe(command: c, tool: tool, name: info.name, install: info.install)
+        }
+        if let line = firstLine, line.hasPrefix("#!") {
+            let interpreter = line.dropFirst(2).trimmingCharacters(in: .whitespaces)
+            if !interpreter.isEmpty { return Recipe(command: "\(interpreter) \(f)", tool: nil, name: "", install: "") }
+        }
+        return nil
+    }
+
+    /// The program a command starts with, skipping the `mkdir … &&` of a build.
+    private static func tool(of command: String) -> String {
+        let body = command.hasPrefix("mkdir -p") ? String(command[(command.range(of: " && ")?.upperBound ?? command.startIndex)...]) : command
+        return String(body.prefix { $0 != " " })
+    }
+
+    /// A shell test that `tool` really exists. macOS ships placeholders in
+    /// /usr/bin for Apple's developer tools and for Java, which exist as files
+    /// but only ask for an install.
+    static func check(_ tool: String) -> String {
+        switch tool {
+        case "cc", "c++", "swift": "xcode-select -p >/dev/null 2>&1"
+        case "javac": "javac -version >/dev/null 2>&1"
+        case "kotlinc", "scala", "groovy", "clojure": "command -v \(tool) >/dev/null 2>&1 && java -version >/dev/null 2>&1"
+        case "python3": "command -v python3 >/dev/null 2>&1 && { [ \"$(command -v python3)\" != /usr/bin/python3 ] || xcode-select -p >/dev/null 2>&1; }"
+        default: "command -v \(tool) >/dev/null 2>&1"
+        }
+    }
+
+    private static let tools: [String: (name: String, install: String)] = [
+        "python3": ("Python", "brew install python"),
+        "node": ("Node.js", "brew install node"),
+        "npx": ("Node.js", "brew install node"),
+        "cc": ("The C compiler (Apple's Command Line Tools)", "xcode-select --install"),
+        "c++": ("The C++ compiler (Apple's Command Line Tools)", "xcode-select --install"),
+        "swift": ("Swift (Apple's Command Line Tools)", "xcode-select --install"),
+        "javac": ("The Java compiler (a JDK)", "brew install openjdk"),
+        "kotlinc": ("Kotlin", "brew install kotlin"),
+        "scala": ("Scala", "brew install scala"),
+        "groovy": ("Groovy", "brew install groovy"),
+        "go": ("Go", "brew install go"),
+        "rustc": ("Rust", "brew install rust"),
+        "zig": ("Zig", "brew install zig"),
+        "nim": ("Nim", "brew install nim"),
+        "crystal": ("Crystal", "brew install crystal"),
+        "dmd": ("D", "brew install dmd"),
+        "gfortran": ("Fortran", "brew install gcc"),
+        "runghc": ("Haskell", "brew install ghc"),
+        "ocaml": ("OCaml", "brew install ocaml"),
+        "elixir": ("Elixir", "brew install elixir"),
+        "escript": ("Erlang", "brew install erlang"),
+        "clojure": ("Clojure", "brew install clojure/tools/clojure"),
+        "ruby": ("Ruby", "brew install ruby"),
+        "php": ("PHP", "brew install php"),
+        "perl": ("Perl", "brew install perl"),
+        "lua": ("Lua", "brew install lua"),
+        "Rscript": ("R", "brew install r"),
+        "julia": ("Julia", "brew install julia"),
+        "dart": ("Dart", "brew install dart-lang/dart/dart"),
+        "dotnet": ("C# scripting (.NET)", "brew install dotnet && dotnet tool install -g dotnet-script"),
+        "pwsh": ("PowerShell", "brew install powershell"),
+        "fish": ("fish", "brew install fish"),
+        "tclsh": ("Tcl", "brew install tcl-tk"),
+    ]
+
+    /// Single-quoted for the shell.
+    public static func quote(_ s: String) -> String {
+        "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    /// Wraps `command` so it runs in the user's login shell: the PATH and
+    /// version managers (pyenv, conda, nvm) set up in their profile apply, as
+    /// they would in a terminal.
+    public static func inLoginShell(_ command: String, shell: String?) -> String {
+        let name = shell.map { ($0 as NSString).lastPathComponent } ?? ""
+        let sh = ["zsh", "bash"].contains(name) ? shell! : "/bin/zsh"
+        return "exec \(quote(sh)) -lic \(quote(command))"
+    }
+
+    private static let out = "\"${TMPDIR:-/tmp}/cairn-run\""
+
+    private static func build(_ compile: String, _ stem: String, run: String? = nil) -> String {
+        "mkdir -p \(out) && \(compile) && \(run ?? "\(out)/\(stem)")"
+    }
+
+    private static func byExtension(_ ext: String, f: String, stem: String) -> String? {
+        switch ext {
+        case "py", "pyw": "python3 -u \(f)"
+        case "js", "mjs", "cjs": "node \(f)"
+        case "ts", "mts", "cts", "tsx": "npx --yes tsx \(f)"
+        case "c": build("cc -Wall -g \(f) -o \(out)/\(stem)", stem)
+        case "cpp", "cc", "cxx", "c++", "cp": build("c++ -std=c++20 -Wall -g \(f) -o \(out)/\(stem)", stem)
+        case "m": build("cc -Wall -g -framework Foundation \(f) -o \(out)/\(stem)", stem)
+        case "mm": build("c++ -std=c++20 -Wall -g -framework Foundation \(f) -o \(out)/\(stem)", stem)
+        // Compiled, not `java File.java`: that needs Java 11, and this works on any.
+        case "java": build("javac -d \(out)/\(stem).classes \(f)", stem, run: "java -cp \(out)/\(stem).classes \(stem)")
+        case "kt": build("kotlinc \(f) -include-runtime -d \(out)/\(stem).jar", stem, run: "java -jar \(out)/\(stem).jar")
+        case "kts": "kotlinc -script \(f)"
+        case "scala", "sc": "scala \(f)"
+        case "groovy": "groovy \(f)"
+        case "swift": "swift \(f)"
+        case "go": "go run \(f)"
+        case "rs": build("rustc -g \(f) -o \(out)/\(stem)", stem)
+        case "zig": "zig run \(f)"
+        case "nim": "nim r --hints:off \(f)"
+        case "cr": "crystal run \(f)"
+        case "d": build("dmd -g \(f) -of=\(out)/\(stem)", stem)
+        case "f90", "f95", "f03", "f08", "f", "for": build("gfortran \(f) -o \(out)/\(stem)", stem)
+        case "hs": "runghc \(f)"
+        case "ml": "ocaml \(f)"
+        case "ex", "exs": "elixir \(f)"
+        case "erl": "escript \(f)"
+        case "clj": "clojure -M \(f)"
+        case "rb": "ruby \(f)"
+        case "php": "php \(f)"
+        case "pl", "pm": "perl \(f)"
+        case "lua": "lua \(f)"
+        case "r": "Rscript \(f)"
+        case "jl": "julia \(f)"
+        case "dart": "dart run \(f)"
+        case "cs": "dotnet script \(f)"
+        case "ps1": "pwsh \(f)"
+        case "sh": "sh \(f)"
+        case "bash": "bash \(f)"
+        case "zsh": "zsh \(f)"
+        case "fish": "fish \(f)"
+        case "awk": "awk -f \(f)"
+        case "tcl": "tclsh \(f)"
+        case "html", "htm": "open \(f)"
+        default: nil
+        }
+    }
+}

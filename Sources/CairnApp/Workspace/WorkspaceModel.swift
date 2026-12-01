@@ -250,6 +250,29 @@ final class WorkspaceModel: ObservableObject {
         terminal.toggle(editor: activeDocument?.controller?.textView)
     }
 
+    // MARK: Run
+
+    /// How to run a document's file, if its language is known.
+    func runRecipe(for doc: Document) -> RunRecipe.Recipe? {
+        guard doc.kind == .code, !doc.isLaTeX else { return nil }
+        let first = doc.text.flatMap { $0.prefix(200).split(separator: "\n", omittingEmptySubsequences: false).first.map(String.init) }
+        return RunRecipe.recipe(fileName: doc.url.lastPathComponent, firstLine: first)
+    }
+
+    /// ⌘R: saves the active file and runs it in the terminal's Run tab, from
+    /// the file's own folder.
+    func runActive() {
+        guard let doc = activeDocument, let recipe = runRecipe(for: doc) else { NSSound.beep(); return }
+        if doc.isDirty {
+            do { try doc.save() } catch { NSAlert(error: error).runModal(); return }
+            scheduleStatus()
+            agent.refreshAllPending()
+        }
+        let shell = ProcessInfo.processInfo.environment["SHELL"]
+        terminal.run(RunRecipe.inLoginShell(recipe.script, shell: shell), shown: recipe.command,
+                     file: doc.url.standardizedFileURL, directory: doc.url.deletingLastPathComponent())
+    }
+
     func newTerminal() {
         terminal.newShell()
         if !terminal.visible { withAnimation(Motion.panel) { terminal.visible = true } }

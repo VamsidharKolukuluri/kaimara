@@ -1,0 +1,78 @@
+import Foundation
+import Testing
+@testable import EditorCore
+
+@Suite struct RunRecipeTests {
+    @Test func interpretedLanguagesRunTheFile() {
+        #expect(RunRecipe.command(fileName: "main.py") == "python3 -u 'main.py'")
+        #expect(RunRecipe.command(fileName: "app.js") == "node 'app.js'")
+        #expect(RunRecipe.command(fileName: "tool.swift") == "swift 'tool.swift'")
+        #expect(RunRecipe.command(fileName: "x.go") == "go run 'x.go'")
+    }
+
+    @Test func compiledLanguagesBuildIntoATemporaryFolderThenRun() {
+        let c = RunRecipe.command(fileName: "hello.c")
+        #expect(c == "mkdir -p \"${TMPDIR:-/tmp}/cairn-run\" && cc -Wall -g 'hello.c' -o \"${TMPDIR:-/tmp}/cairn-run\"/'hello' && \"${TMPDIR:-/tmp}/cairn-run\"/'hello'")
+        #expect(RunRecipe.command(fileName: "a.cpp")?.contains("c++ -std=c++20") == true)
+        #expect(RunRecipe.command(fileName: "a.rs")?.hasPrefix("mkdir -p") == true)
+        #expect(RunRecipe.command(fileName: "Main.java")?.hasSuffix("&& java -cp \"${TMPDIR:-/tmp}/cairn-run\"/'Main'.classes 'Main'") == true)
+        #expect(RunRecipe.recipe(fileName: "Main.java")?.tool == "javac")
+    }
+
+    @Test func extensionsMatchWhateverTheirCase() {
+        #expect(RunRecipe.command(fileName: "MAIN.PY") == "python3 -u 'MAIN.PY'")
+        #expect(RunRecipe.command(fileName: "stats.R") == "Rscript 'stats.R'")
+    }
+
+    @Test func namesAreQuotedForTheShell() {
+        #expect(RunRecipe.command(fileName: "my file.py") == "python3 -u 'my file.py'")
+        #expect(RunRecipe.command(fileName: "it's.py") == "python3 -u 'it'\\''s.py'")
+        #expect(RunRecipe.command(fileName: "$(rm -rf x).py") == "python3 -u '$(rm -rf x).py'")
+    }
+
+    @Test func aShebangDecidesForUnknownFiles() {
+        #expect(RunRecipe.command(fileName: "deploy", firstLine: "#!/usr/bin/env python3") == "/usr/bin/env python3 'deploy'")
+        #expect(RunRecipe.command(fileName: "deploy", firstLine: "#! /bin/sh") == "/bin/sh 'deploy'")
+        #expect(RunRecipe.command(fileName: "main.py", firstLine: "#!/usr/bin/env python2") == "python3 -u 'main.py'")
+    }
+
+    @Test func unknownFilesHaveNoCommand() {
+        #expect(RunRecipe.command(fileName: "notes.txt") == nil)
+        #expect(RunRecipe.command(fileName: "data.json", firstLine: "{") == nil)
+        #expect(RunRecipe.command(fileName: "Makefile", firstLine: "#!") == nil)
+    }
+
+    @Test func theToolIsNamedSoAMissingOneCanBeExplained() {
+        let py = RunRecipe.recipe(fileName: "a.py")
+        #expect(py?.tool == "python3" && py?.name == "Python")
+        let c = RunRecipe.recipe(fileName: "a.c")
+        #expect(c?.tool == "cc" && c?.install == "xcode-select --install")
+        #expect(RunRecipe.recipe(fileName: "run", firstLine: "#!/bin/sh")?.tool == nil)
+        #expect(RunRecipe.recipe(fileName: "run", firstLine: "#!/bin/sh")?.script == "/bin/sh 'run'")
+    }
+
+    /// The guard is real shell: run it for a tool that exists and one that cannot.
+    @Test func theScriptRunsTheCommandOrSaysWhatIsMissing() throws {
+        func sh(_ script: String) throws -> (Int32, String) {
+            let p = Process(); let pipe = Pipe()
+            p.executableURL = URL(fileURLWithPath: "/bin/zsh"); p.arguments = ["-c", script]
+            p.standardOutput = pipe; p.standardError = pipe
+            p.currentDirectoryURL = FileManager.default.temporaryDirectory
+            try p.run(); p.waitUntilExit()
+            return (p.terminationStatus, String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
+        }
+        let dir = FileManager.default.temporaryDirectory
+        try "echo ran-$((6*7))\n".write(to: dir.appendingPathComponent("cairn-recipe.sh"), atomically: true, encoding: .utf8)
+        let ok = try sh(#require(RunRecipe.recipe(fileName: "cairn-recipe.sh")).script)
+        #expect(ok.0 == 0 && ok.1.contains("ran-42"))
+        let missing = RunRecipe.Recipe(command: "no-such-tool-cairn 'x'", tool: "no-such-tool-cairn", name: "Nothing", install: "brew install nothing")
+        let bad = try sh(missing.script)
+        #expect(bad.0 == 127 && bad.1.contains("Nothing isn't installed on this Mac") && bad.1.contains("brew install nothing"))
+    }
+
+    @Test func theLoginShellWrapKeepsTheCommandIntact() {
+        #expect(RunRecipe.inLoginShell("python3 -u 'a b.py'", shell: "/bin/zsh") == "exec '/bin/zsh' -lic 'python3 -u '\\''a b.py'\\'''")
+        #expect(RunRecipe.inLoginShell("ls", shell: "/opt/homebrew/bin/fish").hasPrefix("exec '/bin/zsh' -lic"))
+        #expect(RunRecipe.inLoginShell("ls", shell: nil).hasPrefix("exec '/bin/zsh' -lic"))
+    }
+}

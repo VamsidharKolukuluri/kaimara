@@ -122,6 +122,13 @@ struct DocumentView: View {
                         LaTeXSplit(doc: doc, controller: c, ws: ws, build: doc.latex)
                     } else {
                         EditorHost(controller: c, ws: ws)
+                            .overlay(alignment: .topTrailing) {
+                                if !find.visible, let recipe = ws.runRecipe(for: doc) {
+                                    RunButton(ws: ws, terminal: ws.terminal, file: doc.url.standardizedFileURL, command: recipe.command)
+                                        .padding(.top, 6).padding(.trailing, 20)
+                                        .transition(.opacity)
+                                }
+                            }
                     }
                 }
             } else { message }
@@ -240,6 +247,26 @@ struct ImageViewer: View {
         } else {
             Text("Couldn't open this image.")
         }
+    }
+}
+
+/// ▶ at the top right of a source file: runs it in the terminal (⌘R); while
+/// it runs, the same button stops it.
+struct RunButton: View {
+    @ObservedObject var ws: WorkspaceModel
+    @ObservedObject var terminal: TerminalModel
+    let file: URL
+    let command: String
+    @EnvironmentObject var theme: ThemeStore
+
+    var body: some View {
+        let running = terminal.runningFile == file
+        QuietButton(symbol: running ? "stop.fill" : "play.fill",
+                    help: running ? "Stop  ⌘." : "Run  ⌘R\n\(command)") {
+            if running { terminal.stopRun() } else { ws.runActive() }
+        }
+        // The button floats over the first lines of text: a wash of the page behind it keeps both readable.
+        .background(RoundedRectangle(cornerRadius: 7).fill(theme.palette.bg.opacity(0.85)))
     }
 }
 

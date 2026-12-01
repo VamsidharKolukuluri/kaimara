@@ -556,6 +556,28 @@ enum Bench {
         agent.newConversation()
         try? FileManager.default.removeItem(at: convStore.directory)
 
+        // 12. Run (⌘R): the file's program in the Run tab; unsaved edits are saved first; Stop ends it.
+        let runURL = ws.root.appendingPathComponent("hello.sh").standardizedFileURL
+        try? "echo \"sum $((40+1))\"\n".write(to: runURL, atomically: true, encoding: .utf8)
+        ws.open(runURL)
+        _ = await waitUntil(3) { ws.activeDocument?.controller?.textView.window != nil }
+        check("a source file can be run, a text file cannot",
+              ws.activeDocument.flatMap { ws.runRecipe(for: $0) }?.command == "sh 'hello.sh'" && ws.documents[readme.standardizedFileURL].flatMap { ws.runRecipe(for: $0) } == nil)
+        if let c = ws.activeDocument?.controller, let r = (c.text as NSString).range(of: "40+1") as NSRange?, r.location != NSNotFound {
+            c.textView.insertText("40+2", replacementRange: r)
+        }
+        ws.runActive()
+        check("Run saves the file first", ws.activeDocument?.isDirty == false && (try? String(contentsOf: runURL, encoding: .utf8))?.contains("40+2") == true)
+        check("its output shows in a Run tab", await waitUntil(15) { ws.terminal.runTab?.recentText().contains("sum 42") == true } && ws.terminal.visible && ws.terminal.active?.kind == .run)
+        check("with the exit status after it", await waitUntil(5) { ws.terminal.runningFile == nil && ws.terminal.runTab?.recentText().contains("✓") == true })
+        try? "echo started\nsleep 60\n".write(to: runURL, atomically: true, encoding: .utf8)
+        _ = await waitUntil(3) { ws.activeDocument?.controller?.text.contains("sleep") == true }
+        ws.runActive()
+        check("a running program is shown as running", await waitUntil(15) { ws.terminal.runTab?.recentText().contains("started") == true } && ws.terminal.runningFile == runURL)
+        ws.terminal.stopRun()
+        check("Stop ends it", await waitUntil(5) { ws.terminal.runningFile == nil && ws.terminal.runTab?.recentText().contains("stopped") == true })
+        check("the tab is named after the file", ws.terminal.runTab?.title == "hello.sh")
+
         print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
         for d in ws.documents.values { d.isDirty = false }
         exit(failures == 0 ? 0 : 1)
