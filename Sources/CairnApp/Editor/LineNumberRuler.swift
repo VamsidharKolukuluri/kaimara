@@ -60,11 +60,13 @@ final class LineNumberRuler: NSRulerView {
             }
             if controller.debugLine == line {
                 let arrow = NSBezierPath()
-                arrow.move(to: NSPoint(x: 6, y: midY - 4.5))
-                arrow.line(to: NSPoint(x: 13.5, y: midY))
-                arrow.line(to: NSPoint(x: 6, y: midY + 4.5))
+                let onDot = controller.breakpoints.contains(line)
+                arrow.move(to: NSPoint(x: onDot ? 7.5 : 6, y: midY - (onDot ? 2.6 : 4.5)))
+                arrow.line(to: NSPoint(x: onDot ? 11.5 : 13.5, y: midY))
+                arrow.line(to: NSPoint(x: onDot ? 7.5 : 6, y: midY + (onDot ? 2.6 : 4.5)))
                 arrow.close()
-                palette.accent.setFill()
+                // On a breakpoint's dot the pointer is drawn in the page colour, so both read.
+                (controller.breakpoints.contains(line) ? palette.background : palette.accent).setFill()
                 arrow.fill()
             }
             return true

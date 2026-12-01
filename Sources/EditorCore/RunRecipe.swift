@@ -129,7 +129,8 @@ public enum RunRecipe {
     static func check(_ tool: String) -> String {
         switch tool {
         case "cc", "c++", "swift": "xcode-select -p >/dev/null 2>&1"
-        case "javac": "javac -version >/dev/null 2>&1"
+        // Homebrew's JDK is "keg-only": installed, but not on the PATH. Use it when nothing else answers.
+        case "javac": "javac -version >/dev/null 2>&1 || { for d in /opt/homebrew/opt/openjdk/bin /usr/local/opt/openjdk/bin; do if [ -x \"$d/javac\" ]; then PATH=\"$d:$PATH\"; break; fi; done; javac -version >/dev/null 2>&1; }"
         case "kotlinc", "scala", "groovy", "clojure": "command -v \(tool) >/dev/null 2>&1 && java -version >/dev/null 2>&1"
         case "python3": "command -v python3 >/dev/null 2>&1 && { [ \"$(command -v python3)\" != /usr/bin/python3 ] || xcode-select -p >/dev/null 2>&1; }"
         default: "command -v \(tool) >/dev/null 2>&1"

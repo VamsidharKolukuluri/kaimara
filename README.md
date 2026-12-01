@@ -624,7 +624,10 @@ Scripts/check-flows.sh
   source. Java, Go, JavaScript and the rest are not debuggable yet. Only the
   thread that stopped is shown.
 - Terminal tabs are not restored after relaunch. No MCP client yet.
-- The app is ad-hoc signed and not notarized.
+- The app is ad-hoc signed and not notarized, so macOS warns on first open.
+  `Scripts/release.sh <version>` signs with a Developer ID, notarizes and
+  staples it once an Apple Developer account is set up (it has not been run:
+  there is no such account on this machine). There is no in-app updater.
 
 ## Next
 
