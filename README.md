@@ -382,6 +382,20 @@ Scripts/build-app.sh --open      # builds build/Kaimara.app (release) and opens 
 swift test                        # all unit tests, no network
 ```
 
+**Updates.** A build looks for newer versions only when it was given an
+address: `KAIMARA_VERSION=0.2 KAIMARA_UPDATE_FEED=https://<site>/updates.json Scripts/build-app.sh`.
+The feed is one small JSON file published with the site:
+
+```json
+{"version": "0.2", "url": "https://<site>/Kaimara-0.2.dmg", "notes": ["What changed"], "minimumSystem": "14.0"}
+```
+
+Once a day at most (Settings › Updates can switch that off) the app fetches
+it, and when the version is newer it says so in the status bar and in
+Settings, with the notes and a Download button that opens the link in the
+browser. The download must be https; a release can be skipped. Nothing else
+is sent. A build with no address (the default) never looks.
+
 If `xcode-select` points at the Command Line Tools, prefix commands with
 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` (the build script
 does this for you).
@@ -564,8 +578,9 @@ breakpoint set in the margin, its stack and variables, a step, its output, a
 build error explained (with `KAIMARA_BENCH_PYTHON=1`, a Python script too); and
 Trace: a Python run recorded, its line marked, two frames and a shared list
 drawn with arrows, a step back, a jump to a line, a live re-trace after an
-edit, a compile error, and C under LLDB; and the editing commands. All 154
-steps pass.
+edit, a compile error, and C under LLDB; the editing commands; and the update
+check (a newer version offered, skipped, asked for again, an unreadable feed).
+All 176 steps pass.
 `KAIMARA_BENCH_ONLY=run-debug` runs just the Run, Debug and Trace steps, which
 send no keystrokes; `KAIMARA_BENCH_ONLY=languages` (with `KAIMARA_TOOLCHAINS` set
 to a scratch folder) installs a language, runs a file with it and removes it. It brings the app to the front and types
@@ -679,7 +694,9 @@ Scripts/check-flows.sh
 - The app is ad-hoc signed and not notarized, so macOS warns on first open.
   `Scripts/release.sh <version>` signs with a Developer ID, notarizes and
   staples it once an Apple Developer account is set up (it has not been run:
-  there is no such account on this machine). There is no in-app updater.
+  there is no such account on this machine).
+- Updates are announced, not installed: the app says a newer version exists
+  and opens the download. It does not replace itself.
 
 ## Next
 

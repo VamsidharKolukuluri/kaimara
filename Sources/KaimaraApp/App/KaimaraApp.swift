@@ -52,7 +52,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             LaunchProbe.windowReady()
             Bench.runIfRequested()
             // New releases of the languages Kaimara installed, about once a week (not during scripted runs).
-            if ProcessInfo.processInfo.environment["KAIMARA_BENCH"] == nil { Toolchains.shared.weeklyCheck() }
+            if ProcessInfo.processInfo.environment["KAIMARA_BENCH"] == nil {
+                Toolchains.shared.weeklyCheck()
+                Updates.shared.dailyCheck()
+            }
         }
     }
 

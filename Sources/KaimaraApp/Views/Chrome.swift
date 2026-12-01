@@ -340,6 +340,7 @@ struct StatusBar: View {
                 if n > 0 { Text("\(n) changed") }
             }
             Spacer()
+            UpdateChip()
             if let doc = ws.activeDocument, doc.kind == .code || doc.kind == .markdown {
                 CaretLabel(caret: ws.caret)
                 Text(doc.kind == .markdown ? "Markdown" : doc.language.displayName)

@@ -11,6 +11,7 @@ struct SettingsView: View {
     @EnvironmentObject var theme: ThemeStore
     @ObservedObject private var accounts = AccountsModel.shared
     @ObservedObject private var plan = PlanStore.shared
+    @ObservedObject private var updates = Updates.shared
 
     var body: some View {
         let p = theme.palette
@@ -20,6 +21,8 @@ struct SettingsView: View {
                     Text("Profile “\(profile)”: separate settings, keys and sign-ins.")
                         .font(.system(size: 11)).foregroundStyle(p.dim)
                 }
+                // A version on offer is the first thing in the window; otherwise Updates sits further down.
+                if updates.available != nil { updatesSection }
                 section("Sign in with your plan",
                         note: "Use a subscription you already have. Sign-in happens in your browser (Google, email or SSO); the vendor's own tool keeps the session, Kaimara never sees a password.") {
                     VStack(spacing: 2) {
@@ -39,6 +42,7 @@ struct SettingsView: View {
                         QuietSegments(options: [.init(PlanStore.Plan.free, title: "Free"), .init(.pro, title: "Pro")], selection: $plan.plan)
                     }
                 }
+                if updates.available == nil { updatesSection }
                 section("Appearance") {
                     VStack(alignment: .leading, spacing: 10) {
                         row("Light theme") {
@@ -66,6 +70,12 @@ struct SettingsView: View {
         .frame(width: 560, height: 680)
         .background(p.panelBG)
         .onAppear { accounts.refresh() }
+    }
+
+    private var updatesSection: some View {
+        section("Updates", note: "Kaimara looks at one small file on its own site to see whether a newer version exists. Nothing about you or your work is sent, and nothing is installed by itself: you choose when to download.") {
+            UpdatesSettings()
+        }
     }
 
     private func name(_ id: String) -> String { ThemeLibrary.bundled.first { $0.id == id }?.name ?? id }

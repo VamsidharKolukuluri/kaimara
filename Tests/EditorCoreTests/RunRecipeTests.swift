@@ -148,3 +148,34 @@ import Testing
         #expect(!VersionLines.version("3.12.4", isOn: "3.1") && !VersionLines.version("210.1", isOn: "21"))
     }
 }
+
+struct UpdateFeedTests {
+    let feed = Data(#"{"version": "0.10", "url": "https://kaimara.example/Kaimara-0.10.dmg", "notes": ["  One  ", "", "Two"], "minimumSystem": "14.0"}"#.utf8)
+
+    @Test func versionsCompareByNumberNotByText() {
+        #expect(UpdateFeed.isNewer("0.10", than: "0.9") && !UpdateFeed.isNewer("0.9", than: "0.10"))
+        #expect(!UpdateFeed.isNewer("1.0", than: "1") && !UpdateFeed.isNewer("1", than: "1.0.0"))
+        #expect(UpdateFeed.isNewer("1.0.1", than: "1.0") && UpdateFeed.isNewer("2", than: "1.9.9"))
+        // What follows the numbers (a beta mark, a git hash) is not compared.
+        #expect(!UpdateFeed.isNewer("0.2-beta", than: "0.2") && UpdateFeed.isNewer("0.3-beta", than: "0.2"))
+    }
+
+    @Test func aFeedIsReadWithItsNotesTidied() {
+        let r = UpdateFeed.parse(feed)
+        #expect(r?.version == "0.10" && r?.notes == ["One", "Two"] && r?.download.host == "kaimara.example")
+    }
+
+    @Test func onlyAnHttpsDownloadIsAccepted() {
+        #expect(UpdateFeed.parse(Data(#"{"version": "2", "url": "http://kaimara.example/a.dmg"}"#.utf8)) == nil)
+        #expect(UpdateFeed.parse(Data(#"{"version": "2", "url": "file:///tmp/a.dmg"}"#.utf8)) == nil)
+        #expect(UpdateFeed.parse(Data(#"{"version": "new", "url": "https://kaimara.example/a.dmg"}"#.utf8)) == nil)
+        #expect(UpdateFeed.parse(Data("<html>".utf8)) == nil)
+    }
+
+    @Test func aReleaseIsOfferedOnlyWhenNewerRunnableAndNotSkipped() {
+        #expect(UpdateFeed.offer(feed: feed, running: "0.9", system: "15.1")?.version == "0.10")
+        #expect(UpdateFeed.offer(feed: feed, running: "0.10", system: "15.1") == nil)
+        #expect(UpdateFeed.offer(feed: feed, running: "0.9", system: "13.6") == nil)
+        #expect(UpdateFeed.offer(feed: feed, running: "0.9", system: "15.1", skipped: "0.10") == nil)
+    }
+}

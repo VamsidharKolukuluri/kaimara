@@ -6,6 +6,12 @@ struct KaimaraCommands: Commands {
     @AppStorage("editor.autocomplete") private var autocomplete = true
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") {
+                Updates.showSettings()
+                Task { await Updates.shared.check(manual: true) }
+            }
+        }
         CommandGroup(replacing: .newItem) {
             Button("New File") { app.workspace?.beginNewItem(folder: false) }.keyboardShortcut("n")
                 .disabled(app.workspace == nil)

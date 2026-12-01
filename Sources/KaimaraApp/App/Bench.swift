@@ -850,6 +850,30 @@ enum Bench {
         agent.newConversation()
         try? FileManager.default.removeItem(at: convStore.directory)
 
+        // 11b. Updates: a newer version in the feed is offered, can be skipped, and the running one is called the newest.
+        let feedFile = FileManager.default.temporaryDirectory.appendingPathComponent("kaimara-updates-\(getpid()).json")
+        try? #"{"version": "99.0", "url": "https://example.com/Kaimara-99.0.dmg", "notes": ["Something new", "Something fixed"]}"#
+            .write(to: feedFile, atomically: true, encoding: .utf8)
+        setenv("KAIMARA_UPDATE_FEED", feedFile.absoluteString, 1)
+        let updates = Updates.shared
+        await updates.check(manual: true)
+        check("a newer version on the site is offered with its notes", updates.available?.version == "99.0" && updates.available?.notes.count == 2)
+        updates.skip()
+        check("a skipped version is put away", updates.available == nil)
+        await updates.check(manual: false)
+        check("and the daily look does not bring it back", updates.available == nil)
+        await updates.check(manual: true)
+        check("asking by hand does", updates.available?.version == "99.0")
+        try? "{\"version\": \"\(Updates.current)\", \"url\": \"https://example.com/Kaimara.dmg\"}".write(to: feedFile, atomically: true, encoding: .utf8)
+        await updates.check(manual: true)
+        check("the running version is called the newest", updates.available == nil && updates.note?.contains("newest") == true)
+        try? "not a feed".write(to: feedFile, atomically: true, encoding: .utf8)
+        await updates.check(manual: true)
+        check("a feed that cannot be read is said plainly", updates.available == nil && updates.noteIsProblem)
+        unsetenv("KAIMARA_UPDATE_FEED")
+        try? FileManager.default.removeItem(at: feedFile)
+        for key in ["updates.skipped", "updates.lastChecked"] { UserDefaults.standard.removeObject(forKey: key) }
+
         await runAndDebug()
 
         print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
@@ -882,6 +906,26 @@ enum Bench {
         }
         NSApp.windows.first(where: \.isVisible)?.setFrame(NSRect(origin: NSPoint(x: 80, y: 80), size: size), display: true)
         guard let ws = AppModel.shared.workspace else { await shot("welcome"); exit(0) }
+        if env["KAIMARA_SHOT_ONLY"] == "updates" {
+            // A newer version on offer: the status bar's word and Settings › Updates.
+            let feedFile = FileManager.default.temporaryDirectory.appendingPathComponent("kaimara-updates-\(getpid()).json")
+            try? #"{"version": "0.2", "url": "https://example.com/Kaimara-0.2.dmg", "notes": ["Live debugging for Go", "Trace remembers where you were", "Smaller fixes"]}"#
+                .write(to: feedFile, atomically: true, encoding: .utf8)
+            setenv("KAIMARA_UPDATE_FEED", feedFile.absoluteString, 1)
+            await Updates.shared.check(manual: true)
+            await shot("update-chip")
+            Updates.showSettings()
+            await wait(2)
+            if let main = NSApp.windows.first(where: \.isVisible), let w = NSApp.windows.first(where: { $0.isVisible && $0 !== main && $0.frame.width < 700 }) {
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+                p.arguments = ["-x", "-o", "-l", "\(w.windowNumber)", "\(dir)/update-settings-\(tag).png"]
+                try? p.run(); p.waitUntilExit()
+            }
+            try? FileManager.default.removeItem(at: feedFile)
+            for key in ["updates.skipped", "updates.lastChecked"] { UserDefaults.standard.removeObject(forKey: key) }
+            exit(0)
+        }
         if env["KAIMARA_SHOT_ONLY"] == "agent" {
             // The working status with the free plan's line under it.
             ws.rightPanel = .agent

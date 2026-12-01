@@ -2,6 +2,8 @@
 # Builds build/Kaimara.app from the Swift package (release configuration).
 #   Scripts/build-app.sh          # build
 #   Scripts/build-app.sh --open   # build and launch
+# KAIMARA_VERSION=0.2 sets the version it says it is; KAIMARA_UPDATE_FEED=https://…/updates.json
+# is where it looks for newer ones (without it the app never looks).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # Full Xcode is needed for SwiftUI/AppKit SDKs; use it without changing xcode-select.
@@ -29,7 +31,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>dev.kaimara.editor</string>
   <key>CFBundleExecutable</key><string>Kaimara</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1</string>
+  <key>CFBundleShortVersionString</key><string>${KAIMARA_VERSION:-0.1}</string>${KAIMARA_UPDATE_FEED:+
+  <key>KaimaraUpdateFeed</key><string>${KAIMARA_UPDATE_FEED}</string>}
   <key>CFBundleVersion</key><string>${VERSION}</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
