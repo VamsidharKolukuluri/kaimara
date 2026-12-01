@@ -28,6 +28,10 @@ emit() {
   fetch tree-sitter/tree-sitter-c/v0.23.6 | emit c
   fetch tree-sitter/tree-sitter-go/v0.23.4 | emit go
   fetch tree-sitter/tree-sitter-rust/v0.23.3 | emit rust
+  fetch tree-sitter/tree-sitter-cpp/v0.23.4 | emit cppOnly
+  fetch tree-sitter/tree-sitter-java/v0.23.5 | emit java
+  fetch tree-sitter/tree-sitter-ruby/v0.23.1 | emit ruby
+  fetch tree-sitter/tree-sitter-bash/v0.23.3 | emit bash
   echo "}"
 } > "$OUT"
 echo "wrote $OUT"

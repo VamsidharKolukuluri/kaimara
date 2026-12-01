@@ -1122,4 +1122,445 @@ enum HighlightQueries {
     "'" @operator
     """##
 
+    static let cppOnly = ##"""
+    ; Functions
+
+    (call_expression
+      function: (qualified_identifier
+        name: (identifier) @function))
+
+    (template_function
+      name: (identifier) @function)
+
+    (template_method
+      name: (field_identifier) @function)
+
+    (template_function
+      name: (identifier) @function)
+
+    (function_declarator
+      declarator: (qualified_identifier
+        name: (identifier) @function))
+
+    (function_declarator
+      declarator: (field_identifier) @function)
+
+    ; Types
+
+    ((namespace_identifier) @type
+     (#match? @type "^[A-Z]"))
+
+    (auto) @type
+
+    ; Constants
+
+    (this) @variable.builtin
+    (null "nullptr" @constant)
+
+    ; Keywords
+
+    [
+     "catch"
+     "class"
+     "co_await"
+     "co_return"
+     "co_yield"
+     "constexpr"
+     "constinit"
+     "consteval"
+     "delete"
+     "explicit"
+     "final"
+     "friend"
+     "mutable"
+     "namespace"
+     "noexcept"
+     "new"
+     "override"
+     "private"
+     "protected"
+     "public"
+     "template"
+     "throw"
+     "try"
+     "typename"
+     "using"
+     "concept"
+     "requires"
+     "virtual"
+    ] @keyword
+
+    ; Strings
+
+    (raw_string_literal) @string
+    """##
+
+    static let java = ##"""
+    ; Variables
+
+    (identifier) @variable
+
+    ; Methods
+
+    (method_declaration
+      name: (identifier) @function.method)
+    (method_invocation
+      name: (identifier) @function.method)
+    (super) @function.builtin
+
+    ; Annotations
+
+    (annotation
+      name: (identifier) @attribute)
+    (marker_annotation
+      name: (identifier) @attribute)
+
+    "@" @operator
+
+    ; Types
+
+    (type_identifier) @type
+
+    (interface_declaration
+      name: (identifier) @type)
+    (class_declaration
+      name: (identifier) @type)
+    (enum_declaration
+      name: (identifier) @type)
+
+    ((field_access
+      object: (identifier) @type)
+     (#match? @type "^[A-Z]"))
+    ((scoped_identifier
+      scope: (identifier) @type)
+     (#match? @type "^[A-Z]"))
+    ((method_invocation
+      object: (identifier) @type)
+     (#match? @type "^[A-Z]"))
+    ((method_reference
+      . (identifier) @type)
+     (#match? @type "^[A-Z]"))
+
+    (constructor_declaration
+      name: (identifier) @type)
+
+    [
+      (boolean_type)
+      (integral_type)
+      (floating_point_type)
+      (floating_point_type)
+      (void_type)
+    ] @type.builtin
+
+    ; Constants
+
+    ((identifier) @constant
+     (#match? @constant "^_*[A-Z][A-Z\\d_]+$"))
+
+    ; Builtins
+
+    (this) @variable.builtin
+
+    ; Literals
+
+    [
+      (hex_integer_literal)
+      (decimal_integer_literal)
+      (octal_integer_literal)
+      (decimal_floating_point_literal)
+      (hex_floating_point_literal)
+    ] @number
+
+    [
+      (character_literal)
+      (string_literal)
+    ] @string
+    (escape_sequence) @string.escape
+
+    [
+      (true)
+      (false)
+      (null_literal)
+    ] @constant.builtin
+
+    [
+      (line_comment)
+      (block_comment)
+    ] @comment
+
+    ; Keywords
+
+    [
+      "abstract"
+      "assert"
+      "break"
+      "case"
+      "catch"
+      "class"
+      "continue"
+      "default"
+      "do"
+      "else"
+      "enum"
+      "exports"
+      "extends"
+      "final"
+      "finally"
+      "for"
+      "if"
+      "implements"
+      "import"
+      "instanceof"
+      "interface"
+      "module"
+      "native"
+      "new"
+      "non-sealed"
+      "open"
+      "opens"
+      "package"
+      "permits"
+      "private"
+      "protected"
+      "provides"
+      "public"
+      "requires"
+      "record"
+      "return"
+      "sealed"
+      "static"
+      "strictfp"
+      "switch"
+      "synchronized"
+      "throw"
+      "throws"
+      "to"
+      "transient"
+      "transitive"
+      "try"
+      "uses"
+      "volatile"
+      "when"
+      "while"
+      "with"
+      "yield"
+    ] @keyword
+    """##
+
+    static let ruby = ##"""
+    (identifier) @variable
+
+    ((identifier) @function.method
+     (#is-not? local))
+
+    [
+      "alias"
+      "and"
+      "begin"
+      "break"
+      "case"
+      "class"
+      "def"
+      "do"
+      "else"
+      "elsif"
+      "end"
+      "ensure"
+      "for"
+      "if"
+      "in"
+      "module"
+      "next"
+      "or"
+      "rescue"
+      "retry"
+      "return"
+      "then"
+      "unless"
+      "until"
+      "when"
+      "while"
+      "yield"
+    ] @keyword
+
+    ((identifier) @keyword
+     (#match? @keyword "^(private|protected|public)$"))
+
+    (constant) @constructor
+
+    ; Function calls
+
+    "defined?" @function.method.builtin
+
+    (call
+      method: [(identifier) (constant)] @function.method)
+
+    ((identifier) @function.method.builtin
+     (#eq? @function.method.builtin "require"))
+
+    ; Function definitions
+
+    (alias (identifier) @function.method)
+    (setter (identifier) @function.method)
+    (method name: [(identifier) (constant)] @function.method)
+    (singleton_method name: [(identifier) (constant)] @function.method)
+
+    ; Identifiers
+
+    [
+      (class_variable)
+      (instance_variable)
+    ] @property
+
+    ((identifier) @constant.builtin
+     (#match? @constant.builtin "^__(FILE|LINE|ENCODING)__$"))
+
+    (file) @constant.builtin
+    (line) @constant.builtin
+    (encoding) @constant.builtin
+
+    (hash_splat_nil
+      "**" @operator) @constant.builtin
+
+    ((constant) @constant
+     (#match? @constant "^[A-Z\\d_]+$"))
+
+    [
+      (self)
+      (super)
+    ] @variable.builtin
+
+    (block_parameter (identifier) @variable.parameter)
+    (block_parameters (identifier) @variable.parameter)
+    (destructured_parameter (identifier) @variable.parameter)
+    (hash_splat_parameter (identifier) @variable.parameter)
+    (lambda_parameters (identifier) @variable.parameter)
+    (method_parameters (identifier) @variable.parameter)
+    (splat_parameter (identifier) @variable.parameter)
+
+    (keyword_parameter name: (identifier) @variable.parameter)
+    (optional_parameter name: (identifier) @variable.parameter)
+
+    ; Literals
+
+    [
+      (string)
+      (bare_string)
+      (subshell)
+      (heredoc_body)
+      (heredoc_beginning)
+    ] @string
+
+    [
+      (simple_symbol)
+      (delimited_symbol)
+      (hash_key_symbol)
+      (bare_symbol)
+    ] @string.special.symbol
+
+    (regex) @string.special.regex
+    (escape_sequence) @escape
+
+    [
+      (integer)
+      (float)
+    ] @number
+
+    [
+      (nil)
+      (true)
+      (false)
+    ] @constant.builtin
+
+    (interpolation
+      "#{" @punctuation.special
+      "}" @punctuation.special) @embedded
+
+    (comment) @comment
+
+    ; Operators
+
+    [
+    "="
+    "=>"
+    "->"
+    ] @operator
+
+    [
+      ","
+      ";"
+      "."
+    ] @punctuation.delimiter
+
+    [
+      "("
+      ")"
+      "["
+      "]"
+      "{"
+      "}"
+      "%w("
+      "%i("
+    ] @punctuation.bracket
+    """##
+
+    static let bash = ##"""
+    [
+      (string)
+      (raw_string)
+      (heredoc_body)
+      (heredoc_start)
+    ] @string
+
+    (command_name) @function
+
+    (variable_name) @property
+
+    [
+      "case"
+      "do"
+      "done"
+      "elif"
+      "else"
+      "esac"
+      "export"
+      "fi"
+      "for"
+      "function"
+      "if"
+      "in"
+      "select"
+      "then"
+      "unset"
+      "until"
+      "while"
+    ] @keyword
+
+    (comment) @comment
+
+    (function_definition name: (word) @function)
+
+    (file_descriptor) @number
+
+    [
+      (command_substitution)
+      (process_substitution)
+      (expansion)
+    ]@embedded
+
+    [
+      "$"
+      "&&"
+      ">"
+      ">>"
+      "<"
+      "|"
+    ] @operator
+
+    (
+      (command (_) @constant)
+      (#match? @constant "^-")
+    )
+    """##
+
 }

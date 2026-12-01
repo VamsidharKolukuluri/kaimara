@@ -76,6 +76,17 @@ import Testing
         #expect(h.queryCompiles(lang), "highlight query for \(lang) does not compile")
     }
 
+    @Test func cppJavaRubyAndShellAreDetectedAndColoured() {
+        #expect(SourceLanguage.detect(fileName: "a.cpp") == .cpp && SourceLanguage.detect(fileName: "a.hpp") == .cpp)
+        #expect(SourceLanguage.detect(fileName: "Main.java") == .java && SourceLanguage.detect(fileName: "a.rb") == .ruby)
+        #expect(SourceLanguage.detect(fileName: "run.sh") == .shell && SourceLanguage.sniff("#!/bin/bash\necho hi\n") == .shell)
+        #expect(kind("class Box { public: int size() const; };", "class", .cpp) == .keyword)
+        #expect(kind("std::vector<int> v; // note", "// note", .cpp) == .comment)
+        #expect(kind("public class Main { String s = \"hi\"; }", "\"hi\"", .java) == .string)
+        #expect(kind("def area(w)\n  w * 2\nend\n", "def", .ruby) == .keyword)
+        #expect(kind("if [ -f x ]; then echo \"yes\"; fi\n", "\"yes\"", .shell) == .string)
+    }
+
     func kind(_ text: String, _ needle: String, _ lang: SourceLanguage) -> TokenKind? {
         let tokens = h.highlight(text, language: lang)
         let r = (text as NSString).range(of: needle)

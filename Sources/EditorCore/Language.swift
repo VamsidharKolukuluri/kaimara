@@ -2,7 +2,7 @@ import Foundation
 
 /// Languages the editor knows how to highlight. Detection is by file name.
 public enum SourceLanguage: String, CaseIterable, Sendable {
-    case swift, python, javascript, typescript, tsx, json, c, go, rust, latex
+    case swift, python, javascript, typescript, tsx, json, c, cpp, java, ruby, shell, go, rust, latex
     case plainText
 
     public static func detect(fileName: String) -> SourceLanguage {
@@ -21,6 +21,10 @@ public enum SourceLanguage: String, CaseIterable, Sendable {
         case "tsx": return .tsx
         case "json", "jsonc", "geojson", "webmanifest", "resolved": return .json
         case "c", "h": return .c
+        case "cpp", "cc", "cxx", "c++", "cp", "hpp", "hh", "hxx", "h++", "mm", "ino": return .cpp
+        case "java": return .java
+        case "rb", "rake", "gemspec": return .ruby
+        case "sh", "bash", "zsh", "command": return .shell
         case "go": return .go
         case "rs": return .rust
         case "tex", "ltx", "latex", "sty", "cls": return .latex
@@ -37,6 +41,8 @@ public enum SourceLanguage: String, CaseIterable, Sendable {
             let line = head.prefix { $0 != "\n" }
             if line.contains("python") { return .python }
             if line.contains("node") || line.contains("deno") || line.contains("bun") { return .javascript }
+            if line.contains("ruby") { return .ruby }
+            if line.hasSuffix("sh") || line.contains("sh ") || line.contains("bash") || line.contains("zsh") { return .shell }
             return .plainText
         }
         let trimmed = head.drop { $0.isWhitespace }
@@ -61,6 +67,10 @@ public enum SourceLanguage: String, CaseIterable, Sendable {
         case .tsx: "TSX"
         case .json: "JSON"
         case .c: "C"
+        case .cpp: "C++"
+        case .java: "Java"
+        case .ruby: "Ruby"
+        case .shell: "Shell"
         case .go: "Go"
         case .rust: "Rust"
         case .latex: "LaTeX"

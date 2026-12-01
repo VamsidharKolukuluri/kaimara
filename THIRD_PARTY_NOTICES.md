@@ -9,9 +9,18 @@ referenced below.
 | Package | Licence | Used for |
 |---|---|---|
 | [SwiftTreeSitter](https://github.com/ChimeHQ/SwiftTreeSitter) 0.9.0 | BSD-3-Clause | tree-sitter runtime bindings |
-| tree-sitter grammars: [swift](https://github.com/alex-pinkus/tree-sitter-swift), [python](https://github.com/tree-sitter/tree-sitter-python), [javascript](https://github.com/tree-sitter/tree-sitter-javascript), [typescript](https://github.com/tree-sitter/tree-sitter-typescript), [json](https://github.com/tree-sitter/tree-sitter-json), [c](https://github.com/tree-sitter/tree-sitter-c), [go](https://github.com/tree-sitter/tree-sitter-go), [rust](https://github.com/tree-sitter/tree-sitter-rust) | MIT | parsers; their `queries/highlights.scm` files are embedded in `Sources/EditorCore/HighlightQueries.swift` |
+| tree-sitter grammars: [swift](https://github.com/alex-pinkus/tree-sitter-swift), [python](https://github.com/tree-sitter/tree-sitter-python), [javascript](https://github.com/tree-sitter/tree-sitter-javascript), [typescript](https://github.com/tree-sitter/tree-sitter-typescript), [json](https://github.com/tree-sitter/tree-sitter-json), [c](https://github.com/tree-sitter/tree-sitter-c), [go](https://github.com/tree-sitter/tree-sitter-go), [rust](https://github.com/tree-sitter/tree-sitter-rust), [cpp](https://github.com/tree-sitter/tree-sitter-cpp), [java](https://github.com/tree-sitter/tree-sitter-java), [ruby](https://github.com/tree-sitter/tree-sitter-ruby), [bash](https://github.com/tree-sitter/tree-sitter-bash) | MIT | parsers; their `queries/highlights.scm` files are embedded in `Sources/EditorCore/HighlightQueries.swift` |
 | [swift-markdown](https://github.com/swiftlang/swift-markdown) 0.7.3 (with swift-cmark) | Apache-2.0 (cmark: BSD-2-Clause) | Markdown parsing |
 | [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) 1.11.2 | MIT | Terminal emulator for the terminal panel |
+
+## Fetched at run time (not part of the app)
+
+| Tool | License | When |
+|---|---|---|
+| [mise](https://mise.jdx.dev) | MIT | Downloaded into `~/Library/Application Support/Cairn/toolchains` the first time you ask Cairn to install a language; it then downloads that language from its own distribution, under that language's licence. |
+| [debugpy](https://github.com/microsoft/debugpy) | MIT | Downloaded with `pip` into the same folder the first time a Python file is debugged in Live mode. |
+
+Trace mode's tracers and diagram come from Code Trace, by the same author as Cairn.
 
 ## Colour themes
 

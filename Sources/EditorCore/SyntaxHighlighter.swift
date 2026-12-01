@@ -1,6 +1,10 @@
 import Foundation
 import SwiftTreeSitter
+import TreeSitterBash
 import TreeSitterC
+import TreeSitterCPP
+import TreeSitterJava
+import TreeSitterRuby
 import TreeSitterGo
 import TreeSitterJSON
 import TreeSitterJavaScript
@@ -104,6 +108,12 @@ public final class SyntaxHighlighter: @unchecked Sendable {
             source = HighlightQueries.typescriptOnly + "\n" + HighlightQueries.javascript
         case .json: lang = Language(language: tree_sitter_json()); source = HighlightQueries.json
         case .c: lang = Language(language: tree_sitter_c()); source = HighlightQueries.c
+        case .cpp:
+            // The C++ queries extend the C ones, as the TypeScript ones extend JavaScript's.
+            lang = Language(language: tree_sitter_cpp()); source = HighlightQueries.cppOnly + "\n" + HighlightQueries.c
+        case .java: lang = Language(language: tree_sitter_java()); source = HighlightQueries.java
+        case .ruby: lang = Language(language: tree_sitter_ruby()); source = HighlightQueries.ruby
+        case .shell: lang = Language(language: tree_sitter_bash()); source = HighlightQueries.bash
         case .go: lang = Language(language: tree_sitter_go()); source = HighlightQueries.go
         case .rust: lang = Language(language: tree_sitter_rust()); source = HighlightQueries.rust
         case .plainText, .latex: return nil
