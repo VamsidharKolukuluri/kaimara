@@ -392,7 +392,7 @@ Every module except the app target is covered by `swift test`.
 
 ## Tests
 
-`swift test` runs **236 tests** (Swift Testing), all offline, in about 3 s:
+`swift test` runs **230 tests** (Swift Testing), all offline, in about 3 s:
 
 - **GitKit** — porcelain v2 and diff parsing; stage/unstage/discard per hunk
   against temp repos (including paths with spaces and Unicode, binary files,
