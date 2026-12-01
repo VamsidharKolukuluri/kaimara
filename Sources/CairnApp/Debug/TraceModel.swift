@@ -36,15 +36,17 @@ final class TraceModel: ObservableObject {
     @Published var input: String = "" { didSet { if let file { inputs[file] = input }; if input != oldValue { scheduleLive() } } }
     private var inputs: [URL: String] = [:]
 
-    let web = TraceWeb()
+    /// The diagram's web view, made the first time a trace is shown (not at launch).
+    private(set) lazy var web: TraceWeb = {
+        let w = TraceWeb()
+        w.onStep = { [weak self] by in self?.go(to: (self?.step ?? 0) + by) }
+        return w
+    }()
     private var task: Task<Void, Never>?
     private var liveTimer: Timer?
     private var playTimer: Timer?
     private var tools: TraceTools?
 
-    init() {
-        web.onStep = { [weak self] by in self?.go(to: (self?.step ?? 0) + by) }
-    }
 
     // MARK: What can be traced
 
@@ -116,8 +118,9 @@ final class TraceModel: ObservableObject {
         task?.cancel()
         liveTimer?.invalidate()
         playing = false
+        let hadTrace = trace != nil
         trace = nil; file = nil; phase = .empty; stale = false; refreshing = false; compileNote = nil
-        web.showEmpty("")
+        if hadTrace { web.showEmpty("") }
         ws?.debug.syncMarks()
     }
 

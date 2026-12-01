@@ -9,7 +9,7 @@ final class PanelLayout: ObservableObject {
     static let rightRange: ClosedRange<CGFloat> = 280...760
     static let splitRange: ClosedRange<CGFloat> = 0.2...0.8
     /// The Debug panel draws a diagram, so it has its own, wider size.
-    static let debugRange: ClosedRange<CGFloat> = 320...1100
+    static let debugRange: ClosedRange<CGFloat> = 400...1100
     /// The least width left to the editor when panels are open.
     static let minEditor: CGFloat = 460
 

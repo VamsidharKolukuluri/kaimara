@@ -242,7 +242,9 @@ main > .card:last-child { padding-bottom: 12px; }
 #note, #out, #insp { -webkit-user-select: text; cursor: auto; }
 #out:empty::before { content: "nothing printed yet"; color: var(--muted); font-family: var(--sans); }
 .mem { grid-template-columns: minmax(200px, 1fr) minmax(200px, 1fr); gap: 56px; padding-right: 40px; /* room for heap-to-heap arrows, which loop round the right */ }
-@media (max-width: 520px) { .mem { grid-template-columns: 1fr; gap: 20px; } }
+/* A narrow panel keeps stack and heap side by side (arrows read best left to right), only tighter. */
+@media (max-width: 640px) { .mem { grid-template-columns: minmax(160px, 1fr) minmax(160px, 1fr); gap: 36px; padding-right: 30px; } }
+@media (max-width: 430px) { .mem { grid-template-columns: 1fr; gap: 20px; padding-right: 0; } }
 #empty { color: var(--muted); padding: 28px 8px; text-align: center; line-height: 1.5; }
 /* Calm stepping: the diagram is redrawn at every step, so nothing "pops" again each time.
    Only what changed settles in, and the arrows fade to their new places. */

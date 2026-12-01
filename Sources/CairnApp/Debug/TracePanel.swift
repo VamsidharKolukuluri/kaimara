@@ -13,11 +13,8 @@ struct TracePanel: View {
     var body: some View {
         let p = theme.palette
         VStack(alignment: .leading, spacing: 0) {
-            controls.padding(.horizontal, 12).padding(.bottom, 6)
-            if trace.phase == .loaded {
-                TraceScrubber(step: trace.step, count: trace.count, crashAtEnd: trace.trace?.steps.last?.crash ?? false) { trace.go(to: $0) }
-                    .padding(.horizontal, 16).padding(.bottom, 8)
-            }
+            controls.padding(.horizontal, 12).padding(.bottom, 4)
+            transport.padding(.leading, 10).padding(.trailing, 16).padding(.bottom, 8)
             notes.padding(.horizontal, 16)
             if showInput || !trace.input.isEmpty { inputBox.padding(.horizontal, 12).padding(.bottom, 10) }
             Rectangle().fill(p.hairline).frame(height: 1)
@@ -39,28 +36,37 @@ struct TracePanel: View {
 
     // MARK: Controls
 
+    /// Trace, and what shapes it: the program's input and live re-tracing.
     private var controls: some View {
-        let loaded = trace.phase == .loaded
         let language = trace.activeLanguage
-        return HStack(spacing: 2) {
+        return HStack(spacing: 6) {
             QuietButton(title: trace.trace == nil ? "Trace" : "Trace Again", symbol: "point.topleft.down.to.point.bottomright.curvepath",
                         help: language == nil ? "Open a Python, C, C++ or Java file to trace it" : "Run the file and record every step  ⇧⌘T") { trace.start() }
                 .disabled(language == nil || trace.phase == .tracing)
                 .opacity(language == nil ? 0.4 : 1)
             Spacer(minLength: 6)
-            DebugControl(symbol: "backward.end.fill", help: "First step", enabled: loaded && trace.step > 0) { trace.go(to: 0) }
-            DebugControl(symbol: "chevron.left", help: "Previous step  ⌥⌘←", enabled: loaded && trace.step > 0) { trace.previous() }
-            Text(loaded ? "\(trace.step + 1) / \(trace.count)" : "–")
-                .font(.system(size: 11.5).monospacedDigit()).foregroundStyle(theme.palette.dim)
-                .frame(minWidth: 58)
-                .help("Steps are lines executed so far")
-            DebugControl(symbol: "chevron.right", help: "Next step  ⌥⌘→", enabled: loaded && trace.step < trace.count - 1, prominent: true) { trace.next() }
-            DebugControl(symbol: trace.playing ? "pause.fill" : "play.fill", help: trace.playing ? "Pause" : "Play through the steps", enabled: loaded) { trace.playing.toggle() }
-            Spacer(minLength: 6)
             QuietToggleChip(title: "Input", symbol: "keyboard", isOn: Binding(get: { showInput || !trace.input.isEmpty }, set: { showInput = $0; if !$0 { trace.input = "" } }))
                 .help("What the program reads from the keyboard")
             QuietToggleChip(title: "Live", symbol: "bolt", isOn: $trace.live)
                 .help("Trace again a moment after you stop typing, staying on the same step")
+        }
+    }
+
+    /// Moving through the recorded run: step buttons, where you are, and the scrubber.
+    private var transport: some View {
+        let loaded = trace.phase == .loaded
+        return HStack(spacing: 2) {
+            DebugControl(symbol: "backward.end.fill", help: "First step", enabled: loaded && trace.step > 0) { trace.go(to: 0) }
+            DebugControl(symbol: "chevron.left", help: "Previous step  ⌥⌘←", enabled: loaded && trace.step > 0) { trace.previous() }
+            DebugControl(symbol: "chevron.right", help: "Next step  ⌥⌘→", enabled: loaded && trace.step < trace.count - 1, prominent: true) { trace.next() }
+            DebugControl(symbol: trace.playing ? "pause.fill" : "play.fill", help: trace.playing ? "Pause" : "Play through the steps", enabled: loaded) { trace.playing.toggle() }
+            TraceScrubber(step: trace.step, count: max(1, trace.count), crashAtEnd: trace.trace?.steps.last?.crash ?? false) { trace.go(to: $0) }
+                .padding(.leading, 8)
+                .opacity(loaded ? 1 : 0.35).allowsHitTesting(loaded)
+            Text(loaded ? "\(trace.step + 1) / \(trace.count)" : "–")
+                .font(.system(size: 11.5).monospacedDigit()).foregroundStyle(theme.palette.dim)
+                .frame(minWidth: 54, alignment: .trailing)
+                .help("Steps are lines executed so far")
         }
     }
 

@@ -801,6 +801,7 @@ class Tracer:
                         msgs.append(f"<code>{esc(v['name'])}</code>: {esc(self.show(old))} → {esc(self.show(v))}.")
         # heap highlights
         pc = {h["id"]: h.get("cells", []) for h in prev["heap"] if "cells" in h}
+        cell_notes = []
         pf_nodes = {h["id"]: h for h in prev["heap"] if h.get("kind") == "node"}
         for h in cur["heap"]:
             if h.get("kind") == "node":
@@ -821,6 +822,12 @@ class Tracer:
                     h["hl"] = list(range(len(h["cells"])))
             else:
                 h["hl"] = [i for i, c in enumerate(h["cells"]) if i >= len(pc[h["id"]]) or pc[h["id"]][i] != c]
+                # Cairn: a write into an element (through a pointer, a reference or an index) is said in words too.
+                for i in h["hl"]:
+                    if i < len(pc[h["id"]]) and h["cells"][i] != "":
+                        cell_notes.append(f"<b>{esc(h.get('owner') or 'the block')}[{i}]</b> changed: {esc(pc[h['id']][i]) or 'unused'} → <b>{esc(h['cells'][i])}</b>, written in place on the heap.")
+        if not msgs:
+            msgs.extend(cell_notes[:3])
         if len(cur["out"]) > len(prev["out"]):
             msgs.append(f"Printed: <code>{esc(cur['out'][len(prev['out']):].rstrip())}</code>")
         if not msgs and len(cf) == len(pf) and self.steps and "returned" in (self.steps[-1]["note"] or ""):

@@ -21,6 +21,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     var onToggleBreakpoint: ((Int) -> Void)?
     /// Lines were added or removed above breakpoints: their new line numbers.
     var onBreakpointsMoved: ((Set<Int>) -> Void)?
+    private var debugBandShown = false
     let language: SourceLanguage
     private(set) var lineIndex: LineIndex
     private let highlighter: IncrementalHighlighter?
@@ -503,9 +504,11 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     /// The wash on the line the program is paused at.
     func refreshDebugLine() {
         guard let debugLine, let r = lineIndex.range(ofLine: debugLine) else {
-            textView.overlay.setBands([], group: "debug")
+            // Called on every keystroke: nothing to do unless a wash is showing.
+            if debugBandShown { debugBandShown = false; textView.overlay.setBands([], group: "debug") }
             return
         }
+        debugBandShown = true
         var rect: NSRect?
         enumerateSegments(NSRange(location: r.location, length: max(1, r.length))) { rect = rect?.union($0) ?? $0 }
         guard let rect else { textView.overlay.setBands([], group: "debug"); return }
