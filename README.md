@@ -169,10 +169,27 @@ by [mise](https://mise.jdx.dev), which Cairn fetches the first time (about
 there the button opens macOS's own installer. For the other languages the tab
 gives the command that installs them.
 
+**Debugger** — click beside a line number for a breakpoint (a dot in the
+margin; it stays with its line as you edit above it), then F5 or Start in the
+Debug panel (the ladybird in the tab bar, ⇧⌘D). Cairn builds the file with
+debug information and runs it; when it stops, the line is washed in the
+editor with a pointer in the margin, and the panel shows the call stack and
+the variables of the frame you pick. Structures and collections open in
+place and stay open from stop to stop, and a value that changed since the
+last stop is marked, so a step shows what it did. Step over, into and out
+(F10, F11, ⇧F11), continue, pause, restart, stop; breakpoints can be set
+while the program runs; an expression can be evaluated where it is paused.
+The program's output is in a **Debug** tab of the terminal. C, C++,
+Objective-C, Swift and Rust run under LLDB, which comes with Apple's tools;
+Python under debugpy, which Cairn fetches into its own folder the first time.
+Both speak the Debug Adapter Protocol, so other languages are a matter of
+adding their adapter.
+
 **Resizable panels** — drag the divider beside the sidebar, the agent or
 source-control panel, the terminal, or between source and preview (Markdown,
 LaTeX). The divider lights up under the pointer; double-click it to go back
-to the default size. Sizes are remembered between launches.
+to the default size. Sizes are remembered between launches, and the panels
+give way before the editor gets narrower than 460 points.
 
 **Search in the project** — in the sidebar, as in VS Code: ⇧⌘F switches the
 left panel from Files to Search (a selection becomes the query; ⇧⌘1 goes
@@ -356,7 +373,9 @@ open, nothing signed in. The everyday Cairn is not touched.
 ```
 CairnApp  (SwiftUI shell + AppKit editor, PDFKit)          Sources/CairnApp
   ├─ EditorCore      line index, incremental tree-sitter highlighter,
-  │                  caret timing model, fuzzy matcher
+  │                  caret timing model, fuzzy matcher, run recipes
+  ├─ Debugger        Debug Adapter Protocol client and session
+  │                  (lldb-dap, debugpy)
   ├─ MarkdownRender  swift-markdown -> NSAttributedString, source tokens
   ├─ PDFTone         OKLab tone map, content-stream image-rect scanner
   ├─ Themes          theme JSON + WCAG contrast maths
@@ -373,7 +392,7 @@ Every module except the app target is covered by `swift test`.
 
 ## Tests
 
-`swift test` runs **222 tests** (Swift Testing), all offline, in about 3 s:
+`swift test` runs **236 tests** (Swift Testing), all offline, in about 3 s:
 
 - **GitKit** — porcelain v2 and diff parsing; stage/unstage/discard per hunk
   against temp repos (including paths with spaces and Unicode, binary files,
@@ -398,7 +417,14 @@ Every module except the app target is covered by `swift test`.
   are displayed but not executed, cost metering.
 - **EditorCore** — incremental line index vs full rescan on random edits,
   incremental and deferred tree-sitter reparses vs full parses, every embedded
-  query compiles, caret blink/idle/glide timing, fuzzy matching.
+  query compiles, caret blink/idle/glide timing, fuzzy matching; run
+  recipes: the command per language, shell quoting, the missing-tool guard
+  run as real shell, and install-then-run against a stand-in installer.
+- **Debugger** — message framing across split reads; and against the real
+  LLDB adapter (skipped where it is absent): a C program built, stopped at a
+  breakpoint, stepped into, out and over, a struct opened, the changed value
+  marked, a breakpoint added while paused, output and exit status; a missing
+  program explained; a running program paused and stopped.
 - **Typeset** — TeX error parsing (Tectonic and classic logs), the build
   folder, and a real build with an `\input` from the source folder (skipped
   without an engine).
@@ -441,7 +467,11 @@ highlights every match, next and previous wrap, whole word, replace all and
 one undo, closing clears the highlights, and project search highlights its
 matches in the open file; and a file written from outside the app appears in the
 tree and goes when deleted; and Run: a script's output and exit status in the
-Run tab, unsaved edits saved first, Stop. All 110 steps pass. It brings the app to the front and types
+Run tab, unsaved edits saved first, Stop; and Debug: a C program stopped at a
+breakpoint set in the margin, its stack and variables, a step, its output, a
+build error explained (with `CAIRN_BENCH_PYTHON=1`, a Python script too). All
+122 steps pass. `CAIRN_BENCH_ONLY=run-debug` runs just the Run and Debug
+steps, which send no keystrokes. It brings the app to the front and types
 into it, so leave the machine alone while it runs.
 
 ## Performance
@@ -536,7 +566,12 @@ Scripts/check-flows.sh
   not update or remove them (delete the `toolchains` folder to start over).
   Rust, Nim and Crystal still need Apple's Command Line Tools to link.
   Haskell, OCaml, R, Fortran, D, Erlang/Elixir, Clojure, PHP and C# scripts
-  are not installed by Cairn. There is no debugger.
+  are not installed by Cairn.
+- The debugger debugs one file at a time (no projects, launch configurations
+  or arguments yet), cannot send keyboard input to the program being debugged,
+  and has no conditional breakpoints, watch list or values shown inline in the
+  source. Java, Go, JavaScript and the rest are not debuggable yet. Only the
+  thread that stopped is shown.
 - Terminal tabs are not restored after relaunch. No MCP client yet.
 - The app is ad-hoc signed and not notarized.
 

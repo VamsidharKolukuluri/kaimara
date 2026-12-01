@@ -8,7 +8,7 @@ import SwiftUI
 /// commands it ran (with approval), or the output of Run; each streamed live.
 @MainActor
 final class TerminalTab: ObservableObject, Identifiable {
-    enum Kind { case shell, agent, run }
+    enum Kind { case shell, agent, run, debug }
     let id = UUID()
     let kind: Kind
     @Published var title: String
@@ -120,6 +120,7 @@ final class TerminalModel: ObservableObject {
         if tab.kind == .shell, let v = tab.view as? LocalProcessTerminalView { v.terminate() }
         if tab.kind == .agent { tab.agentDelegate?.process?.stop() }
         if tab.kind == .run { stopRun() }
+        if tab.kind == .debug { onStopDebug?() }
         let i = tabs.firstIndex { $0.id == tab.id }
         tabs.removeAll { $0.id == tab.id }
         if activeID == tab.id { activeID = i.flatMap { tabs.indices.contains(max(0, $0 - 1)) ? tabs[max(0, $0 - 1)].id : nil } ?? tabs.first?.id }
@@ -198,6 +199,41 @@ final class TerminalModel: ObservableObject {
         view.terminalDelegate = d
         style(view)
         return tab
+    }
+
+    // MARK: Debug
+
+    /// The Debug tab's stop button, and closing the tab.
+    var onStopDebug: (() -> Void)?
+    var debugTab: TerminalTab? { tabs.first { $0.kind == .debug } }
+
+    /// Shows the Debug tab (the build, then the program's output), cleared for a new session.
+    @discardableResult
+    func beginDebugLog(title: String) -> TerminalTab {
+        let tab = debugTab ?? {
+            let t = makeLogTab(.debug, title: "Debug")
+            tabs.append(t)
+            return t
+        }()
+        tab.title = title
+        tab.view.feed(text: "\u{1B}[2J\u{1B}[3J\u{1B}[H\u{1B}[?25l")
+        tab.commandsRun = 0
+        activeID = tab.id
+        if !visible { withAnimation(Motion.panel) { visible = true } }
+        return tab
+    }
+
+    /// A build step in the Debug tab, shown like a command.
+    func runForDebug(_ command: String, directory: URL) async -> CommandResult? {
+        guard let tab = debugTab else { return nil }
+        return try? await execute(command, shown: command, in: tab, root: directory, timeout: 1_800)
+    }
+
+    /// Program output or a note from the debugger.
+    func debugWrite(_ text: String, style: String = "") {
+        guard let view = debugTab?.view else { return }
+        let body = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\r\n")
+        view.feed(text: style.isEmpty ? body : "\u{1B}[\(style)m\(body)\u{1B}[0m")
     }
 
     // MARK: Run

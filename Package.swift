@@ -8,6 +8,7 @@ import PackageDescription
 //          -> Providers   ChatProvider + Anthropic / OpenAI-compatible / Gemini / Claude Code
 //          -> GitKit      git CLI wrapper, porcelain v2 parsing, hidden-ref checkpoints
 //     -> EditorCore  text helpers + tree-sitter highlighting
+//     -> Debugger    Debug Adapter Protocol client and session (lldb-dap, debugpy)
 //     -> Typeset     LaTeX builds (Tectonic / latexmk / pdflatex) and error parsing
 //
 // Every library target is covered by `swift test`; the app target stays thin.
@@ -24,6 +25,7 @@ let package = Package(
         .library(name: "MarkdownRender", targets: ["MarkdownRender"]),
         .library(name: "PDFTone", targets: ["PDFTone"]),
         .library(name: "Typeset", targets: ["Typeset"]),
+        .library(name: "Debugger", targets: ["Debugger"]),
     ],
     dependencies: [
         // Grammars pinned to the tree-sitter ABI 14 releases that match
@@ -66,10 +68,11 @@ let package = Package(
             dependencies: ["EditorCore", .product(name: "Markdown", package: "swift-markdown")]
         ),
         .target(name: "Providers"),
+        .target(name: "Debugger"),
         .target(name: "Agent", dependencies: ["GitKit", "Providers"]),
         .executableTarget(
             name: "CairnApp",
-            dependencies: ["EditorCore", "GitKit", "Providers", "Agent", "Themes", "MarkdownRender", "PDFTone", "Typeset",
+            dependencies: ["EditorCore", "GitKit", "Providers", "Agent", "Themes", "MarkdownRender", "PDFTone", "Typeset", "Debugger",
                            .product(name: "SwiftTerm", package: "SwiftTerm")],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
@@ -84,6 +87,7 @@ let package = Package(
             dependencies: ["Providers"],
             resources: [.copy("Fixtures")]
         ),
+        .testTarget(name: "DebuggerTests", dependencies: ["Debugger"]),
         .testTarget(name: "AgentTests", dependencies: ["Agent", "GitKit", "Providers"]),
     ]
 )

@@ -1,0 +1,297 @@
+import Agent
+import AppKit
+import Combine
+import Debugger
+import EditorCore
+import SwiftUI
+
+/// Debugging in a workspace: breakpoints (kept per folder), building the
+/// active file, and a `DebugSession` whose stops are shown in the editor.
+@MainActor
+final class DebugModel: ObservableObject {
+    struct Location: Equatable { let url: URL; let line: Int }
+
+    let session = DebugSession()
+    weak var ws: WorkspaceModel?
+    @Published private(set) var breakpoints: [URL: Set<Int>] = [:]
+    /// Where the program is paused.
+    @Published private(set) var location: Location?
+    /// What is happening before the program runs ("Building…"), or why it could not.
+    @Published private(set) var note: String?
+    @Published private(set) var noteIsProblem = false
+    @Published private(set) var preparing = false
+    /// The file being debugged.
+    private(set) var file: URL?
+    private let root: URL
+    private var startTask: Task<Void, Never>?
+    private var stateSub: AnyCancellable?
+
+    init(root: URL) {
+        self.root = root
+        let saved = (UserDefaults.standard.dictionary(forKey: "debug.breakpoints") as? [String: [String: [Int]]])?[root.path] ?? [:]
+        for (path, lines) in saved where FileManager.default.fileExists(atPath: path) {
+            breakpoints[URL(fileURLWithPath: path).standardizedFileURL] = Set(lines)
+        }
+        session.onOutput = { [weak self] category, text in
+            self?.ws?.terminal.debugWrite(text, style: category == "stderr" ? "31" : category == "console" ? "2" : "")
+        }
+        session.onLocation = { [weak self] path, line in self?.arrived(path: path, line: line) }
+        session.onEnd = { [weak self] code in self?.ended(code) }
+        // @Published emits before the value changes: read it on the next turn of the run loop.
+        stateSub = session.$state.receive(on: RunLoop.main).sink { [weak self] _ in self?.clearLocationIfRunning() }
+    }
+
+    // MARK: What can be debugged
+
+    enum Kind: Equatable {
+        /// Built with debug information, then run under LLDB.
+        case native(compiler: String)
+        case python
+    }
+
+    static func kind(of url: URL) -> Kind? {
+        switch url.pathExtension.lowercased() {
+        case "c": .native(compiler: "cc -g -O0")
+        case "cpp", "cc", "cxx", "c++", "cp": .native(compiler: "c++ -std=c++20 -g -O0")
+        case "m": .native(compiler: "cc -g -O0 -framework Foundation")
+        case "mm": .native(compiler: "c++ -std=c++20 -g -O0 -framework Foundation")
+        case "swift": .native(compiler: "swiftc -g -Onone")
+        case "rs": .native(compiler: "rustc -g")
+        case "py", "pyw": .python
+        default: nil
+        }
+    }
+
+    var canDebugActive: Bool {
+        guard let doc = ws?.activeDocument, doc.kind == .code else { return false }
+        return Self.kind(of: doc.url) != nil
+    }
+
+    var isActive: Bool { preparing || session.isActive }
+
+    // MARK: Breakpoints
+
+    func toggleBreakpoint(_ url: URL, line: Int) {
+        var lines = breakpoints[url] ?? []
+        if lines.contains(line) { lines.remove(line) } else { lines.insert(line) }
+        set(lines, for: url)
+    }
+
+    func toggleBreakpointAtCaret() {
+        guard let doc = ws?.activeDocument, let c = doc.controller else { return }
+        toggleBreakpoint(doc.url.standardizedFileURL, line: c.lineIndex.lineNumber(at: c.textView.selectedRange().location))
+    }
+
+    func removeAllBreakpoints() {
+        for url in breakpoints.keys { set([], for: url) }
+    }
+
+    private func set(_ lines: Set<Int>, for url: URL) {
+        breakpoints[url] = lines.isEmpty ? nil : lines
+        persist()
+        syncMarks()
+        if session.isActive { session.setBreakpoints(lines.sorted(), path: realPath(url)) }
+    }
+
+    private func persist() {
+        var all = UserDefaults.standard.dictionary(forKey: "debug.breakpoints") as? [String: [String: [Int]]] ?? [:]
+        all[root.path] = Dictionary(uniqueKeysWithValues: breakpoints.map { ($0.key.path, $0.value.sorted()) })
+        UserDefaults.standard.set(all, forKey: "debug.breakpoints")
+    }
+
+    /// Gives every open editor its breakpoints and the paused line, and
+    /// listens for clicks in its ruler. Called when an editor appears.
+    func attach() { syncMarks() }
+
+    private func syncMarks() {
+        guard let ws else { return }
+        for (url, doc) in ws.documents {
+            guard let c = doc.controller else { continue }
+            c.breakpoints = breakpoints[url] ?? []
+            c.debugLine = location?.url == url ? location?.line : nil
+            c.onToggleBreakpoint = { [weak self] line in self?.toggleBreakpoint(url, line: line) }
+            c.onBreakpointsMoved = { [weak self] lines in
+                guard let self else { return }
+                self.breakpoints[url] = lines.isEmpty ? nil : lines
+                self.persist()
+            }
+        }
+    }
+
+    // MARK: Starting
+
+    /// F5: starts debugging the active file, or continues a paused program.
+    func startOrContinue() {
+        if session.isStopped { session.resume(); return }
+        if isActive { return }
+        start()
+    }
+
+    func start() {
+        guard let ws, let doc = ws.activeDocument, doc.kind == .code, let kind = Self.kind(of: doc.url) else { NSSound.beep(); return }
+        if doc.isDirty {
+            do { try doc.save() } catch { NSAlert(error: error).runModal(); return }
+            ws.scheduleStatus()
+        }
+        let url = doc.url.standardizedFileURL
+        file = url
+        note = nil; noteIsProblem = false
+        preparing = true
+        withAnimation(Motion.panel) { ws.rightPanel = .debug }
+        let tab = ws.terminal.beginDebugLog(title: url.lastPathComponent)
+        tab.running = true
+        ws.terminal.onStopDebug = { [weak self] in self?.stop() }
+        startTask?.cancel()
+        startTask = Task { [weak self] in
+            guard let self else { return }
+            let launch = await self.prepare(url, kind: kind)
+            guard !Task.isCancelled else { return }
+            guard let launch else { self.preparing = false; tab.running = false; return }
+            self.note = nil
+            // The real path: the debugger reports files that way, whatever link the folder was opened through.
+            let points = Dictionary(uniqueKeysWithValues: self.breakpoints.map { (realPath($0.key), $0.value.sorted()) })
+            await self.session.start(launch, breakpoints: points)
+            self.preparing = false
+            if let problem = self.session.problem { self.fail(problem) }
+        }
+    }
+
+    private func fail(_ text: String) {
+        note = text
+        noteIsProblem = true
+        ws?.terminal.debugWrite("\n" + text + "\n", style: "33")
+        ws?.terminal.debugTab?.running = false
+    }
+
+    private func prepare(_ url: URL, kind: Kind) async -> DebugLaunch? {
+        guard let ws else { return nil }
+        let dir = url.deletingLastPathComponent()
+        switch kind {
+        case .native(let compiler):
+            note = "Building…"
+            let out = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-debug", isDirectory: true)
+            try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+            let program = out.appendingPathComponent(url.deletingPathExtension().lastPathComponent)
+            // Rust installed with rustup lives in ~/.cargo/bin, which a GUI app's PATH lacks.
+            let command = "PATH=\"$HOME/.cargo/bin:$PATH\" \(compiler) \(RunRecipe.quote(realPath(url))) -o \(RunRecipe.quote(program.path))"
+            let result = await ws.terminal.runForDebug(command, directory: dir)
+            guard !Task.isCancelled else { return nil }
+            guard let result, result.status == 0 else {
+                fail(result?.status == 127 ? "The compiler for this language isn't installed. Run the file once (⌘R) and Cairn offers to install it." : "The build failed; the errors are in the Debug tab below.")
+                return nil
+            }
+            guard let adapter = await Task.detached(operation: { DebugAdapters.lldb() }).value else {
+                fail("LLDB isn't on this Mac. It comes with Apple's Command Line Tools:  xcode-select --install")
+                return nil
+            }
+            return DebugLaunch(engine: .lldb, adapter: adapter, program: program.path, directory: dir.path)
+
+        case .python:
+            note = "Finding Python…"
+            guard let python = await Self.findPython() else {
+                fail("Python isn't installed. Run the file once (⌘R) and Cairn offers to install it.")
+                return nil
+            }
+            let support = WorkspaceModel.toolchains.appendingPathComponent("debugpy-\(python.version)")
+            if !FileManager.default.fileExists(atPath: support.appendingPathComponent("debugpy").path) {
+                note = "Getting Python's debugger (debugpy), once…"
+                try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+                let install = "\(RunRecipe.quote(python.path)) -m pip install --quiet --disable-pip-version-check --target \(RunRecipe.quote(support.path)) debugpy"
+                let result = await ws.terminal.runForDebug(install, directory: dir)
+                guard !Task.isCancelled else { return nil }
+                guard let result, result.status == 0 else {
+                    try? FileManager.default.removeItem(at: support)
+                    fail("Python's debugger (debugpy) could not be downloaded; the reason is in the Debug tab below.")
+                    return nil
+                }
+            }
+            return DebugLaunch(engine: .python(python: python.path), adapter: URL(fileURLWithPath: python.path),
+                               adapterArguments: ["-m", "debugpy.adapter"], adapterEnvironment: ["PYTHONPATH": support.path],
+                               program: realPath(url), directory: dir.path)
+        }
+    }
+
+    /// The Python a terminal would use (the login shell's), else the one Cairn installed.
+    private static func findPython() async -> (path: String, version: String)? {
+        let tools = WorkspaceModel.toolchains.path
+        let probe = "import sys; print('CAIRN-PY|%s|%d.%d' % (sys.executable, sys.version_info[0], sys.version_info[1]))"
+        let shell = ProcessInfo.processInfo.environment["SHELL"]
+        // Apple's /usr/bin/python3 is a placeholder until the Command Line Tools are installed: do not wake its dialog.
+        let user = "if command -v python3 >/dev/null 2>&1 && { [ \"$(command -v python3)\" != /usr/bin/python3 ] || xcode-select -p >/dev/null 2>&1; }; then python3 -c \(RunRecipe.quote(probe)); fi"
+        let cairn = "for p in \(RunRecipe.quote(tools))/data/installs/python/*/bin/python3; do [ -x \"$p\" ] && \"$p\" -c \(RunRecipe.quote(probe)) && break; done"
+        for command in [RunRecipe.inLoginShell(user, shell: shell), cairn] {
+            let output = await Task.detached { () -> String in
+                let p = Process(); let pipe = Pipe()
+                p.executableURL = URL(fileURLWithPath: "/bin/zsh"); p.arguments = ["-c", command]
+                p.standardOutput = pipe; p.standardError = Pipe(); p.standardInput = FileHandle.nullDevice
+                guard (try? p.run()) != nil else { return "" }
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                p.waitUntilExit()
+                return String(decoding: data, as: UTF8.self)
+            }.value
+            // The login shell may print other things (shell integration): find our line.
+            for line in output.split(whereSeparator: \.isNewline) {
+                guard let r = line.range(of: "CAIRN-PY|") else { continue }
+                let parts = line[r.upperBound...].split(separator: "|")
+                if parts.count == 2 { return (String(parts[0]), String(parts[1])) }
+            }
+        }
+        return nil
+    }
+
+    // MARK: Running
+
+    func stop() {
+        startTask?.cancel()
+        startTask = nil
+        preparing = false
+        ws?.terminal.debugTab?.running = false
+        Task { await session.stop() }
+    }
+
+    func restart() {
+        Task {
+            startTask?.cancel()
+            await session.stop()
+            if let file, ws?.activeDocument?.url.standardizedFileURL != file { ws?.open(file) }
+            start()
+        }
+    }
+
+    private func arrived(path: String, line: Int) {
+        guard let ws else { return }
+        // An open tab for this file, however its path is spelled; else open it.
+        let real = realPath(URL(fileURLWithPath: path))
+        let url = ws.documents.keys.first { realPath($0) == real } ?? URL(fileURLWithPath: path).standardizedFileURL
+        location = Location(url: url, line: line)
+        ws.open(url)
+        syncMarks()
+        Task {
+            // A file opened just now gets its editor on the next layout pass.
+            for _ in 0..<40 {
+                if let c = ws.documents[url]?.controller, c.textView.window != nil {
+                    guard self.location == Location(url: url, line: line) else { return }
+                    self.syncMarks()
+                    c.reveal(line: line)
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(25))
+            }
+        }
+    }
+
+    private func ended(_ code: Int?) {
+        location = nil
+        syncMarks()
+        guard let ws else { return }
+        ws.terminal.debugTab?.running = false
+        if session.problem == nil {
+            ws.terminal.debugWrite("\n" + (code.map { $0 == 0 ? "✓ ended" : "✗ ended with exit \($0)" } ?? "ended") + "\n", style: code == 0 ? "32" : "2")
+        }
+    }
+
+    /// The paused line follows `location`; a step that keeps running clears it.
+    func clearLocationIfRunning() {
+        if !session.isStopped, location != nil { location = nil; syncMarks() }
+    }
+}

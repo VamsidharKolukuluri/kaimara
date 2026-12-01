@@ -216,6 +216,12 @@ struct CommandPalette: View {
             .init(id: "c:run", kind: .command, title: "Run File", shortcut: "⌘R") {
                 DispatchQueue.main.async { ws.runActive() }
             },
+            .init(id: "c:debug", kind: .command, title: "Debug File", shortcut: "F5") {
+                DispatchQueue.main.async { ws.debug.startOrContinue() }
+            },
+            .init(id: "c:breakpoint", kind: .command, title: "Toggle Breakpoint", shortcut: "F9") {
+                DispatchQueue.main.async { ws.debug.toggleBreakpointAtCaret() }
+            },
             .init(id: "c:terminal", kind: .command, title: "Toggle Terminal", shortcut: "⌃`") {
                 DispatchQueue.main.async { ws.toggleTerminal() }
             },

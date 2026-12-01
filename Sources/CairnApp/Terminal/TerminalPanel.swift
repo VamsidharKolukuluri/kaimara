@@ -34,7 +34,7 @@ struct TerminalPanel: View {
                 TerminalTabButton(tab: tab, active: tab.id == terminal.activeID,
                                   select: { terminal.select(tab) },
                                   close: { terminal.close(tab) },
-                                  stop: { tab.kind == .run ? terminal.stopRun() : terminal.stopAgentCommand() })
+                                  stop: { tab.kind == .run ? terminal.stopRun() : tab.kind == .debug ? terminal.onStopDebug?() : terminal.stopAgentCommand() })
             }
             IconButton(symbol: "plus", help: "New Terminal (⌃⇧`)") { terminal.newShell(); terminal.focusSoon() }
             Spacer()
@@ -80,6 +80,9 @@ private struct TerminalTabButton: View {
                 Image(systemName: "sparkle").font(.system(size: 9.5, weight: .semibold))
                     .foregroundStyle(p.tint)
                     .symbolEffect(.pulse, isActive: tab.running)
+            } else if tab.kind == .debug {
+                Image(systemName: "ladybug").font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(tab.running ? p.tint : p.dim)
             } else if tab.kind == .run {
                 Image(systemName: "play.fill").font(.system(size: 8, weight: .semibold))
                     .foregroundStyle(tab.running ? p.tint : p.dim)
@@ -96,7 +99,7 @@ private struct TerminalTabButton: View {
                         .frame(width: 14, height: 14)
                         .background(Circle().fill(p.fg.opacity(0.08)))
                 }
-                .buttonStyle(.plain).help(tab.kind == .run ? "Stop the program (⌘.)" : "Stop the command")
+                .buttonStyle(.plain).help(tab.kind == .run ? "Stop the program (⌘.)" : tab.kind == .debug ? "Stop debugging (⇧F5)" : "Stop the command")
             } else {
                 Button(action: close) {
                     Image(systemName: "xmark").font(.system(size: 7.5, weight: .bold)).foregroundStyle(p.dim)
@@ -104,7 +107,7 @@ private struct TerminalTabButton: View {
                 }
                 .buttonStyle(.plain)
                 .opacity(hover ? 1 : 0)
-                .help(tab.kind == .agent ? "Close the Agent log" : tab.kind == .run ? "Close the Run output" : "Close this terminal")
+                .help(tab.kind == .agent ? "Close the Agent log" : tab.kind == .run ? "Close the Run output" : tab.kind == .debug ? "Close the Debug output" : "Close this terminal")
             }
         }
         .padding(.leading, 8).padding(.trailing, 4).frame(height: 22)

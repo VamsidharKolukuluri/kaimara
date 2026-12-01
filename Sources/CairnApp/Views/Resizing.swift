@@ -8,19 +8,25 @@ final class PanelLayout: ObservableObject {
     static let sidebarRange: ClosedRange<CGFloat> = 170...520
     static let rightRange: ClosedRange<CGFloat> = 280...760
     static let splitRange: ClosedRange<CGFloat> = 0.2...0.8
+    /// The least width left to the editor when panels are open.
+    static let minEditor: CGFloat = 460
+
+    /// The scripted checks use the default sizes, whatever the user has dragged theirs to, and leave those alone.
+    private static let fixed = ProcessInfo.processInfo.environment["CAIRN_BENCH"] != nil
 
     @Published var sidebarWidth: CGFloat = PanelLayout.load("layout.sidebar", 240, sidebarRange) {
-        didSet { UserDefaults.standard.set(Double(sidebarWidth), forKey: "layout.sidebar") }
+        didSet { if !Self.fixed { UserDefaults.standard.set(Double(sidebarWidth), forKey: "layout.sidebar") } }
     }
     @Published var rightWidth: CGFloat = PanelLayout.load("layout.right", 340, rightRange) {
-        didSet { UserDefaults.standard.set(Double(rightWidth), forKey: "layout.right") }
+        didSet { if !Self.fixed { UserDefaults.standard.set(Double(rightWidth), forKey: "layout.right") } }
     }
     /// The editor's share of a source | preview split (Markdown, LaTeX).
     @Published var splitRatio: CGFloat = PanelLayout.load("layout.split", 0.5, splitRange) {
-        didSet { UserDefaults.standard.set(Double(splitRatio), forKey: "layout.split") }
+        didSet { if !Self.fixed { UserDefaults.standard.set(Double(splitRatio), forKey: "layout.split") } }
     }
 
     private static func load(_ key: String, _ fallback: CGFloat, _ range: ClosedRange<CGFloat>) -> CGFloat {
+        if fixed, ProcessInfo.processInfo.environment["CAIRN_BENCH_LAYOUT"] != "user" { return fallback }
         let v = UserDefaults.standard.double(forKey: key)
         return v == 0 ? fallback : min(max(CGFloat(v), range.lowerBound), range.upperBound)
     }

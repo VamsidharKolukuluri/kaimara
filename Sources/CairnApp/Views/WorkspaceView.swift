@@ -10,14 +10,21 @@ struct WorkspaceView: View {
 
     var body: some View {
         let p = theme.palette
+        GeometryReader { geo in
+        // The panels keep the size they were dragged to, but never squeeze
+        // the editor below a width it can work in (a small window, both panels open).
+        let total = geo.size.width
+        let wantRight = ws.rightPanel == nil ? 0 : layout.rightWidth
+        let sidebarWidth = ws.showSidebar ? clamp(layout.sidebarWidth, PanelLayout.sidebarRange.lowerBound...max(PanelLayout.sidebarRange.lowerBound, total - PanelLayout.minEditor - min(wantRight, PanelLayout.rightRange.lowerBound))) : 0
+        let rightWidth = clamp(layout.rightWidth, PanelLayout.rightRange.lowerBound...max(PanelLayout.rightRange.lowerBound, total - PanelLayout.minEditor - sidebarWidth))
         HStack(spacing: 0) {
             if ws.showSidebar {
                 Sidebar(ws: ws)
-                    .frame(width: layout.sidebarWidth)
+                    .frame(width: sidebarWidth)
                     .background(VisualEffect(material: .sidebar).overlay(Color(nsColor: p.sidebar).opacity(0.55)))
                     .transition(.move(edge: .leading).combined(with: .opacity))
                 ResizeDivider(onDrag: { d in
-                    if dragStart == nil { dragStart = layout.sidebarWidth }
+                    if dragStart == nil { dragStart = sidebarWidth }
                     layout.sidebarWidth = clamp((dragStart ?? 240) + d, PanelLayout.sidebarRange)
                 }, onEnd: { dragStart = nil }, onReset: { layout.sidebarWidth = 240 })
             }
@@ -32,19 +39,21 @@ struct WorkspaceView: View {
             .background(p.bg)
             if let panel = ws.rightPanel {
                 ResizeDivider(onDrag: { d in
-                    if dragStart == nil { dragStart = layout.rightWidth }
+                    if dragStart == nil { dragStart = rightWidth }
                     layout.rightWidth = clamp((dragStart ?? 340) - d, PanelLayout.rightRange)
                 }, onEnd: { dragStart = nil }, onReset: { layout.rightWidth = 340 })
                 Group {
                     switch panel {
                     case .git: SourceControlPanel(ws: ws)
                     case .agent: AgentPanel(agent: ws.agent)
+                    case .debug: DebugPanel(ws: ws, debug: ws.debug, session: ws.debug.session)
                     }
                 }
-                .frame(width: layout.rightWidth)
+                .frame(width: rightWidth)
                 .background(p.panelBG)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
+        }
         }
         .ignoresSafeArea()
     }
@@ -110,6 +119,7 @@ struct DocumentView: View {
                 }
             }
             .animation(Motion.quick, value: find.visible)
+            .onAppear { ws.debug.attach() }
     }
 
     @ViewBuilder private var content: some View {

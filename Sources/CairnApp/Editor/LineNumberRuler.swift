@@ -51,7 +51,39 @@ final class LineNumberRuler: NSRulerView {
             let yInText = frame.minY + firstLine.minY + (firstLine.height - size.height) / 2
             let p = self.convert(NSPoint(x: 0, y: yInText), from: textView)
             label.draw(at: NSPoint(x: self.ruleThickness - size.width - 10, y: p.y))
+            // Debugging marks, in the margin left of the number: a dot for a
+            // breakpoint, a pointer for the line the program is paused on.
+            let midY = p.y + size.height / 2
+            if controller.breakpoints.contains(line) {
+                palette.lane(4).setFill()
+                NSBezierPath(ovalIn: NSRect(x: 5, y: midY - 4, width: 8, height: 8)).fill()
+            }
+            if controller.debugLine == line {
+                let arrow = NSBezierPath()
+                arrow.move(to: NSPoint(x: 6, y: midY - 4.5))
+                arrow.line(to: NSPoint(x: 13.5, y: midY))
+                arrow.line(to: NSPoint(x: 6, y: midY + 4.5))
+                arrow.close()
+                palette.accent.setFill()
+                arrow.fill()
+            }
             return true
         }
+    }
+
+    /// The line beside a point in the ruler.
+    private func line(at point: NSPoint) -> Int? {
+        guard let textView, let controller, let tlm = textView.textLayoutManager, let tcm = tlm.textContentManager else { return nil }
+        let y = textView.convert(point, from: self).y - textView.textContainerOrigin.y
+        guard let fragment = tlm.textLayoutFragment(for: CGPoint(x: 0, y: max(0, y))),
+              fragment.layoutFragmentFrame.maxY >= y else { return nil }
+        return controller.lineIndex.lineNumber(at: tcm.offset(from: tcm.documentRange.location, to: fragment.rangeInElement.location))
+    }
+
+    /// A click beside a line sets or clears its breakpoint.
+    override func mouseDown(with event: NSEvent) {
+        guard let controller, controller.onToggleBreakpoint != nil,
+              let line = line(at: convert(event.locationInWindow, from: nil)) else { return super.mouseDown(with: event) }
+        controller.onToggleBreakpoint?(line)
     }
 }

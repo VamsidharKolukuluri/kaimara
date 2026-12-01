@@ -174,6 +174,8 @@ struct Tab: Identifiable, Equatable {
 final class WorkspaceModel: ObservableObject {
     let root: URL
     @Published var missingTool: MissingTool?
+    private var runRecipes: [URL: RunRecipe.Recipe?] = [:]
+    private(set) lazy var debug: DebugModel = { let d = DebugModel(root: root); d.ws = self; return d }()
     let rootNode: FileNode
     let git: Git?
     @Published var tabs: [Tab] = []
@@ -197,7 +199,7 @@ final class WorkspaceModel: ObservableObject {
     /// Bumped when refs or HEAD change, so the history view reloads.
     @Published var refsVersion = 0
 
-    enum RightPanel { case git, agent }
+    enum RightPanel { case git, agent, debug }
     enum SidebarMode: Hashable { case files, search }
     enum MarkdownMode: String, CaseIterable { case editor, split, preview }
 
@@ -253,11 +255,21 @@ final class WorkspaceModel: ObservableObject {
 
     // MARK: Run
 
-    /// How to run a document's file, if its language is known.
+    /// How to run a document's file, if its language is known. Worked out
+    /// once per file (the tab bar asks on every redraw): from the name, or for
+    /// a file without a known extension, from a `#!` line on disk.
     func runRecipe(for doc: Document) -> RunRecipe.Recipe? {
         guard doc.kind == .code, !doc.isLaTeX else { return nil }
-        let first = doc.text.flatMap { $0.prefix(200).split(separator: "\n", omittingEmptySubsequences: false).first.map(String.init) }
-        return RunRecipe.recipe(fileName: doc.url.lastPathComponent, firstLine: first)
+        if let known = runRecipes[doc.url] { return known }
+        let name = doc.url.lastPathComponent
+        var recipe = RunRecipe.recipe(fileName: name)
+        if recipe == nil, let handle = try? FileHandle(forReadingFrom: doc.url) {
+            let head = String(decoding: handle.readData(ofLength: 200), as: UTF8.self)
+            try? handle.close()
+            recipe = RunRecipe.recipe(fileName: name, firstLine: head.split(separator: "\n", omittingEmptySubsequences: false).first.map(String.init))
+        }
+        runRecipes[doc.url] = .some(recipe)
+        return recipe
     }
 
     /// ⌘R: saves the active file and runs it in the terminal's Run tab, from

@@ -152,6 +152,86 @@ enum Bench {
         let readme = ws.root.appendingPathComponent("README.md")
         let originalReadme = try? String(contentsOf: readme, encoding: .utf8)
 
+        // Steps 12 and 13 drive no keys, so they also run alone
+        // (CAIRN_BENCH_ONLY=run-debug), which works with the screen locked.
+        func runAndDebug() async {
+            // 12. Run (⌘R): the file's program in the Run tab; unsaved edits are saved first; Stop ends it.
+            let runURL = ws.root.appendingPathComponent("hello.sh").standardizedFileURL
+            try? "echo \"sum $((40+1))\"\n".write(to: runURL, atomically: true, encoding: .utf8)
+            ws.open(runURL)
+            _ = await waitUntil(3) { ws.activeDocument?.controller?.textView.window != nil }
+            check("a source file can be run, a text file cannot",
+                  ws.activeDocument.flatMap { ws.runRecipe(for: $0) }?.command == "sh 'hello.sh'" && ws.documents[readme.standardizedFileURL].flatMap { ws.runRecipe(for: $0) } == nil)
+            if let c = ws.activeDocument?.controller, let r = (c.text as NSString).range(of: "40+1") as NSRange?, r.location != NSNotFound {
+                c.textView.insertText("40+2", replacementRange: r)
+            }
+            ws.runActive()
+            check("Run saves the file first", ws.activeDocument?.isDirty == false && (try? String(contentsOf: runURL, encoding: .utf8))?.contains("40+2") == true)
+            check("its output shows in a Run tab", await waitUntil(15) { ws.terminal.runTab?.recentText().contains("sum 42") == true } && ws.terminal.visible && ws.terminal.active?.kind == .run)
+            check("with the exit status after it", await waitUntil(5) { ws.terminal.runningFile == nil && ws.terminal.runTab?.recentText().contains("✓") == true })
+            try? "echo started\nsleep 60\n".write(to: runURL, atomically: true, encoding: .utf8)
+            _ = await waitUntil(3) { ws.activeDocument?.controller?.text.contains("sleep") == true }
+            ws.runActive()
+            check("a running program is shown as running", await waitUntil(15) { ws.terminal.runTab?.recentText().contains("started") == true } && ws.terminal.runningFile == runURL)
+            ws.terminal.stopRun()
+            check("Stop ends it", await waitUntil(5) { ws.terminal.runningFile == nil && ws.terminal.runTab?.recentText().contains("stopped") == true })
+            check("the tab is named after the file", ws.terminal.runTab?.title == "hello.sh")
+
+            // 13. Debug: a breakpoint from the ruler, the paused line, the stack and variables, a step, the end.
+            let debug = ws.debug
+            let cURL = ws.root.appendingPathComponent("sum.c").standardizedFileURL
+            try? "#include <stdio.h>\nint main(void) {\n    int total = 0;\n    for (int i = 1; i <= 3; i++) {\n        total += i;\n    }\n    printf(\"total %d\\n\", total);\n    return 0;\n}\n"
+                .write(to: cURL, atomically: true, encoding: .utf8)
+            ws.open(cURL)
+            _ = await waitUntil(3) { ws.activeDocument?.controller?.textView.window != nil }
+            let cEditor = ws.activeDocument?.controller
+            check("a C file can be debugged, a text file cannot", debug.canDebugActive && DebugModel.kind(of: readme) == nil)
+            cEditor?.onToggleBreakpoint?(7)
+            check("a click in the ruler sets a breakpoint", debug.breakpoints[cURL] == [7] && cEditor?.breakpoints == [7])
+            if let c = cEditor {   // a line added above moves it with its code
+                c.textView.insertText("// sum\n", replacementRange: NSRange(location: 0, length: 0))
+            }
+            check("the breakpoint stays with its line when lines are added above", debug.breakpoints[cURL] == [8] && cEditor?.breakpoints == [8])
+            debug.startOrContinue()
+            check("Start builds the file and stops at the breakpoint", await waitUntil(60) { debug.session.isStopped && debug.location == .init(url: cURL, line: 8) })
+            let marked = await waitUntil(3) { cEditor?.debugLine == 8 }
+            check("the Debug panel opens, and the paused line is marked in the editor", ws.rightPanel == .debug && marked)
+            check("the stack and the variables are shown", await waitUntil(5) {
+                debug.session.frames.first?.name.contains("main") == true && debug.session.scopes.first?.children?.contains { $0.name == "total" && $0.value == "6" } == true })
+            debug.session.stepOver()
+            check("a step moves to the next line", await waitUntil(10) { debug.session.isStopped && debug.location?.line == 9 && cEditor?.debugLine == 9 })
+            check("the program's output is in the Debug tab", await waitUntil(5) { ws.terminal.debugTab?.recentText().contains("total 6") == true })
+            debug.session.resume()
+            check("Continue runs it to the end", await waitUntil(10) { debug.session.state == .ended && debug.location == nil && cEditor?.debugLine == nil })
+            check("and the end is noted", await waitUntil(3) { ws.terminal.debugTab?.recentText().contains("✓ ended") == true })
+            try? "int main(void) { return missing; }\n".write(to: cURL, atomically: true, encoding: .utf8)
+            _ = await waitUntil(3) { cEditor?.text.contains("missing") == true }
+            debug.startOrContinue()
+            check("a build error is explained and nothing runs", await waitUntil(60) { debug.noteIsProblem && !debug.isActive } && ws.terminal.debugTab?.recentText().contains("error") == true)
+            debug.removeAllBreakpoints()
+            check("breakpoints can all be removed", debug.breakpoints.isEmpty && cEditor?.breakpoints.isEmpty == true)
+
+            if ProcessInfo.processInfo.environment["CAIRN_BENCH_PYTHON"] == "1" {   // needs the network once, for debugpy
+                let pyURL = ws.root.appendingPathComponent("walk.py").standardizedFileURL
+                try? "def area(w, h):\n    a = w * h\n    return a\n\nshape = {\"w\": 3, \"h\": 4}\nprint(\"area\", area(shape[\"w\"], shape[\"h\"]))\n".write(to: pyURL, atomically: true, encoding: .utf8)
+                ws.open(pyURL)
+                _ = await waitUntil(3) { ws.activeDocument?.controller?.textView.window != nil }
+                debug.toggleBreakpoint(pyURL, line: 3)
+                debug.startOrContinue()
+                check("Python stops at a breakpoint inside a function", await waitUntil(180) { debug.session.isStopped && debug.location == .init(url: pyURL, line: 3) })
+                check("with its locals", await waitUntil(5) { debug.session.scopes.first?.children?.contains { $0.name == "a" && $0.value == "12" } == true })
+                check("and the caller in the stack", debug.session.frames.count >= 2)
+                debug.session.resume()
+                check("Python runs to the end with its output shown", await waitUntil(15) { debug.session.state == .ended } && ws.terminal.debugTab?.recentText().contains("area 12") == true)
+                debug.removeAllBreakpoints()
+            }
+        }
+        if ProcessInfo.processInfo.environment["CAIRN_BENCH_ONLY"] == "run-debug" {
+            await runAndDebug()
+            print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
+            exit(failures == 0 ? 0 : 1)
+        }
+
         // 1. Open, type, save.
         ws.open(file)
         // The editor joins the window a moment after the tab opens.
@@ -556,27 +636,7 @@ enum Bench {
         agent.newConversation()
         try? FileManager.default.removeItem(at: convStore.directory)
 
-        // 12. Run (⌘R): the file's program in the Run tab; unsaved edits are saved first; Stop ends it.
-        let runURL = ws.root.appendingPathComponent("hello.sh").standardizedFileURL
-        try? "echo \"sum $((40+1))\"\n".write(to: runURL, atomically: true, encoding: .utf8)
-        ws.open(runURL)
-        _ = await waitUntil(3) { ws.activeDocument?.controller?.textView.window != nil }
-        check("a source file can be run, a text file cannot",
-              ws.activeDocument.flatMap { ws.runRecipe(for: $0) }?.command == "sh 'hello.sh'" && ws.documents[readme.standardizedFileURL].flatMap { ws.runRecipe(for: $0) } == nil)
-        if let c = ws.activeDocument?.controller, let r = (c.text as NSString).range(of: "40+1") as NSRange?, r.location != NSNotFound {
-            c.textView.insertText("40+2", replacementRange: r)
-        }
-        ws.runActive()
-        check("Run saves the file first", ws.activeDocument?.isDirty == false && (try? String(contentsOf: runURL, encoding: .utf8))?.contains("40+2") == true)
-        check("its output shows in a Run tab", await waitUntil(15) { ws.terminal.runTab?.recentText().contains("sum 42") == true } && ws.terminal.visible && ws.terminal.active?.kind == .run)
-        check("with the exit status after it", await waitUntil(5) { ws.terminal.runningFile == nil && ws.terminal.runTab?.recentText().contains("✓") == true })
-        try? "echo started\nsleep 60\n".write(to: runURL, atomically: true, encoding: .utf8)
-        _ = await waitUntil(3) { ws.activeDocument?.controller?.text.contains("sleep") == true }
-        ws.runActive()
-        check("a running program is shown as running", await waitUntil(15) { ws.terminal.runTab?.recentText().contains("started") == true } && ws.terminal.runningFile == runURL)
-        ws.terminal.stopRun()
-        check("Stop ends it", await waitUntil(5) { ws.terminal.runningFile == nil && ws.terminal.runTab?.recentText().contains("stopped") == true })
-        check("the tab is named after the file", ws.terminal.runTab?.title == "hello.sh")
+        await runAndDebug()
 
         print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
         for d in ws.documents.values { d.isDirty = false }

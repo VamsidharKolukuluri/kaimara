@@ -38,6 +38,21 @@ struct CairnCommands: Commands {
                 .keyboardShortcut("l")
             Toggle("Autocomplete", isOn: $autocomplete)
         }
+        CommandMenu("Debug") {
+            Button("Start or Continue") { app.workspace?.debug.startOrContinue() }.keyboardShortcut(Self.fn(NSF5FunctionKey), modifiers: [])
+            Button("Debug File") { app.workspace?.debug.startOrContinue() }.keyboardShortcut("r", modifiers: [.command, .option])
+            Button("Stop Debugging") { app.workspace?.debug.stop() }.keyboardShortcut(Self.fn(NSF5FunctionKey), modifiers: .shift)
+            Button("Restart") { app.workspace?.debug.restart() }
+            Divider()
+            Button("Step Over") { app.workspace?.debug.session.stepOver() }.keyboardShortcut(Self.fn(NSF10FunctionKey), modifiers: [])
+            Button("Step Into") { app.workspace?.debug.session.stepInto() }.keyboardShortcut(Self.fn(NSF11FunctionKey), modifiers: [])
+            Button("Step Out") { app.workspace?.debug.session.stepOut() }.keyboardShortcut(Self.fn(NSF11FunctionKey), modifiers: .shift)
+            Divider()
+            Button("Toggle Breakpoint") { app.workspace?.debug.toggleBreakpointAtCaret() }.keyboardShortcut(Self.fn(NSF9FunctionKey), modifiers: [])
+            Button("Remove All Breakpoints") { app.workspace?.debug.removeAllBreakpoints() }
+            Divider()
+            Button("Toggle Debug Panel") { togglePanel(.debug) }.keyboardShortcut("d", modifiers: [.command, .shift])
+        }
         CommandMenu("Go") {
             Button("Command Palette…") { app.palette(.all) }.keyboardShortcut("k")
             Button("Command Palette ") { app.palette(.commands) }.keyboardShortcut("p", modifiers: [.command, .shift])
@@ -64,6 +79,8 @@ struct CairnCommands: Commands {
             Divider()
         }
     }
+
+    private static func fn(_ key: Int) -> KeyEquivalent { KeyEquivalent(Character(UnicodeScalar(UInt16(key))!)) }
 
     private func togglePanel(_ p: WorkspaceModel.RightPanel) {
         guard let ws = app.workspace else { return }

@@ -251,6 +251,9 @@ struct TabBar: View {
             PanelToggle(icon: "arrow.triangle.branch", active: ws.rightPanel == .git, help: "Source Control  ⇧⌘G") {
                 withAnimation(Motion.panel) { ws.rightPanel = ws.rightPanel == .git ? nil : .git }
             }
+            PanelToggle(icon: "ladybug", active: ws.rightPanel == .debug, help: "Debug  ⇧⌘D") {
+                withAnimation(Motion.panel) { ws.rightPanel = ws.rightPanel == .debug ? nil : .debug }
+            }
             PanelToggle(icon: "sparkle", active: ws.rightPanel == .agent, help: "Agent  ⇧⌘A") {
                 withAnimation(Motion.panel) { ws.rightPanel = ws.rightPanel == .agent ? nil : .agent }
             }

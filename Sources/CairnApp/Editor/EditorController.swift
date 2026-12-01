@@ -13,6 +13,14 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     let scrollView: NSScrollView
     let textView: CairnTextView
     let ruler: LineNumberRuler
+
+    // Debugging: breakpoints (line numbers) shown in the ruler, and the line the program is paused on.
+    var breakpoints: Set<Int> = [] { didSet { if breakpoints != oldValue { ruler.needsDisplay = true } } }
+    var debugLine: Int? { didSet { if debugLine != oldValue { refreshDebugLine(); ruler.needsDisplay = true } } }
+    /// A click in the ruler beside a line.
+    var onToggleBreakpoint: ((Int) -> Void)?
+    /// Lines were added or removed above breakpoints: their new line numbers.
+    var onBreakpointsMoved: ((Set<Int>) -> Void)?
     let language: SourceLanguage
     private(set) var lineIndex: LineIndex
     private let highlighter: IncrementalHighlighter?
@@ -189,6 +197,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
             let ns = textStorage.string as NSString
             let before = lineIndex
             lineIndex.apply(replacing: old, insertedLength: editedRange.length, in: ns)
+            moveBreakpoints(replaced: old, before: before)
             highlighter?.edit(replacing: old, with: editedRange.length, newText: textStorage.string,
                               oldLines: before, newLines: lineIndex, deferParse: deferParsing)
         }
@@ -219,6 +228,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
             highlightVisible(force: true, margin: 0)
         }
         ruler.needsDisplay = true
+        refreshDebugLine()
         onTextChange?()
         onEdit?()
         agentChanges.textChanged()
@@ -469,6 +479,45 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         let line = NSRect(x: 0, y: rect.minY, width: textView.bounds.width, height: rect.height)
         overlay.setLineVisible(sel.length == 0 && inline == nil)
         overlay.moveCaret(to: NSRect(x: caret.minX, y: caret.minY, width: 2, height: caret.height), lineRect: line, typing: typing)
+    }
+
+    // MARK: Debugging
+
+    /// Breakpoints stay with their code when lines are added or removed above them.
+    private func moveBreakpoints(replaced old: NSRange, before: LineIndex) {
+        let delta = lineIndex.lineCount - before.lineCount
+        guard delta != 0, !breakpoints.isEmpty else { return }
+        let first = before.lineNumber(at: old.location)
+        let last = before.lineNumber(at: NSMaxRange(old))
+        let moved = Set(breakpoints.compactMap { line -> Int? in
+            if line <= first { return line }
+            if line <= last { return nil }   // its line was deleted
+            return line + delta
+        })
+        if moved != breakpoints {
+            breakpoints = moved
+            onBreakpointsMoved?(moved)
+        }
+    }
+
+    /// The wash on the line the program is paused at.
+    func refreshDebugLine() {
+        guard let debugLine, let r = lineIndex.range(ofLine: debugLine) else {
+            textView.overlay.setBands([], group: "debug")
+            return
+        }
+        var rect: NSRect?
+        enumerateSegments(NSRange(location: r.location, length: max(1, r.length))) { rect = rect?.union($0) ?? $0 }
+        guard let rect else { textView.overlay.setBands([], group: "debug"); return }
+        textView.overlay.setBands([(NSRect(x: 0, y: rect.minY, width: 20_000, height: rect.height), palette.accent.withAlphaComponent(0.17))], group: "debug")
+    }
+
+    /// Shows `line` without moving the caret's column needlessly (the debugger arriving at a line).
+    func reveal(line: Int) {
+        guard let r = lineIndex.range(ofLine: max(1, min(line, lineIndex.lineCount))) else { return }
+        textView.setSelectedRange(NSRange(location: r.location, length: 0))
+        textView.scrollRangeToVisible(r)
+        refreshDebugLine()
     }
 
     // MARK: Navigation
