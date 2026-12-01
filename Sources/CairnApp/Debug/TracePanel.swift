@@ -71,18 +71,7 @@ struct TracePanel: View {
     }
 
     private var inputBox: some View {
-        let p = theme.palette
-        return VStack(alignment: .leading, spacing: 4) {
-            Text("Input: what the program reads with \(trace.activeLanguage?.inputName ?? "its input")")
-                .font(.system(size: 11)).foregroundStyle(p.dim).padding(.leading, 4)
-            TextEditor(text: $trace.input)
-                .font(.system(size: 12, design: .monospaced))
-                .scrollContentBackground(.hidden)
-                .foregroundStyle(p.fg)
-                .padding(.horizontal, 6).padding(.vertical, 5)
-                .frame(height: 58)
-                .background(RoundedRectangle(cornerRadius: 8).fill(p.fg.opacity(0.045)))
-        }
+        ProgramInputBox(text: $trace.input, readsWith: trace.activeLanguage?.inputName)
     }
 
     // MARK: Notes

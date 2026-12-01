@@ -125,6 +125,29 @@ private let lldbAdapter = DebugAdapters.lldb()
         #expect(exit == .some(5))
     }
 
+    @Test(.enabled(if: lldbAdapter != nil)) func theProgramReadsItsInputFromAFile() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-debug-\(UUID().uuidString)").resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let src = dir.appendingPathComponent("echo.c")
+        try "#include <stdio.h>\nint main(void){ int a, b; if (scanf(\"%d %d\", &a, &b) == 2) printf(\"sum %d\\n\", a + b); else printf(\"no input\\n\"); return 0; }\n".write(to: src, atomically: true, encoding: .utf8)
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/cc")
+        p.arguments = ["-g", src.path, "-o", dir.appendingPathComponent("echo").path]
+        try p.run(); p.waitUntilExit()
+        let input = dir.appendingPathComponent("in.txt")
+        try "20 22\n".write(to: input, atomically: true, encoding: .utf8)
+        let s = DebugSession()
+        var output = ""
+        s.onOutput = { category, text in if category == "stdout" { output += text } }
+        var launch = DebugLaunch(engine: .lldb, adapter: lldbAdapter!, program: dir.appendingPathComponent("echo").path, directory: dir.path)
+        launch.stdinPath = input.path
+        await s.start(launch, breakpoints: [src.path: [2]])
+        #expect(await wait { s.isStopped }, "breakpoints still work when the launch is spelled out")
+        s.resume()
+        #expect(await wait { s.state == .ended })
+        #expect(output.contains("sum 42"))
+    }
+
     @Test(.enabled(if: lldbAdapter != nil)) func aProgramThatIsNotThereIsExplained() async {
         let s = DebugSession()
         await s.start(DebugLaunch(engine: .lldb, adapter: lldbAdapter!, program: "/no/such/program", directory: "/tmp"), breakpoints: [:])

@@ -217,6 +217,18 @@ enum Bench {
             check("a build error is explained and nothing runs", await waitUntil(60) { debug.noteIsProblem && !debug.isActive } && ws.terminal.debugTab?.recentText().contains("error") == true)
             debug.removeAllBreakpoints()
             check("breakpoints can all be removed", debug.breakpoints.isEmpty && cEditor?.breakpoints.isEmpty == true)
+            // The Input box feeds the program's keyboard, with breakpoints still working.
+            try? "#include <stdio.h>\nint main(void) {\n    int a, b;\n    scanf(\"%d %d\", &a, &b);\n    printf(\"sum %d\\n\", a + b);\n    return 0;\n}\n".write(to: cURL, atomically: true, encoding: .utf8)
+            _ = await waitUntil(3) { cEditor?.text.contains("scanf") == true }
+            ws.trace.setInput("20 22\n", for: cURL)
+            debug.toggleBreakpoint(cURL, line: 5)
+            debug.startOrContinue()
+            check("a debugged program reads the Input box and still stops at its breakpoint", await waitUntil(60) { debug.session.isStopped && debug.location?.line == 5 })
+            check("having read the numbers", await waitUntil(5) { debug.session.scopes.first?.children?.contains { $0.name == "b" && $0.value == "22" } == true })
+            debug.session.resume()
+            check("and prints their sum", await waitUntil(10) { debug.session.state == .ended } && ws.terminal.debugTab?.recentText().contains("sum 42") == true)
+            debug.removeAllBreakpoints()
+            ws.trace.setInput("", for: cURL)
 
             // 13b. Editing: comment, indent, move and duplicate lines, pairs, smart Return, bracket match; each one undo.
         let eURL = ws.root.appendingPathComponent("edit.py").standardizedFileURL
@@ -299,8 +311,9 @@ enum Bench {
         check("and Live traces it again, on the same step", await waitUntil(30) { !trace.stale && trace.phase == .loaded } && trace.step == trace.count - 1)
         let out2 = await waitFor(3) { await (trace.web.evaluate("document.getElementById('out').textContent") as? String) == "[7, 8, 2]\n" }
         check("with the new result", out2)
+        try? "int main(void) { return missing; }\n".write(to: cURL, atomically: true, encoding: .utf8)
         ws.open(cURL)
-        _ = await waitUntil(3) { ws.activeDocument?.url.standardizedFileURL == cURL }
+        _ = await waitUntil(3) { ws.activeDocument?.url.standardizedFileURL == cURL && cEditor?.text.contains("missing") == true }
         trace.start()
         check("a program that doesn't compile says why", await waitUntil(30) { if case .failed(let f) = trace.phase { return f.stage == "compile" && f.message.contains("sum.c") }; return false })
         try? "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    int *p = malloc(sizeof(int));\n    *p = 41;\n    *p += 1;\n    printf(\"%d\\n\", *p);\n    free(p);\n    return 0;\n}\n".write(to: cURL, atomically: true, encoding: .utf8)
@@ -327,6 +340,12 @@ enum Bench {
                 debug.session.resume()
                 check("Python runs to the end with its output shown", await waitUntil(15) { debug.session.state == .ended } && ws.terminal.debugTab?.recentText().contains("area 12") == true)
                 debug.removeAllBreakpoints()
+                try? "name = input()\nprint(\"hello \" + name)\n".write(to: pyURL, atomically: true, encoding: .utf8)
+                _ = await waitUntil(3) { ws.activeDocument?.controller?.text.contains("input()") == true }
+                ws.trace.setInput("cairn\n", for: pyURL)
+                debug.startOrContinue()
+                check("a debugged Python program reads the Input box", await waitUntil(60) { debug.session.state == .ended && ws.terminal.debugTab?.recentText().contains("hello cairn") == true })
+                ws.trace.setInput("", for: pyURL)
             }
         }
         // Languages (needs the network; CAIRN_TOOLCHAINS should point at a scratch folder):

@@ -94,7 +94,8 @@ final class Toolchains: ObservableObject {
         guard !targets.isEmpty else { return }
         setBusy(targets.map(\.id), true)
         say("Updating \(targets.map(\.name).joined(separator: ", "))…")
-        let out = await run("cm upgrade " + targets.map { RunRecipe.quote($0.id) }.joined(separator: " "))
+        // Then the releases they replace are cleared away.
+        let out = await run("cm upgrade " + targets.map { RunRecipe.quote($0.id) }.joined(separator: " ") + " && { cm prune >/dev/null 2>&1 || true; }")
         setBusy(targets.map(\.id), false)
         await refresh()
         if out.status == 0 {

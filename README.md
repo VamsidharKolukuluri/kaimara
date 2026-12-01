@@ -211,6 +211,7 @@ place and stay open from stop to stop, and a value that changed since the
 last stop is marked, so a step shows what it did. Step over, into and out
 (F10, F11, ⇧F11), continue, pause, restart, stop; breakpoints can be set
 while the program runs; an expression can be evaluated where it is paused.
+*Input* is what the program reads from the keyboard (the same box as Trace's).
 The program's output is in a **Debug** tab of the terminal. C, C++,
 Objective-C, Swift and Rust run under LLDB, which comes with Apple's tools;
 Python under debugpy, which Cairn fetches into its own folder the first time.
@@ -426,7 +427,7 @@ Every module except the app target is covered by `swift test`.
 
 ## Tests
 
-`swift test` runs **254 tests** (Swift Testing), all offline, in about 3 s:
+`swift test` runs **255 tests** (Swift Testing), all offline, in about 3 s:
 
 - **GitKit** — porcelain v2 and diff parsing; stage/unstage/discard per hunk
   against temp repos (including paths with spaces and Unicode, binary files,
@@ -513,7 +514,7 @@ breakpoint set in the margin, its stack and variables, a step, its output, a
 build error explained (with `CAIRN_BENCH_PYTHON=1`, a Python script too); and
 Trace: a Python run recorded, its line marked, two frames and a shared list
 drawn with arrows, a step back, a jump to a line, a live re-trace after an
-edit, a compile error, and C under LLDB; and the editing commands. All 150
+edit, a compile error, and C under LLDB; and the editing commands. All 153
 steps pass.
 `CAIRN_BENCH_ONLY=run-debug` runs just the Run, Debug and Trace steps, which
 send no keystrokes; `CAIRN_BENCH_ONLY=languages` (with `CAIRN_TOOLCHAINS` set
@@ -618,8 +619,8 @@ Scripts/check-flows.sh
   be typed into while it runs (give its input beforehand). Java traces need a
   JDK. The diagram is a web view; everything else in Cairn is native.
 - The debugger debugs one file at a time (no projects, launch configurations
-  or arguments yet), cannot send keyboard input to the program being debugged,
-  and has no conditional breakpoints, watch list or values shown inline in the
+  or arguments yet). The program's keyboard input is given beforehand in the
+  Input box; it cannot be typed while the program runs. There are no conditional breakpoints, watch list or values shown inline in the
   source. Java, Go, JavaScript and the rest are not debuggable yet. Only the
   thread that stopped is shown.
 - Terminal tabs are not restored after relaunch. No MCP client yet.

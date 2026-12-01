@@ -1,5 +1,6 @@
 import Debugger
 import SwiftUI
+import Tracing
 
 /// The debugger: controls, where the program is paused, its call stack and
 /// variables (values that changed since the last stop are marked), and the
@@ -12,6 +13,13 @@ struct DebugPanel: View {
     @EnvironmentObject var theme: ThemeStore
     @State private var expression = ""
     @State private var evaluation: String?
+    @State private var showInput = false
+
+    /// The active file's program input (shared with Trace).
+    private var liveInput: Binding<String> {
+        let url = ws.activeDocument?.url.standardizedFileURL
+        return Binding(get: { url.map { trace.input(for: $0) } ?? "" }, set: { text in if let url { trace.setInput(text, for: url) } })
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -34,6 +42,10 @@ struct DebugPanel: View {
         return VStack(alignment: .leading, spacing: 0) {
             controls.padding(.horizontal, 12).padding(.bottom, 8)
             status.padding(.horizontal, 16).padding(.bottom, 10)
+            if showInput || !liveInput.wrappedValue.isEmpty {
+                ProgramInputBox(text: liveInput, readsWith: ws.activeDocument.flatMap { TraceLanguage.of($0.url)?.inputName })
+                    .padding(.horizontal, 12).padding(.bottom, 10)
+            }
             Rectangle().fill(p.hairline).frame(height: 1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
@@ -102,6 +114,8 @@ struct DebugPanel: View {
             DebugControl(symbol: "arrow.down.to.line", help: "Step Into  F11", enabled: stopped) { session.stepInto() }
             DebugControl(symbol: "arrow.up.to.line", help: "Step Out  ⇧F11", enabled: stopped) { session.stepOut() }
             Spacer()
+            QuietToggleChip(title: "Input", symbol: "keyboard", isOn: Binding(get: { showInput || !liveInput.wrappedValue.isEmpty }, set: { showInput = $0; if !$0 { liveInput.wrappedValue = "" } }))
+                .help("What the program reads from the keyboard, given before it starts")
             DebugControl(symbol: "arrow.clockwise", help: "Restart", enabled: active) { debug.restart() }
             DebugControl(symbol: "stop.fill", help: "Stop  ⇧F5", enabled: active) { debug.stop() }
         }
@@ -286,5 +300,27 @@ private struct BreakpointRow: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: open)
         .onHover { hover = $0 }
+    }
+}
+
+/// What the program reads from the keyboard, typed before it runs.
+struct ProgramInputBox: View {
+    @Binding var text: String
+    let readsWith: String?
+    @EnvironmentObject var theme: ThemeStore
+
+    var body: some View {
+        let p = theme.palette
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Input: what the program reads with \(readsWith ?? "its input")")
+                .font(.system(size: 11)).foregroundStyle(p.dim).padding(.leading, 4)
+            TextEditor(text: $text)
+                .font(.system(size: 12, design: .monospaced))
+                .scrollContentBackground(.hidden)
+                .foregroundStyle(p.fg)
+                .padding(.horizontal, 6).padding(.vertical, 5)
+                .frame(height: 58)
+                .background(RoundedRectangle(cornerRadius: 8).fill(p.fg.opacity(0.045)))
+        }
     }
 }

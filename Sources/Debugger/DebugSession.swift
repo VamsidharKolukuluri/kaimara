@@ -17,6 +17,10 @@ public struct DebugLaunch: Sendable, Equatable {
     public var program: String
     public var arguments: [String]
     public var directory: String
+    /// A file the program reads as its standard input.
+    public var stdinPath: String?
+    /// Extra environment for the program itself (Python).
+    public var environment: [String: String] = [:]
 
     public init(engine: Engine, adapter: URL, adapterArguments: [String] = [], adapterEnvironment: [String: String] = [:],
                 program: String, arguments: [String] = [], directory: String) {
@@ -28,10 +32,19 @@ public struct DebugLaunch: Sendable, Equatable {
         let args = JSON.array(arguments.map(JSON.string))
         switch engine {
         case .lldb:
-            return ["program": .string(program), "args": args, "cwd": .string(directory), "stopOnEntry": false]
+            var launch: [String: JSON] = ["program": .string(program), "args": args, "cwd": .string(directory), "stopOnEntry": false]
+            if let stdinPath {
+                // This lldb-dap has no setting for standard input, so the launch is spelled out as an LLDB command.
+                func q(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
+                let tail = arguments.isEmpty ? "" : " -- " + arguments.map(q).joined(separator: " ")
+                launch["launchCommands"] = [.string("process launch -s -w \(q(directory)) -i \(q(stdinPath))\(tail)")]
+            }
+            return .object(launch)
         case .python(let python):
-            return ["program": .string(program), "args": args, "cwd": .string(directory), "console": "internalConsole",
-                    "justMyCode": true, "python": [.string(python)], "stopOnEntry": false, "redirectOutput": true]
+            var launch: [String: JSON] = ["program": .string(program), "args": args, "cwd": .string(directory), "console": "internalConsole",
+                                          "justMyCode": true, "python": [.string(python)], "stopOnEntry": false, "redirectOutput": true]
+            if !environment.isEmpty { launch["env"] = .object(environment.mapValues(JSON.string)) }
+            return .object(launch)
         }
     }
 }

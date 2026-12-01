@@ -202,7 +202,9 @@ final class DebugModel: ObservableObject {
                 fail("LLDB isn't on this Mac. It comes with Apple's Command Line Tools:  xcode-select --install")
                 return nil
             }
-            return DebugLaunch(engine: .lldb, adapter: adapter, program: program.path, directory: dir.path)
+            var launch = DebugLaunch(engine: .lldb, adapter: adapter, program: program.path, directory: dir.path)
+            launch.stdinPath = inputFile(for: url)
+            return launch
 
         case .python:
             note = "Finding Python…"
@@ -223,10 +225,28 @@ final class DebugModel: ObservableObject {
                     return nil
                 }
             }
-            return DebugLaunch(engine: .python(python: python.path), adapter: URL(fileURLWithPath: python.path),
-                               adapterArguments: ["-m", "debugpy.adapter"], adapterEnvironment: ["PYTHONPATH": support.path],
-                               program: realPath(url), directory: dir.path)
+            var launch = DebugLaunch(engine: .python(python: python.path), adapter: URL(fileURLWithPath: python.path),
+                                     adapterArguments: ["-m", "debugpy.adapter"], adapterEnvironment: ["PYTHONPATH": support.path],
+                                     program: realPath(url), directory: dir.path)
+            if let input = inputFile(for: url) {
+                // debugpy has no setting for standard input: a start-up module in the program's Python opens the file as stdin.
+                let site = WorkspaceModel.toolchains.appendingPathComponent("debug-stdin")
+                try? FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
+                try? "import os, sys\n_p = os.environ.get(\"CAIRN_STDIN\")\nif _p:\n    try:\n        sys.stdin = open(_p)\n    except OSError:\n        pass\n"
+                    .write(to: site.appendingPathComponent("sitecustomize.py"), atomically: true, encoding: .utf8)
+                launch.environment = ["CAIRN_STDIN": input, "PYTHONPATH": site.path]
+            }
+            return launch
         }
+    }
+
+    /// The Input box's text for `url`, written to a file the program reads as its keyboard; nil when there is none.
+    private func inputFile(for url: URL) -> String? {
+        guard let text = ws?.trace.input(for: url), !text.isEmpty else { return nil }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("cairn-debug", isDirectory: true).appendingPathComponent("stdin.txt")
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        guard (try? text.write(to: file, atomically: true, encoding: .utf8)) != nil else { return nil }
+        return file.path
     }
 
     /// The Python a terminal would use (the login shell's), else the one Cairn installed.

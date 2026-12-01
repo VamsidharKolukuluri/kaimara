@@ -36,6 +36,10 @@ final class TraceModel: ObservableObject {
     @Published var input: String = "" { didSet { if let file { inputs[file] = input }; if input != oldValue { scheduleLive() } } }
     private var inputs: [URL: String] = [:]
 
+    /// The input given for `url` (the Live debugger feeds the program the same text).
+    func input(for url: URL) -> String { url == file ? input : (inputs[url] ?? "") }
+    func setInput(_ text: String, for url: URL) { if url == file { input = text } else { inputs[url] = text } }
+
     /// The diagram's web view, made the first time a trace is shown (not at launch).
     private(set) lazy var web: TraceWeb = {
         let w = TraceWeb()
