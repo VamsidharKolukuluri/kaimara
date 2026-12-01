@@ -231,6 +231,13 @@ enum Bench {
             check("and prints their sum", await waitUntil(10) { debug.session.state == .ended } && ws.terminal.debugTab?.recentText().contains("sum 42") == true)
             debug.removeAllBreakpoints()
             ws.trace.setInput("", for: cURL)
+            // 13e. A file that cannot be read says so and the app stays responsive (it used to redraw without end).
+            let gone = URL(fileURLWithPath: "/private/var/empty/kaimara-missing/source.c")
+            ws.open(gone)
+            check("a file that is not there is explained, not opened", await waitUntil(3) { ws.documents[gone.standardizedFileURL]?.loadError != nil })
+            await wait(0.3)
+            ws.open(cURL)
+            check("and the editor carries on", await waitUntil(3) { ws.activeDocument?.url.standardizedFileURL == cURL })
             // 13d. With the Input box empty, lines are typed to the program while it runs.
             debug.startOrContinue()
             check("with no prepared input the program waits for the keyboard", await waitUntil(60) { debug.session.state == .running && debug.acceptsInput })

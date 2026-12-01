@@ -461,6 +461,8 @@ final class DebugModel: ObservableObject {
 
     private func arrived(path: String, line: Int) {
         guard let ws else { return }
+        // A stop inside a library whose source is not on this Mac: there is nothing to show, the stack still names it.
+        guard FileManager.default.isReadableFile(atPath: path) else { location = nil; syncMarks(); return }
         // An open tab for this file, however its path is spelled; else open it.
         let real = realPath(URL(fileURLWithPath: path))
         let url = ws.documents.keys.first { realPath($0) == real } ?? URL(fileURLWithPath: path).standardizedFileURL

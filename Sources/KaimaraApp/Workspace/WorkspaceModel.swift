@@ -89,10 +89,16 @@ final class Document: ObservableObject, Identifiable {
     func editor(palette: Palette, glow: Bool) -> EditorController? {
         if let controller { return controller }
         guard kind == .code || kind == .markdown else { return nil }
-        guard let data = try? Data(contentsOf: url) else { loadError = "Couldn't read this file."; return nil }
+        // Called while the view is drawn: a failure is noted once, after the pass, never again for the same reason
+        // (publishing a change from inside a view update, every time, redraws without end).
+        func fail(_ why: String) -> EditorController? {
+            if loadError != why { DispatchQueue.main.async { [weak self] in if self?.loadError != why { self?.loadError = why } } }
+            return nil
+        }
+        guard let data = try? Data(contentsOf: url) else { return fail("Couldn't read this file.") }
         if TextSearch.looksBinary(data) { kind = .binary; return nil }
         guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
-            loadError = "This file isn't UTF-8 text."; return nil
+            return fail("This file isn't UTF-8 text.")
         }
         savedText = text
         diskDate = modificationDate()
