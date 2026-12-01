@@ -8,6 +8,8 @@ final class PanelLayout: ObservableObject {
     static let sidebarRange: ClosedRange<CGFloat> = 170...520
     static let rightRange: ClosedRange<CGFloat> = 280...760
     static let splitRange: ClosedRange<CGFloat> = 0.2...0.8
+    /// The Debug panel draws a diagram, so it has its own, wider size.
+    static let debugRange: ClosedRange<CGFloat> = 320...1100
     /// The least width left to the editor when panels are open.
     static let minEditor: CGFloat = 460
 
@@ -19,6 +21,9 @@ final class PanelLayout: ObservableObject {
     }
     @Published var rightWidth: CGFloat = PanelLayout.load("layout.right", 340, rightRange) {
         didSet { if !Self.fixed { UserDefaults.standard.set(Double(rightWidth), forKey: "layout.right") } }
+    }
+    @Published var debugWidth: CGFloat = PanelLayout.load("layout.debug", 620, debugRange) {
+        didSet { if !Self.fixed { UserDefaults.standard.set(Double(debugWidth), forKey: "layout.debug") } }
     }
     /// The editor's share of a source | preview split (Markdown, LaTeX).
     @Published var splitRatio: CGFloat = PanelLayout.load("layout.split", 0.5, splitRange) {

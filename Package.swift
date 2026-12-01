@@ -9,6 +9,7 @@ import PackageDescription
 //          -> GitKit      git CLI wrapper, porcelain v2 parsing, hidden-ref checkpoints
 //     -> EditorCore  text helpers + tree-sitter highlighting
 //     -> Debugger    Debug Adapter Protocol client and session (lldb-dap, debugpy)
+//     -> Tracing     whole-run traces (Code Trace tracers: Python, C/C++ via LLDB, Java via JDI) and their viewer
 //     -> Typeset     LaTeX builds (Tectonic / latexmk / pdflatex) and error parsing
 //
 // Every library target is covered by `swift test`; the app target stays thin.
@@ -26,6 +27,7 @@ let package = Package(
         .library(name: "PDFTone", targets: ["PDFTone"]),
         .library(name: "Typeset", targets: ["Typeset"]),
         .library(name: "Debugger", targets: ["Debugger"]),
+        .library(name: "Tracing", targets: ["Tracing"]),
     ],
     dependencies: [
         // Grammars pinned to the tree-sitter ABI 14 releases that match
@@ -69,10 +71,11 @@ let package = Package(
         ),
         .target(name: "Providers"),
         .target(name: "Debugger"),
+        .target(name: "Tracing", resources: [.copy("Resources/Tracers"), .copy("Resources/viewer.html")]),
         .target(name: "Agent", dependencies: ["GitKit", "Providers"]),
         .executableTarget(
             name: "CairnApp",
-            dependencies: ["EditorCore", "GitKit", "Providers", "Agent", "Themes", "MarkdownRender", "PDFTone", "Typeset", "Debugger",
+            dependencies: ["EditorCore", "GitKit", "Providers", "Agent", "Themes", "MarkdownRender", "PDFTone", "Typeset", "Debugger", "Tracing",
                            .product(name: "SwiftTerm", package: "SwiftTerm")],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
@@ -88,6 +91,7 @@ let package = Package(
             resources: [.copy("Fixtures")]
         ),
         .testTarget(name: "DebuggerTests", dependencies: ["Debugger"]),
+        .testTarget(name: "TracingTests", dependencies: ["Tracing"]),
         .testTarget(name: "AgentTests", dependencies: ["Agent", "GitKit", "Providers"]),
     ]
 )

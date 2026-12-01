@@ -224,9 +224,9 @@ final class TerminalModel: ObservableObject {
     }
 
     /// A build step in the Debug tab, shown like a command.
-    func runForDebug(_ command: String, directory: URL) async -> CommandResult? {
+    func runForDebug(_ command: String, shown: String? = nil, directory: URL) async -> CommandResult? {
         guard let tab = debugTab else { return nil }
-        return try? await execute(command, shown: command, in: tab, root: directory, timeout: 1_800)
+        return try? await execute(command, shown: shown ?? command, in: tab, root: directory, timeout: 1_800)
     }
 
     /// Program output or a note from the debugger.

@@ -520,6 +520,19 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         refreshDebugLine()
     }
 
+    /// Scrolls so `line` is in view, leaving the caret and the focus where they are (a trace step).
+    func scrollToShow(line: Int) {
+        guard let r = lineIndex.range(ofLine: max(1, min(line, lineIndex.lineCount))) else { return }
+        var rect: NSRect?
+        enumerateSegments(NSRange(location: r.location, length: max(1, r.length))) { rect = rect?.union($0) ?? $0 }
+        guard let rect else { return }
+        let visible = textView.visibleRect
+        if rect.minY < visible.minY + 24 || rect.maxY > visible.maxY - 24 {
+            textView.scroll(NSPoint(x: 0, y: max(0, rect.midY - visible.height / 3)))
+        }
+        refreshDebugLine()
+    }
+
     // MARK: Navigation
 
     /// Moves to `line`; `select` (a range within the line) is selected and flashed.

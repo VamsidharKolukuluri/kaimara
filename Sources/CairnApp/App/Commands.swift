@@ -39,6 +39,11 @@ struct CairnCommands: Commands {
             Toggle("Autocomplete", isOn: $autocomplete)
         }
         CommandMenu("Debug") {
+            Button("Trace File") { app.workspace.map { ws in ws.debug.mode = .trace; withAnimation(Motion.panel) { ws.rightPanel = .debug }; ws.trace.start() } }
+                .keyboardShortcut("t", modifiers: [.command, .shift])
+            Button("Next Step") { app.workspace?.trace.next() }.keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+            Button("Previous Step") { app.workspace?.trace.previous() }.keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+            Divider()
             Button("Start or Continue") { app.workspace?.debug.startOrContinue() }.keyboardShortcut(Self.fn(NSF5FunctionKey), modifiers: [])
             Button("Debug File") { app.workspace?.debug.startOrContinue() }.keyboardShortcut("r", modifiers: [.command, .option])
             Button("Stop Debugging") { app.workspace?.debug.stop() }.keyboardShortcut(Self.fn(NSF5FunctionKey), modifiers: .shift)

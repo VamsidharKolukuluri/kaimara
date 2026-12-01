@@ -8,14 +8,30 @@ struct DebugPanel: View {
     @ObservedObject var ws: WorkspaceModel
     @ObservedObject var debug: DebugModel
     @ObservedObject var session: DebugSession
+    @ObservedObject var trace: TraceModel
     @EnvironmentObject var theme: ThemeStore
     @State private var expression = ""
     @State private var evaluation: String?
 
     var body: some View {
-        let p = theme.palette
         VStack(alignment: .leading, spacing: 0) {
-            PanelHeader(title: "Debug") { EmptyView() }
+            PanelHeader(title: "Debug") {
+                QuietSegments(options: [
+                    .init(DebugModel.Mode.trace, title: "Trace", help: "Record the whole run, then walk through it forwards and backwards"),
+                    .init(.live, title: "Live", help: "Run the program and pause it at breakpoints"),
+                ], selection: $debug.mode)
+            }
+            switch debug.mode {
+            case .trace: TracePanel(ws: ws, trace: trace)
+            case .live: live
+            }
+        }
+        .onChange(of: session.state) { _, _ in evaluation = nil }
+    }
+
+    private var live: some View {
+        let p = theme.palette
+        return VStack(alignment: .leading, spacing: 0) {
             controls.padding(.horizontal, 12).padding(.bottom, 8)
             status.padding(.horizontal, 16).padding(.bottom, 10)
             Rectangle().fill(p.hairline).frame(height: 1)
@@ -62,7 +78,6 @@ struct DebugPanel: View {
                 .padding(12)
             }
         }
-        .onChange(of: session.state) { _, _ in evaluation = nil }
     }
 
     private var breakpointList: [(id: String, url: URL, line: Int)] {
@@ -136,7 +151,7 @@ struct DebugPanel: View {
     }
 }
 
-private struct DebugControl: View {
+struct DebugControl: View {
     let symbol: String
     let help: String
     let enabled: Bool
@@ -178,7 +193,7 @@ private struct FrameRow: View {
                 .foregroundStyle(selected ? p.tint : p.fg.opacity(frame.path == nil ? 0.5 : 0.9)).lineLimit(1)
             Spacer(minLength: 4)
             if let path = frame.path {
-                Text("\((path as NSString).lastPathComponent):\(frame.line)").font(.system(size: 10.5)).foregroundStyle(p.dim).lineLimit(1)
+                Text(verbatim: "\((path as NSString).lastPathComponent):\(frame.line)").font(.system(size: 10.5)).foregroundStyle(p.dim).lineLimit(1)
             }
         }
         .padding(.horizontal, 8).frame(height: 22)

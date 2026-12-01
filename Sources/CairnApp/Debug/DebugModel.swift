@@ -11,6 +11,12 @@ import SwiftUI
 final class DebugModel: ObservableObject {
     struct Location: Equatable { let url: URL; let line: Int }
 
+    /// Trace records the whole run to walk through, back and forth; Live pauses a running program at breakpoints.
+    enum Mode: String { case trace, live }
+    @Published var mode: Mode = Mode(rawValue: UserDefaults.standard.string(forKey: "debug.mode") ?? "") ?? .trace {
+        didSet { UserDefaults.standard.set(mode.rawValue, forKey: "debug.mode"); syncMarks() }
+    }
+
     let session = DebugSession()
     weak var ws: WorkspaceModel?
     @Published private(set) var breakpoints: [URL: Set<Int>] = [:]
@@ -103,18 +109,29 @@ final class DebugModel: ObservableObject {
     /// listens for clicks in its ruler. Called when an editor appears.
     func attach() { syncMarks() }
 
-    private func syncMarks() {
+    func syncMarks() {
         guard let ws else { return }
+        let tracing = mode == .trace && ws.rightPanel == .debug
         for (url, doc) in ws.documents {
             guard let c = doc.controller else { continue }
             c.breakpoints = breakpoints[url] ?? []
-            c.debugLine = location?.url == url ? location?.line : nil
-            c.onToggleBreakpoint = { [weak self] line in self?.toggleBreakpoint(url, line: line) }
+            c.debugLine = location?.url == url ? location?.line : (tracing ? ws.trace.line(for: url) : nil)
+            c.onToggleBreakpoint = { [weak self] line in self?.rulerClicked(url, line: line) }
             c.onBreakpointsMoved = { [weak self] lines in
                 guard let self else { return }
                 self.breakpoints[url] = lines.isEmpty ? nil : lines
                 self.persist()
             }
+        }
+    }
+
+    /// A click beside a line: while a trace of the file is shown, it jumps to
+    /// the step where that line runs next (⇧: previously); otherwise it sets a breakpoint.
+    private func rulerClicked(_ url: URL, line: Int) {
+        if let ws, mode == .trace, ws.rightPanel == .debug, ws.trace.file == url, ws.trace.phase == .loaded, !ws.trace.stale {
+            ws.trace.jump(toLine: line, backwards: NSEvent.modifierFlags.contains(.shift))
+        } else {
+            toggleBreakpoint(url, line: line)
         }
     }
 
@@ -137,6 +154,7 @@ final class DebugModel: ObservableObject {
         file = url
         note = nil; noteIsProblem = false
         preparing = true
+        mode = .live
         withAnimation(Motion.panel) { ws.rightPanel = .debug }
         let tab = ws.terminal.beginDebugLog(title: url.lastPathComponent)
         tab.running = true
@@ -174,7 +192,7 @@ final class DebugModel: ObservableObject {
             let program = out.appendingPathComponent(url.deletingPathExtension().lastPathComponent)
             // Rust installed with rustup lives in ~/.cargo/bin, which a GUI app's PATH lacks.
             let command = "PATH=\"$HOME/.cargo/bin:$PATH\" \(compiler) \(RunRecipe.quote(realPath(url))) -o \(RunRecipe.quote(program.path))"
-            let result = await ws.terminal.runForDebug(command, directory: dir)
+            let result = await ws.terminal.runForDebug(command, shown: "\(compiler) \(url.lastPathComponent)", directory: dir)
             guard !Task.isCancelled else { return nil }
             guard let result, result.status == 0 else {
                 fail(result?.status == 127 ? "The compiler for this language isn't installed. Run the file once (⌘R) and Cairn offers to install it." : "The build failed; the errors are in the Debug tab below.")
@@ -197,7 +215,7 @@ final class DebugModel: ObservableObject {
                 note = "Getting Python's debugger (debugpy), once…"
                 try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
                 let install = "\(RunRecipe.quote(python.path)) -m pip install --quiet --disable-pip-version-check --target \(RunRecipe.quote(support.path)) debugpy"
-                let result = await ws.terminal.runForDebug(install, directory: dir)
+                let result = await ws.terminal.runForDebug(install, shown: "pip install debugpy  (into Cairn's own folder)", directory: dir)
                 guard !Task.isCancelled else { return nil }
                 guard let result, result.status == 0 else {
                     try? FileManager.default.removeItem(at: support)
@@ -212,7 +230,7 @@ final class DebugModel: ObservableObject {
     }
 
     /// The Python a terminal would use (the login shell's), else the one Cairn installed.
-    private static func findPython() async -> (path: String, version: String)? {
+    static func findPython() async -> (path: String, version: String)? {
         let tools = WorkspaceModel.toolchains.path
         let probe = "import sys; print('CAIRN-PY|%s|%d.%d' % (sys.executable, sys.version_info[0], sys.version_info[1]))"
         let shell = ProcessInfo.processInfo.environment["SHELL"]

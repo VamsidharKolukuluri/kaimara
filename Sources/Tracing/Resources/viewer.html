@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trace</title>
+<!-- The memory diagram of Cairn's Trace mode. Derived from the Code Trace viewer (same author):
+     its styles, box and arrow rendering and Inspect explanations, without its own code panel,
+     controls and lessons: Cairn's editor shows the code and its Debug panel drives the steps. -->
+<style>
+:root {
+  --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e3e1dc;
+  --accent: #2f6fde; --accent-soft: #e4edfc; --hl: #fff1b8; --hl-ink: #6b4e00;
+  --good: #1f8a4c; --good-soft: #dcf3e5; --bad: #c43d3d; --bad-soft: #fbe3e3;
+  --frame: #f3f1ec; --heap: #f0f4fb; --arrow: #2f6fde; --ref: #9a4fd6;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #161618; --panel: #1f1f22; --ink: #ececef; --muted: #9a9aa2; --line: #333338;
+    --accent: #6f9cff; --accent-soft: #23304a; --hl: #4a3d10; --hl-ink: #ffe08a;
+    --good: #5fd08f; --good-soft: #17342a; --bad: #ff7b7b; --bad-soft: #3d1f1f;
+    --frame: #26262a; --heap: #1d2433; --arrow: #6f9cff; --ref: #c48cff;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #161618; --panel: #1f1f22; --ink: #ececef; --muted: #9a9aa2; --line: #333338;
+  --accent: #6f9cff; --accent-soft: #23304a; --hl: #4a3d10; --hl-ink: #ffe08a;
+  --good: #5fd08f; --good-soft: #17342a; --bad: #ff7b7b; --bad-soft: #3d1f1f;
+  --frame: #26262a; --heap: #1d2433; --arrow: #6f9cff; --ref: #c48cff;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 15px; }
+header { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+header h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 650; }
+select, button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+button:disabled { opacity: .4; cursor: default; }
+.controls { display: flex; gap: 8px; align-items: center; margin-left: auto; flex-wrap: wrap; }
+#counter { font-family: var(--mono); color: var(--muted); min-width: 70px; text-align: center; }
+input[type=range] { width: 160px; }
+main { display: grid; grid-template-columns: minmax(300px, 500px) 1fr; gap: 16px; padding: 16px; }
+@media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  main > *, .left > * { min-width: 0; }                 /* let long code lines scroll inside their box, not widen the page */
+  #lesson { max-width: 100%; min-width: 0; flex: 1 1 200px; }
+  .pcost span { white-space: normal; overflow-wrap: anywhere; }
+  #out { overflow-x: auto; }
+  #mem, .mem { overflow-x: auto; }
+  header { position: sticky; top: 0; z-index: 30; padding: 8px 12px; gap: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  header h1 { font-size: 15px; margin: 0; }
+  header .controls { margin-left: 0; width: 100%; flex-wrap: nowrap; gap: 6px; }
+  header .controls button { padding-left: 10px; padding-right: 10px; }
+  #first, header .btxt { display: none; }
+  #slider { flex: 1 1 40px; min-width: 40px; } }  /* Prev/Next stay reachable while you look at memory */
+@media (pointer: coarse) { .hint .keys { display: none; } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+.left { display: flex; flex-direction: column; gap: 16px; }
+#stdin { width: 100%; font-family: var(--mono); font-size: 13px; line-height: 1.55; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; resize: vertical; tab-size: 4; }
+.lbl { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+.row { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+#status { font-size: 13px; color: var(--muted); }
+#status.err { color: var(--bad); }
+#errbox { margin: 10px 0 0; padding: 8px 10px; background: var(--bad-soft); color: var(--bad); border-radius: 8px; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; max-height: 260px; overflow: auto; }
+.h2row { display: flex; justify-content: space-between; align-items: center; }
+.h2row button { font-size: 12px; padding: 3px 10px; text-transform: none; letter-spacing: 0; }
+#pcard .plevel { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+#pcard .ptitle { font-size: 17px; color: var(--ink); text-transform: none; letter-spacing: 0; margin: 2px 0 4px; font-weight: 650; }
+#pcard .ptask { font-size: 14px; color: var(--muted); margin-bottom: 10px; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.tabs button { font-size: 13px; padding: 5px 10px; }
+.tabs button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.pcost { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.pcost span { font-family: var(--mono); font-size: 12.5px; background: var(--accent-soft); color: var(--accent); border-radius: 6px; padding: 2px 8px; }
+.pidea { font-size: 14px; line-height: 1.55; }
+.pidea .why { margin-top: 8px; color: var(--muted); }
+.pidea .wh { margin: 12px 0 6px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.pidea .bar { grid-template-columns: 150px 1fr; }
+.pidea code, .plevel code { font-family: var(--mono); font-size: 12.5px; background: var(--frame); padding: 1px 4px; border-radius: 4px; }
+.pclue { margin-top: 10px; padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 6px; font-size: 13px; }
+.pturn { margin-top: 8px; padding: 8px 10px; border-left: 3px solid var(--good); background: var(--good-soft); border-radius: 6px; font-size: 13px; }
+.cell small.lt { color: var(--accent); }
+#guide { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; }
+#guide[hidden] { display: none; }
+#fb { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 60; display: flex; align-items: center; justify-content: center; padding: 16px; }
+#fb[hidden], #fbBtn[hidden] { display: none; }
+#fb .gbox { width: min(520px, 100%); font-size: 14.5px; }
+#fb label { display: block; margin: 10px 0 4px; font-weight: 600; font-size: 13px; }
+#fb textarea, #fb input[type=email], #fb select { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
+#fb textarea { min-height: 110px; resize: vertical; }
+#fb .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+#fb .small { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+#fb .hp { position: absolute; left: -9999px; }
+#guide .gbox { max-width: 620px; font-size: 15px; line-height: 1.6; }
+#guide ol { padding-left: 20px; margin: 0 0 6px; }
+#guide li { margin-bottom: 6px; }
+kbd { font-family: var(--mono); font-size: 12px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--frame); }
+.hlx { background: var(--hl); color: var(--hl-ink); padding: 0 4px; border-radius: 3px; }
+#icard { position: fixed; right: 16px; bottom: 16px; width: min(760px, calc(100vw - 560px)); max-height: 40vh; overflow-y: auto; z-index: 20; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+#icard.collapsed { max-height: 46px; overflow: hidden; }
+/* Netlify's free-tier badge (an iframe, ~64 px tall, bottom-right) must not cover the Inspect dock */
+body:has(#nl-badge-frame) #icard { bottom: 88px; max-height: calc(40vh - 72px); }
+#icard.collapsed #insp { display: none; }
+main > .card:last-child { padding-bottom: 42vh; }
+@media (max-width: 860px) { body:has(#nl-badge-frame) { padding-bottom: 80px; } #icard { position: static; width: auto; max-height: none; margin: 0 16px 16px; box-shadow: none; } main > .card:last-child { padding-bottom: 12px; } }
+#insp { font-size: 14px; line-height: 1.55; }
+#insp .ihead { font-family: var(--mono); font-size: 13.5px; margin-bottom: 6px; }
+#insp .facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 13px; margin: 6px 0 10px; }
+#insp .facts span:nth-child(odd) { color: var(--muted); }
+#insp code { font-family: var(--mono); font-size: 12.5px; background: var(--frame); padding: 1px 4px; border-radius: 4px; }
+#insp h4 { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+#insp .warn { margin-top: 8px; padding: 6px 9px; border-left: 3px solid var(--bad); background: var(--bad-soft); border-radius: 6px; font-size: 13px; }
+#insp .tip { margin-top: 8px; padding: 6px 9px; border-left: 3px solid var(--good); background: var(--good-soft); border-radius: 6px; font-size: 13px; }
+.bars { display: flex; flex-direction: column; gap: 4px; }
+.bar { display: grid; grid-template-columns: 170px 1fr; gap: 8px; align-items: center; font-size: 12.5px; }
+.bar .bl { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar .bt { height: 16px; border-radius: 4px; background: var(--accent-soft); border: 1px solid var(--accent); position: relative; min-width: 4px; }
+.bar .bt.heap { background: var(--heap); border-color: var(--arrow); border-style: dashed; }
+.bar .bt.alt { background: var(--bad-soft); border-color: var(--bad); }
+.bar .bt b { position: absolute; left: calc(100% + 6px); top: -1px; font-weight: 600; white-space: nowrap; font-size: 12px; }
+.layout { display: flex; height: 26px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); font-family: var(--mono); font-size: 11px; }
+.layout div { display: flex; align-items: center; justify-content: center; border-right: 1px solid var(--line); background: var(--accent-soft); white-space: nowrap; overflow: hidden; }
+.layout div.pad { background: repeating-linear-gradient(45deg, var(--frame), var(--frame) 4px, var(--panel) 4px, var(--panel) 8px); color: var(--muted); }
+.var.sel, .hobj.sel, .frame.sel { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.var, .hobj, .frame { cursor: pointer; }
+.addr { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-left: 6px; }
+.cell.more { color: var(--muted); font-style: italic; }
+.edwrap { position: relative; max-height: 62vh; overflow: auto; }
+.edwrap.live { min-height: 320px; max-height: 70vh; }
+.edwrap pre.code { max-height: none; overflow: visible; tab-size: 4; font-variant-ligatures: none; }
+#src { display: none; }
+.edwrap.live #src { display: block; position: absolute; margin: 0; padding: 0; border: 0; border-radius: 0; outline: none; resize: none; overflow: hidden; white-space: pre;
+  background: transparent; color: transparent; -webkit-text-fill-color: transparent; caret-color: var(--ink); font-family: var(--mono); font-size: 13.5px; line-height: 1.65; tab-size: 4; font-variant-ligatures: none; min-height: 0; }
+.edwrap.live #src::selection { background: rgba(47, 111, 222, .28); }
+.edwrap.live .cl { cursor: default; }
+.edwrap.live .cl.now { font-weight: inherit; }
+.edwrap.live .cl .cnt, .edwrap.live .cl .n { cursor: pointer; }
+pre.code.stale .cl.now, pre.code.stale .cl.ran .n, pre.code.stale .cnt { opacity: .45; }
+.cl.errline { text-decoration: underline wavy var(--bad); text-underline-offset: 4px; }
+.cl.errline .n { color: var(--bad); font-weight: 700; opacity: 1; }
+.livebox { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); cursor: pointer; }
+pre.code { margin: 0; font-family: var(--mono); font-size: 13.5px; line-height: 1.65; overflow-x: auto; }
+.cl { display: block; padding: 0 8px; border-radius: 6px; white-space: pre; }
+.cl .n { display: inline-block; width: 2.6em; color: var(--muted); user-select: none; }
+.cl.now { background: var(--hl); color: var(--hl-ink); font-weight: 600; }
+.tk-c { color: var(--muted); font-style: italic; }
+.tk-s { color: #c2753a; }
+.tk-n { color: #8a63d2; }
+.tk-k { color: var(--accent); font-weight: 600; }
+.tk-t { color: #2a9d8f; }
+.tk-p { color: #b05c9e; }
+.cl.now .tk-c, .cl.now .tk-s, .cl.now .tk-n, .cl.now .tk-k, .cl.now .tk-t, .cl.now .tk-p { color: inherit; }
+.cl { cursor: pointer; position: relative; }
+.cl:hover { background: var(--frame); }
+.cl.ran .n { color: var(--accent); }
+.cnt { display: inline-block; width: 2.9em; text-align: right; padding-right: .5em; font-size: 10px; color: var(--muted); user-select: none; }
+.cl.now .cnt { color: inherit; font-weight: 700; }
+.cl.never .n { opacity: .45; }
+.cl.now.crash { background: var(--bad-soft); color: var(--bad); }
+.cl.now.crash .n::before { content: "💥"; }
+#note.crash { border-left: 3px solid var(--bad); padding-left: 10px; }
+.cl.now .n::before { content: "▶"; color: var(--hl-ink); font-size: 8px; margin-right: 2px; vertical-align: 1px; }
+#note { font-size: 15.5px; line-height: 1.55; }
+#note b { color: var(--accent); }
+#note code, .idea code { font-family: var(--mono); font-size: 13.5px; background: var(--frame); padding: 1px 5px; border-radius: 4px; }
+.idea { margin-top: 10px; padding: 8px 10px; border-left: 3px solid var(--good); background: var(--good-soft); border-radius: 6px; font-size: 14px; }
+#out { font-family: var(--mono); font-size: 14px; background: #111; color: #e8e8e8; border-radius: 8px; padding: 8px 10px; min-height: 36px; white-space: pre; }
+.mem { position: relative; display: grid; grid-template-columns: minmax(240px, 1fr) minmax(240px, 1fr); gap: 64px; align-items: start; }
+@media (max-width: 600px) { .mem { grid-template-columns: 1fr; gap: 20px; } }
+.col h3 { margin: 0 0 4px; font-size: 14px; }
+.col .sub { color: var(--muted); font-size: 12.5px; margin-bottom: 10px; }
+.frame { background: var(--frame); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-bottom: 10px; animation: pop .25s ease; }
+.frame.ghost { opacity: .5; border-style: dashed; border-color: var(--bad); }
+.frame.ghost .fname span { color: var(--bad); font-weight: 600; }
+.frame.ghost .box, .frame.ghost .fields { text-decoration: line-through; }
+.frame.top { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.frame .fname { font-family: var(--mono); font-size: 13px; font-weight: 650; margin-bottom: 6px; display: flex; align-items: baseline; gap: 4px; }
+.frame .fname span { color: var(--muted); font-weight: 400; font-size: 11.5px; margin-left: auto; }
+.var { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 5px 0; }
+.var .vn { font-family: var(--mono); font-size: 13px; }
+.tag { font-family: var(--sans); font-size: 10px; text-transform: uppercase; letter-spacing: .05em; border-radius: 4px; padding: 1px 5px; margin-right: 6px; vertical-align: 1px; }
+.tag.param { background: var(--accent-soft); color: var(--accent); }
+.tag.local { background: var(--frame); color: var(--muted); border: 1px solid var(--line); }
+.vnote { font-size: 11.5px; color: var(--muted); }
+.vnote b { color: var(--ink); }
+.ret { margin-top: 6px; font-family: var(--mono); font-size: 12.5px; color: var(--good); font-weight: 700; }
+.var .vn i { color: var(--muted); font-style: normal; font-size: 11.5px; }
+.box { font-family: var(--mono); font-size: 13.5px; border: 1.5px solid var(--line); background: var(--panel); border-radius: 6px; padding: 3px 8px; min-width: 44px; justify-self: start; transition: background .3s; }
+.box.ref { border-style: dashed; border-color: var(--ref); color: var(--ref); }
+.box.hl, .cell.hl, .item.hl { background: var(--hl); color: var(--hl-ink); border-color: var(--hl-ink); }
+.fields { display: grid; grid-template-columns: auto auto auto; gap: 3px 8px; justify-self: start; border: 1.5px solid var(--line); background: var(--panel); border-radius: 6px; padding: 4px 8px; font-family: var(--mono); font-size: 12.5px; }
+.fields .k { color: var(--muted); }
+.fields .fb { color: var(--muted); font-size: 10.5px; text-align: right; }
+.sz { font-family: var(--sans); font-size: 10.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; margin-left: 8px; vertical-align: 1px; }
+.ftot { font-style: normal; font-weight: 400; font-size: 11px; color: var(--muted); margin-left: 10px; margin-right: auto; }
+.hbytes { font-family: var(--mono); font-size: 11px; color: var(--muted); margin: -3px 0 6px; }
+.ptr { color: var(--arrow); font-weight: 700; }
+.ptr.bad { color: var(--bad); }
+.own { color: var(--good); font-weight: 700; font-size: 10.5px; }
+.hobj.freed.keep { border-color: var(--bad); }
+.hobj.leaked { border: 2px dashed #e08a1e; background: repeating-linear-gradient(135deg, var(--heap), var(--heap) 10px, rgba(224,138,30,.08) 10px, rgba(224,138,30,.08) 20px); }
+.hobj.unreachable { opacity: .55; border-style: dashed; }
+.hobj.unreachable .htitle { color: var(--muted); font-style: italic; }
+.hobj.leaked .htitle { color: #e08a1e; font-weight: 700; }
+.hobj { background: var(--heap); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-bottom: 14px; animation: pop .25s ease; }
+.hobj.freed { opacity: .45; border-style: dashed; }
+.hobj.freed .htitle::after { content: "  FREED"; color: var(--bad); font-weight: 700; }
+.hobj { margin-top: 0; }
+.hobj.node { display: inline-block; min-width: 180px; margin-right: 28px; vertical-align: top; }
+#heap { padding-right: 34px; }
+.hobj + .hobj { margin-top: 40px; }
+.htitle { font-family: var(--mono); font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
+.cells { display: flex; flex-wrap: wrap; gap: 0; }
+.cell { font-family: var(--mono); font-size: 13.5px; border: 1.5px solid var(--line); background: var(--panel); padding: 4px 10px; min-width: 40px; text-align: center; margin-right: -1.5px; position: relative; }
+.cells.inl .cell { padding: 2px 6px; min-width: 30px; font-size: 12.5px; margin-bottom: 2px; }
+.cell.unused { color: var(--muted); border-style: dashed; }
+.cell small.ca { color: var(--accent); opacity: .85; font-size: 10px; }
+.cell small { display: block; font-size: 10.5px; color: var(--muted); }
+.bucket { display: grid; grid-template-columns: 74px 1fr; align-items: center; gap: 8px; padding: 3px 4px; border-radius: 6px; }
+.bucket .bl { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.bucket.hl { background: var(--accent-soft); }
+.bucket.hl .bl { color: var(--accent); font-weight: 700; }
+.items { display: flex; gap: 6px; flex-wrap: wrap; min-height: 26px; align-items: center; }
+.items .empty { color: var(--muted); font-size: 12px; font-style: italic; }
+.item { font-family: var(--mono); font-size: 13px; border: 1.5px solid var(--line); background: var(--panel); border-radius: 6px; padding: 2px 8px; }
+.item.match { background: var(--good-soft); border-color: var(--good); color: var(--good); font-weight: 700; }
+.item.miss { background: var(--bad-soft); border-color: var(--bad); color: var(--bad); text-decoration: line-through; }
+.calc { font-family: var(--mono); font-size: 12.5px; color: var(--accent); margin-bottom: 6px; }
+svg#arrows { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; color: var(--muted); font-size: 12.5px; margin-top: 8px; }
+.legend b { font-weight: 700; }
+.hint { color: var(--muted); font-size: 12.5px; }
+@keyframes pop { from { transform: scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
+/* ---- embedded in Cairn's Debug panel ---- */
+html, body { background: transparent; }
+body { font-size: 13.5px; -webkit-user-select: none; cursor: default; }
+main { display: flex; flex-direction: column; gap: 12px; padding: 12px 14px 16px; }
+.card { border-radius: 10px; }
+#icard { position: static; width: auto; max-height: none; margin: 0; box-shadow: none; }
+main > .card:last-child { padding-bottom: 12px; }
+#note, #out, #insp { -webkit-user-select: text; cursor: auto; }
+#out:empty::before { content: "nothing printed yet"; color: var(--muted); font-family: var(--sans); }
+.mem { grid-template-columns: minmax(200px, 1fr) minmax(200px, 1fr); gap: 56px; padding-right: 40px; /* room for heap-to-heap arrows, which loop round the right */ }
+@media (max-width: 520px) { .mem { grid-template-columns: 1fr; gap: 20px; } }
+#empty { color: var(--muted); padding: 28px 8px; text-align: center; line-height: 1.5; }
+/* Calm stepping: the diagram is redrawn at every step, so nothing "pops" again each time.
+   Only what changed settles in, and the arrows fade to their new places. */
+.frame, .hobj { animation: none; }
+@keyframes settle { from { box-shadow: 0 0 0 4px var(--hl); } to { box-shadow: 0 0 0 0 transparent; } }
+.box.hl, .cell.hl, .item.hl { animation: settle .55s ease-out; }
+@keyframes arrive { from { opacity: 0; } to { opacity: 1; } }
+svg#arrows path.a { animation: arrive .22s ease-out; }
+#note { animation: arrive .18s ease-out; line-height: 1.5; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+.frame .fname { flex-wrap: wrap; row-gap: 2px; }
+.frame .fname span, .ftot { white-space: nowrap; }
+#out { background: var(--frame); color: var(--ink); font-size: 13px; border: 1px solid var(--line); }
+.legend { font-size: 11.5px; gap: 6px 14px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<main id="main" hidden>
+  <div class="card"><h2>What's happening</h2><div id="note"></div></div>
+  <div class="card">
+    <div class="mem" id="mem">
+      <div class="col"><h3>Stack</h3><div class="sub">One frame per running function. Newest on top. A frame disappears when its function returns.</div><div id="stack"></div></div>
+      <div class="col"><h3>Heap</h3><div class="sub">Memory asked for at runtime. Lives until its owner frees it.</div><div id="heap"></div></div>
+      <svg id="arrows"><defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--arrow)"/></marker>
+        <marker id="ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--bad)"/></marker>
+        <marker id="aho" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--good)"/></marker>
+        <marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--ref)"/></marker>
+      </defs></svg>
+    </div>
+    <div class="legend"><span><b style="color:var(--arrow)">→</b> pointer (holds an address)</span><span><b style="color:var(--ref)">⇢</b> reference (another name for the same box)</span><span><b style="color:var(--good)">➜</b> owns (unique_ptr / shared_ptr: deletes it automatically)</span><span><b style="background:var(--hl);color:var(--hl-ink);padding:0 4px;border-radius:3px">yellow</b> changed in this step</span><span><span class="sz" style="margin:0">8 B</span> bytes on the stack (measured on a 64-bit Mac)</span></div>
+  </div>
+  <div class="card"><h2>Output</h2><div id="out"></div></div>
+  <div class="card" id="icard"><h2 class="h2row"><span>Inspect <span class="hint" style="text-transform:none;letter-spacing:0">· click any box in the diagram</span></span><span><button id="ifollow" hidden>Follow changes</button> <button id="icollapse" title="Hide or show (I)">▾</button></span></h2><div id="insp"></div></div>
+</main>
+<div id="empty"></div>
+<script>
+const post = m => { try { window.webkit.messageHandlers.cairn.postMessage(m); } catch (_) {} };
+window.onerror = (msg, src, line) => { post({ type: "error", message: String(msg) + " (line " + line + ")" }); };
+const $ = id => document.getElementById(id);
+let L = 0, S = 0;
+const esc = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+
+// Bytes on the stack, measured on this Mac (arm64, libc++) with 02-patterns/lessons/sizes.cpp
+const SIZES = { "char": 1, "bool": 1, "int": 4, "long long": 8, "double": 8, "size_t": 8, "int*": 8, "int&": 8,
+  "vector<int>": 24, "const vector<int>&": 8, "unordered_set<int>": 40, "string": 24 };
+const pv = o => (o.pval ? `<span title="the address stored in this pointer: ${o.pval}">● …${o.pval.slice(-3)}</span>` : "● address")
+  + (o.owner === "unique" ? ` <small class="own">owns</small>` : o.owner === "shared" ? ` <small class="own">shares${o.strong ? ` (count ${o.strong})` : ""}</small>` : "");
+const bytesOf = v => v.bytes ?? SIZES[v.type] ?? (v.type && v.type.endsWith("&") ? 8 : v.type && v.type.endsWith("*") ? 8 : undefined);
+function renderVar(v) {
+  let box;
+  if (v.refHeap) box = `<div class="box ref${v.hl ? " hl" : ""}" data-id="${v.id || ""}"><span data-ptr="${v.ptr}" data-kind="ref">alias of a heap element</span>${v.peek ? ` = ${esc(v.peek)}` : ""}</div>`;
+  else if (v.ref) box = `<div class="box ref${v.hl ? " hl" : ""}" data-ref="${v.ref}" data-id="${v.id || ""}">alias of <b>${esc(v.refName)}</b>${v.peek ? ` = ${esc(v.peek)}` : ""}</div>`;
+  else if (v.fields) box = `<div class="fields${v.hl ? " hl" : ""}" data-id="${v.id || ""}">` + v.fields.map(f =>
+      `<span class="k">${esc(f.k)}</span>` + (f.b ? `<span class="fb">${f.b} B</span>` : `<span></span>`) + (f.ptr ? `<span class="ptr${f.bad ? " bad" : ""}${f.hl ? " box hl" : ""}" data-ptr="${f.ptr}"${f.bad ? ' data-bad="1"' : f.owner ? ' data-kind="own"' : ""}>${pv(f)}</span>` : `<span class="${f.hl ? "box hl" : ""}">${esc(f.v)}</span>`)).join("") + `</div>`;
+  else if (v.cells) box = `<div class="cells inl" data-id="${v.id || ""}">` + v.cells.map((c, i) => `<div class="cell${(v.hlCells || []).includes(i) ? " hl" : ""}">${esc(c)}<small>[${i}]</small>${v.cells.length === 26 ? `<small class="lt">'${String.fromCharCode(97 + i)}'</small>` : ""}</div>`).join("") + (v.more ? `<div class="cell more">+${v.more}</div>` : "") + `</div>`;
+  else if (v.ptr) box = `<div class="box${v.hl ? " hl" : ""}" data-id="${v.id || ""}"><span class="ptr${v.bad ? " bad" : ""}" data-ptr="${v.ptr}"${v.bad ? ' data-bad="1"' : v.owner ? ' data-kind="own"' : ""}>${pv(v)}</span></div>`;
+  else box = `<div class="box${v.hl ? " hl" : ""}" data-id="${v.id || ""}">${v.val === undefined ? "?" : esc(v.val)}</div>`;
+  const tag = v.role ? `<span class="tag ${v.role}">${v.role === "param" ? "parameter" : "local"}</span>` : "";
+  const note = v.note ? `<div class="vnote">${v.note}</div>` : "";
+  const nb = bytesOf(v), size = nb ? `<span class="sz" title="bytes this variable takes in the stack frame">${nb} B</span>` : "";
+  const addr = v.addr ? `<span class="addr" title="where this variable lives in memory (real address)">@${esc(v.addr)}</span>` : "";
+  return `<div class="var" data-vid="${esc(v.id || "")}"><div class="vn">${tag}<i>${esc(v.type)}</i> ${esc(v.name)}${size}${addr}</div>${box}${note}</div>`;
+}
+function renderHeap(h) {
+  let body = "";
+  if (h.kind === "array") body = `<div class="cells">` + (h.cells.length ? "" : `<div class="cell more">empty</div>`) + h.cells.map((c, i) => `<div class="cell${(h.hl || []).includes(i) ? " hl" : ""}${c === "" ? " unused" : ""}" data-id="${h.id}:${i}">${esc(c)}<small>[${i}]</small>${h.addrs && h.addrs[i] ? `<small class="ca" title="address of this element: ${h.addrs[i]}">…${h.addrs[i].slice(h.contiguous ? -3 : -5)}</small>` : ""}</div>`).join("") + (h.more ? `<div class="cell more">+${h.more} more</div>` : "") + `</div>`;
+  if (h.kind === "buckets") {
+    body = (h.calc ? `<div class="calc">${h.calc}</div>` : "") + h.buckets.map((b, i) => {
+      const marks = (h.hlItems && h.hlBucket === i) ? h.hlItems : {};
+      return `<div class="bucket${h.hlBucket === i ? " hl" : ""}"><div class="bl">drawer ${i}</div><div class="items">` +
+        (b.length ? b.map((x, j) => `<span class="item ${marks[j] || ""}">${esc(x)}</span>`).join("") : `<span class="empty">empty</span>`) + `</div></div>`;
+    }).join("");
+  }
+  if (h.kind === "node") {
+    const f = `<div class="fields${h.hl === true ? " hl" : ""}">` + h.fields.map(x => `<span class="k">${esc(x.k)}</span>` + (x.b ? `<span class="fb">${x.b} B</span>` : `<span></span>`) +
+      (x.ptr ? `<span class="ptr${x.bad ? " bad" : ""}${x.hl ? " box hl" : ""}" data-ptr="${x.ptr}"${x.bad ? ' data-bad="1"' : x.owner ? ' data-kind="own"' : ""} title="${x.bad ? "dangling: this address was freed" : ""}">${pv(x)}</span>` : `<span class="${x.hl ? "box hl" : ""}">${esc(x.v)}</span>`)).join("") + `</div>`;
+    return `<div class="hobj node${h.freed ? " freed" : ""}${h.leaked ? " leaked" : ""}${h.unreachable ? " unreachable" : ""}" data-id="${h.id}"><div class="htitle">${esc(h.title)}</div><div class="hbytes">${h.nbytes} B @${esc(h.addr)}${h.owners ? ` · <b class="own">${h.owners} shared_ptr${h.owners > 1 ? "s" : ""} share it</b>` : ""}</div>${f}</div>`;
+  }
+  let bytes = "";
+  if (h.kind === "array" && h.elem !== 0) { const e = h.elem || 4, n = h.cells.length + (h.more || 0); bytes = `${n} slot${n > 1 ? "s" : ""} × ${e} B = ${n * e} B${h.addr ? `  @${h.addr}` : ""}${h.addrs ? ` · side by side: each address is +${e} B from the previous` : ""}`; }
+  if (h.kind === "array" && h.elem === 0 && h.addrs) bytes = "each item is a separate heap node: addresses are scattered, not side by side";
+  if (h.kind === "buckets") bytes = `${h.buckets.length} drawers × 8 B = ${h.buckets.length * 8} B, plus one ~24 B node per stored value`;
+  return `<div class="hobj${h.freed ? " freed" : ""}${h.keep ? " keep" : ""}" data-id="${h.id}"><div class="htitle">${esc(h.title)}</div>${bytes ? `<div class="hbytes">${bytes}</div>` : ""}${body}${h.sub ? `<div class="vnote" style="margin-top:6px">${h.sub}</div>` : ""}</div>`;
+}
+function drawArrows() {
+  const svg = $("arrows"), mem = $("mem").getBoundingClientRect();
+  svg.querySelectorAll("path.a").forEach(p => p.remove());
+  const add = (d, kind) => { const ref = kind === "ref", bad = kind === "bad", own = kind === "own";
+    const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", d); p.setAttribute("class", "a");
+    p.setAttribute("fill", "none"); p.setAttribute("stroke", ref ? "var(--ref)" : bad ? "var(--bad)" : own ? "var(--good)" : "var(--arrow)"); p.setAttribute("stroke-width", own ? "3" : "2");
+    if (ref || bad) p.setAttribute("stroke-dasharray", "5 4"); p.setAttribute("marker-end", ref ? "url(#ahr)" : bad ? "url(#ahb)" : own ? "url(#aho)" : "url(#ah)"); svg.appendChild(p); };
+  document.querySelectorAll("[data-ptr]").forEach(src => {
+    const inHeap = document.querySelector(`#heap [data-id="${src.dataset.ptr}"]`);
+    const dst = inHeap || document.querySelector(`#stack [data-id="${src.dataset.ptr}"]`); if (!dst) return;
+    const a = src.getBoundingClientRect(), b = dst.getBoundingClientRect(), kind = src.dataset.bad ? "bad" : src.dataset.kind || "";
+    const x1 = a.right - mem.left + 4, y1 = a.top + a.height / 2 - mem.top;
+    if (inHeap && src.closest("#heap")) { // heap -> heap (next / left / right): loop around the right side
+      const hb = $("heap").getBoundingClientRect(), x2 = b.right - mem.left + 2, y2 = b.top + 16 - mem.top;
+      const bulge = hb.right - mem.left + 14 + Math.min(40, Math.abs(y2 - y1) / 6);
+      add(`M${x1},${y1} C${bulge},${y1} ${bulge},${y2} ${x2 + 4},${y2}`, kind);
+    } else if (!inHeap) { // pointer to another stack variable: curve on the right side
+      const x2 = b.right - mem.left + 2, y2 = b.top + b.height / 2 - mem.top, bulge = Math.max(x1, x2) + 40;
+      add(`M${x1},${y1} C${bulge},${y1} ${bulge},${y2} ${x2 + 4},${y2}`, kind);
+    } else if (dst.classList.contains("cell")) { // point down into one element
+      const x2 = b.left + b.width / 2 - mem.left, y2 = b.top - mem.top - 1;
+      add(`M${x1},${y1} C${x1 + 60},${y1} ${x2},${y2 - 70} ${x2},${y2}`, kind);
+    } else {
+      const x2 = b.left - mem.left - 2, y2 = b.top + 18 - mem.top, dx = Math.max(40, (x2 - x1) / 2);
+      add(`M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`, kind);
+    }
+  });
+  document.querySelectorAll("[data-ref]").forEach(src => {
+    const dst = document.querySelector(`#stack [data-id="${src.dataset.ref}"]`); if (!dst) return;
+    const a = src.getBoundingClientRect(), b = dst.getBoundingClientRect();
+    const x1 = a.right - mem.left + 2, y1 = a.top + a.height / 2 - mem.top, x2 = b.right - mem.left + 2, y2 = b.top + b.height / 2 - mem.top;
+    const bulge = Math.max(x1, x2) + 34;
+    add(`M${x1},${y1} C${bulge},${y1} ${bulge},${y2} ${x2 + 4},${y2}`, "ref");
+  });
+}
+let PIN = null; // {kind: "var"|"heap"|"frame", id}
+const nf = n => Number(n).toLocaleString("en-US");
+const RANGES = {
+  "bool": [1, "<code>true</code> or <code>false</code>. It needs 1 bit, but 1 byte is the smallest piece of memory that has its own address."],
+  "char": [1, "one byte: a small number from −128 to 127. Letters are stored as their code: <code>'a'</code> is 97, <code>'A'</code> is 65, <code>'0'</code> is 48. That's why <code>c - 'a'</code> gives 0 for 'a', 1 for 'b', …"],
+  "int": [4, "−2,147,483,648 to 2,147,483,647 (about ±2.1 billion). Going past that <b>overflows</b>: undefined behaviour for signed ints, usually wrapping to a huge negative number."],
+  "unsigned int": [4, "No sign: 0 to 4,294,967,295. Below 0 wraps around to 4 billion."],
+  "long long": [8, "About ±9.2 × 10¹⁸. Use it for sums, products and counts that can pass 2 billion."],
+  "long": [8, "On this Mac 64 bits (but only 32 on Windows), so prefer <code>long long</code> when you need 64 bits."],
+  "size_t": [8, "Unsigned: the type of <code>.size()</code>. <code>v.size() - 1</code> on an empty vector wraps to 18 quintillion: cast to <code>int</code> first."],
+  "unsigned long": [8, "Unsigned (the same as <code>size_t</code> here)."],
+  "double": [8, "Floating point: about 15–16 significant digits. Not exact: 0.1 + 0.2 is 0.30000000000000004. Never compare doubles with <code>==</code> in real code."],
+  "float": [4, "Floating point: about 7 significant digits."],
+};
+const baseType = t => (t || "").replace(/^const /, "").replace(/&$/, "").trim();
+function curState() { const c = cur(); return c ? c.steps[S].state : null; }
+function findVar(st, id) { for (let fi = 0; fi < st.stack.length; fi++) for (const v of st.stack[fi].vars) if (v.id === id) return { v, f: st.stack[fi], fi }; return null; }
+function findHeap(st, id) { return id ? st.heap.find(h => h.id === String(id).split(":")[0]) : null; }
+function heapBytes(h) { if (!h) return 0; if (h.kind === "node") return h.nbytes || 0; if (h.kind === "array" && h.elem) return (h.cells.length + (h.more || 0)) * h.elem; return 0; }
+function bars(rows) {
+  const max = Math.max(...rows.map(r => r.b), 1);
+  return `<div class="bars">` + rows.map(r => `<div class="bar"><span class="bl" title="${esc(r.l)}">${r.l}</span><div class="bt ${r.k || ""}" style="width:${Math.max(2, 70 * r.b / max)}%"><b>${nf(r.b)} B</b></div></div>`).join("") + `</div>`;
+}
+function layout(fields, total) {   // byte layout with alignment padding, like the compiler does it
+  let off = 0; const segs = [];
+  for (const f of fields) { const b = f.b || 0; if (!b) continue; const al = Math.min(b, 8); if (off % al) { segs.push({ k: "padding", b: al - off % al, pad: true }); off += al - off % al; } segs.push({ k: f.k, b }); off += b; }
+  if (total && off < total) segs.push({ k: "padding", b: total - off, pad: true });
+  const sum = segs.reduce((t, x) => t + x.b, 0) || 1;
+  return `<div class="layout">` + segs.map(x => `<div class="${x.pad ? "pad" : ""}" style="flex:${x.b}" title="${esc(x.k)}: ${x.b} B">${esc(x.k)} ${x.b}</div>`).join("") + `</div>`
+    + (segs.some(x => x.pad) ? `<div class="tip">The striped part is <b>padding</b>: the compiler leaves gaps so every 8-byte field (pointers, long long, double) starts at an address divisible by 8. The CPU reads aligned values fastest. Ordering fields from largest to smallest often removes padding.</div>` : "");
+}
+function facts(rows) { return `<div class="facts">` + rows.filter(Boolean).map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join("") + `</div>`; }
+function frameOf(st, v) { const r = findVar(st, v.id); return r ? r.f : null; }
+
+function explainPyVar(st, v, f) {
+  const fname = f ? f.name + "()" : "this frame", h = findHeap(st, v.ptr);
+  const head = `<div class="ihead"><i>${esc(v.type)}</i> <b>${esc(v.name)}</b> ${v.role ? `<span class="tag ${v.role}">${v.role === "param" ? "parameter" : "local"}</span>` : ""}</div>`;
+  const base = facts([["Lives in", `${esc(fname)}'s frame: only the <b>name</b> lives here`], ["The name is", `a reference: a ${v.bytes || 8}-byte pointer to an object (CPython${v.bytes === 4 ? " compiled to 32-bit WebAssembly, running in your browser; on a normal 64-bit computer it is 8 B" : ""})`], ["Lifetime", f && f.ghost ? "destroyed: its function returned" : "until the frame ends or the name is rebound/deleted"]]);
+  if (v.ptr && h) {
+    return head + base + `<div><b>Every Python variable is a name pointing to an object.</b> This one points to a <b>${esc(h.pytype || v.type)}</b> at <code>${esc(h.addr)}</code> (that's <code>id(${esc(v.name)})</code>). Assigning it to another name, or passing it to a function, copies only the reference: both names then share <b>one</b> object, so changes made through either are visible through both. Use <code>.copy()</code> or <code>list(x)</code> for a real copy.</div>`
+      + `<h4>Compare</h4>${bars([{ l: `${v.name} (reference)`, b: v.bytes || 8 }, { l: `the ${h.pytype || "object"} (sys.getsizeof)`, b: h.nbytes || 0, k: "heap" }])}`
+      + (h.pytype === "list" ? `<div class="tip">A Python list stores <b>references</b> (${v.bytes || 8} B each) to objects, not the values themselves. A list of 3 ints is about ${h.nbytes} B plus three int objects of 28 B each, while a C++ <code>vector&lt;int&gt;</code> of 3 ints is 24 B plus 12 B. That's why Python is easier but heavier.</div>` : "");
+  }
+  const sz = { int: 28, float: 24, bool: 28, str: "49 + 1 per character (ASCII)", NoneType: 16 }[v.type];
+  return head + base + (v.type === "function" ? `<div><code>def</code> creates a <b>function object</b> and binds this name to it. Calling it later pushes a new frame.</div>`
+    : v.type === "NoneType" ? `<div><code>None</code> is Python's single, shared "nothing" object (like <code>nullptr</code> in C++, but it's a real object). Every name set to None points to that same one object.</div>`
+    : `<div>A <b>${esc(v.type)}</b> object, shown inline for readability. It's still an object on the heap (${sz ? `${sz} B` : "size varies"} in CPython${v.bytes === 4 ? " (this is 32-bit Python in your browser, so sizes are smaller than on a normal 64-bit computer, where an <code>int</code> is 28 B)" : "; an <code>int</code> is 28 B, against 4 B in C++"}). ${["int", "float", "str", "bool", "tuple", "NoneType"].includes(v.type) ? "It's <b>immutable</b>: <code>x = x + 1</code> creates a <b>new</b> object and re-points the name; the old object is untouched." : ""}</div>`
+      + (v.type === "int" ? `<div class="tip">Python ints never overflow: they grow to any size (2**100 works). C++ ints wrap at about 2.1 billion.</div>` : ""));
+}
+function explainJavaVar(st, v, f) {
+  const fname = f ? f.name + "()" : "this frame", h = findHeap(st, v.ptr), prim = ["int", "long", "double", "float", "boolean", "char", "byte", "short"].includes(v.type);
+  const head = `<div class="ihead"><i>${esc(v.type)}</i> <b>${esc(v.name)}</b> ${v.role ? `<span class="tag ${v.role}">${v.name === "this" ? "this" : v.role === "param" ? "parameter" : "local"}</span>` : ""}</div>`;
+  const base = facts([["Lives in", `${esc(fname)}'s frame (the stack)`], ["Size here", `${v.bytes} B`], ["Lifetime", f && f.ghost ? "destroyed: its method returned" : "until its block ends or the method returns"]]);
+  if (prim) {
+    const r = RANGES[v.type === "boolean" ? "bool" : v.type === "long" ? "long long" : v.type];
+    return head + base + `<div>A <b>primitive</b>: the value itself sits in the frame, exactly like a C++ local. ${r ? r[1] : ""} ${v.type === "int" ? "Java ints overflow silently by wrapping (no undefined behaviour, but still a wrong answer); use <code>long</code> for big sums." : ""}</div>`
+      + (v.role === "param" ? `<div class="tip">Passed by value: this method got a <b>copy</b>. Changing it here never changes the caller's variable.</div>` : "");
+  }
+  if (v.val === "null") return head + base + `<div>A reference that points to <b>no object</b>. Calling a method on it (<code>${esc(v.name)}.something()</code>) throws <b>NullPointerException</b>. Unlike C++, Java checks this and stops with a clear error instead of reading random memory.</div>`;
+  if (v.ptr && h) return head + base + `<div>A <b>reference</b> (${v.bytes} B with HotSpot's compressed references) to a <b>${esc(h.jtype || v.type)}</b> object on the heap. In Java every object lives on the heap and variables only hold references. Assigning or passing it copies the <b>reference</b>, so both names share one object: changes through either are seen by both.${v.name === "this" ? " <code>this</code> is the object the method was called on." : ""}</div>`
+      + `<h4>Compare</h4>${bars([{ l: `${v.name} (reference)`, b: v.bytes || 4 }, { l: `the ${h.jtype || "object"} (heap, ≈)`, b: h.nbytes || 16, k: "heap" }])}`
+      + (v.role === "param" && v.name !== "this" ? `<div class="tip"><b>Java is always pass-by-value.</b> For objects, the value copied is the reference. So <code>items.add(…)</code> changes the caller's list, but <code>items = new ArrayList&lt;&gt;()</code> only re-points this method's copy.</div>` : "");
+  return head + base + `<div>${v.strObj ? "A <b>String</b>: an immutable object on the heap, shown inline. <code>s = s + \"x\"</code> creates a new String." : v.boxed ? `A boxed <b>${esc(v.boxed)}</b>: a primitive wrapped in a heap object (needed for collections like <code>List&lt;Integer&gt;</code>). Compare boxed values with <code>.equals()</code>, not <code>==</code>.` : "A reference to an object."}</div>`;
+}
+function explainVar(st, v) {
+  const f = frameOf(st, v), fname = f ? f.name + "()" : "this function";
+  if (v.lang === "python") return explainPyVar(st, v, f);
+  if (v.lang === "java") return explainJavaVar(st, v, f);
+  const bt = baseType(v.type), bytes = bytesOf(v) || 0;
+  let what = "", extra = "";
+  const life = f && f.ghost ? "<b>destroyed</b>: its function just returned" :
+    v.role === "param" ? `created when ${esc(fname)} was called; destroyed when it returns` : `created on its declaration line; destroyed when its block <code>{ }</code> ends or ${esc(fname)} returns`;
+  const head = `<div class="ihead"><i>${esc(v.type)}</i> <b>${esc(v.name)}</b> ${v.role ? `<span class="tag ${v.role}">${v.role === "param" ? "parameter" : "local"}</span>` : ""}</div>`;
+  const base = facts([["Lives in", `the <b>stack</b>, inside ${esc(fname)}'s frame`], ["Size here", `${bytes} B`], v.addr ? ["Address", `<code>${esc(v.addr)}</code>`] : null, ["Lifetime", life]]);
+  if (v.val === "?") {
+    what = "Declared on this line, but it has <b>no value yet</b>: C++ evaluates the right side of <code>=</code> first (here, a function call), then stores the result. Until that call returns, the box exists but is empty.";
+  } else if (v.ref || v.refHeap) {
+    const t = v.ref ? findVar(st, v.ref) : null, tv = t && t.v;
+    const tb = tv ? bytesOf(tv) || 0 : 0, th = tv && tv.fields ? findHeap(st, (tv.fields.find(x => x.ptr) || {}).ptr) : null, hb = heapBytes(th);
+    const isConst = /^const /.test(v.type);
+    what = `A <b>reference</b>: another name for ${tv ? `<code>${esc(tv.name)}</code> in ${esc(t.f.name)}()` : "an element on the heap"}. <b>Nothing was copied.</b> `
+      + (isConst ? "Because it's <code>const</code>, this function can only <b>read</b> through it." : "Writing through it <b>changes the original</b>.")
+      + ` Underneath, the compiler passes the original's <b>address</b>, which is ${bytes || 8} bytes on a 64-bit machine, whatever the size of the thing it names.`;
+    const rows = [{ l: `${v.name} (reference)`, b: bytes || 8 }];
+    if (tv) rows.push({ l: `${tv.name} (the original object)`, b: tb });
+    if (hb) rows.push({ l: `${tv.name}'s heap block`, b: hb, k: "heap" });
+    if (tv && (tb + hb) > (bytes || 8)) rows.push({ l: "if passed by value (copy)", b: tb + hb, k: "alt" });
+    extra = `<h4>Compare</h4>${bars(rows)}` + (tv && tv.fields && hb ? `<div class="tip">By value, C++ would allocate a <b>new ${nf(hb)} B heap block</b> and copy every element. For 1,000,000 ints that's 4 MB copied on every call. By reference it's always ${bytes || 8} B.</div>` : "");
+  } else if (v.owner) {
+    const tgtH = findHeap(st, v.ptr);
+    what = v.owner === "unique"
+      ? `A <b>unique_ptr</b>: a pointer that <b>owns</b> what it points to. Exactly one unique_ptr owns an object at a time. When this one is destroyed (its scope ends), reassigned or <code>reset()</code>, it <b>deletes the object automatically</b>, so you never write <code>delete</code> and can't leak or double-free. It's ${bytes || 8} B, the same as a raw pointer: zero overhead.`
+      : `A <b>shared_ptr</b>: shared ownership. Every copy points to the same object <b>and</b> to a small <b>control block</b> holding the reference count${v.strong ? ` (now <b>${v.strong}</b>)` : ""}. Copying adds 1, destroying a copy subtracts 1; when the count reaches 0 the object is deleted automatically. That's why it's ${bytes || 16} B: two pointers (object + control block).`;
+    if (v.val === "nullptr") extra = `<div class="tip">Empty: it owns nothing. ${v.owner === "unique" ? "After <code>b = std::move(a)</code>, <code>a</code> is left empty like this: ownership moved, the object didn't." : ""}</div>`;
+    else extra = `<h4>Compare</h4>${bars([{ l: `${v.name} (${v.owner}_ptr)`, b: bytes || 8 }, { l: "the object it owns (heap)", b: heapBytes(tgtH), k: "heap" }])}`
+      + (v.owner === "unique" ? `<div class="tip"><b>Can't copy, only move:</b> <code>auto b = a;</code> doesn't compile (two owners would delete twice). <code>auto b = std::move(a);</code> transfers ownership and leaves <code>a</code> empty.</div>`
+        : `<div class="tip"><b>Use sparingly:</b> the count is updated atomically (thread-safe), which costs time, and two objects pointing at each other with shared_ptr never reach 0, a leak. Prefer unique_ptr; use <code>weak_ptr</code> to break cycles.</div>`);
+  } else if (v.ptr || v.val === "nullptr" || /\*$/.test(bt)) {
+    const tgtH = findHeap(st, v.ptr), tgtV = v.ptr && !tgtH ? findVar(st, v.ptr) : null;
+    what = `A <b>pointer</b>: a box that holds an <b>address</b>. Every address on this 64-bit Mac is <b>8 bytes</b>, whether it points to a 1-byte char or a 24-byte TreeNode. The type (<code>${esc(bt)}</code>) only tells the compiler how to read what's <i>at</i> that address.`;
+    if (v.val === "nullptr") extra = `<div class="warn"><b>nullptr</b>: it points nowhere. Reading <code>*${esc(v.name)}</code> or <code>${esc(v.name)}-&gt;…</code> now would crash (segmentation fault). Always check <code>if (${esc(v.name)})</code> before following it.</div>`;
+    else {
+      const rows = [{ l: `${v.name} (pointer)`, b: bytes || 8 }];
+      if (tgtH) rows.push({ l: tgtH.kind === "node" ? "the node it points to (heap)" : "the heap block it points into", b: heapBytes(tgtH), k: "heap" });
+      if (tgtV) rows.push({ l: `${tgtV.v.name} (stack)`, b: bytesOf(tgtV.v) || 0 });
+      extra = `<h4>It holds</h4><code>${esc(v.pval || "")}</code>${tgtH && tgtH.addr ? ` = the address of ${tgtH.kind === "node" ? "this node" : "this block"} (<code>${esc(tgtH.addr)}</code>${String(v.ptr).includes(":") ? `, element [${String(v.ptr).split(":")[1]}]` : ""})` : ""}.<h4>Compare</h4>${bars(rows)}`;
+      if (v.bad && /reused/.test(v.note || "")) extra += `<div class="warn">${v.note} Fix: set a pointer to <code>nullptr</code> right after <code>delete</code>, so a mistaken use crashes loudly instead of reading someone else's data.</div>`;
+      else if (v.bad) extra += `<div class="warn"><b>Dangling.</b> The memory at this address was freed (for example, a vector grew and moved). The pointer still holds the old number, but nothing valid lives there. Reading it is undefined behaviour; AddressSanitizer reports <b>heap-use-after-free</b>.</div>`;
+    }
+  } else if (v.cells) {
+    const n = v.cells.length + (v.more || 0), eb = n ? Math.round(bytes / n) : 0;
+    what = `A fixed-size array stored <b>directly in the frame</b>: ${n} elements × ${eb} B = ${bytes} B, side by side. No heap and no allocation, so it's very fast, but its size is fixed at compile time.`
+      + ` Element <code>[i]</code> is at <i>start + i × ${eb}</i>, which is why indexing is O(1).`;
+    extra = n === 26 ? `<div class="tip">26 slots, one per letter: <code>count[c - 'a']</code> maps 'a'→0 … 'z'→25 (the letters are shown under the indexes).</div>` : "";
+  } else if (v.fields && v.fields.some(x => x.k === "capacity")) {
+    const fd = k => v.fields.find(x => x.k === k) || {}, size = +fd("size").v || 0, cap = +fd("capacity").v || 0;
+    const h = findHeap(st, fd("data").ptr), hb = heapBytes(h), eb = h && h.elem ? h.elem : 4;
+    const kind = bt.split("<")[0];
+    what = (kind !== "vector" ? `A <code>${esc(kind)}</code> is a wrapper around a <b>vector</b>. ` : "")
+      + `The object here is always <b>24 bytes</b>: an 8 B address of the heap block (<code>data</code>), 8 B <code>size</code> and 8 B <code>capacity</code>, whether it holds 0 elements or a million. The elements live on the <b>heap</b>: ${cap} slot${cap === 1 ? "" : "s"} × ${eb} B = ${nf(cap * eb)} B, with ${size} in use and ${cap - size} spare.`;
+    extra = `<h4>Compare</h4>${bars([{ l: `${v.name} object (stack)`, b: bytes || 24 }, { l: "its elements (heap)", b: hb || cap * eb, k: "heap" }])}`
+      + `<div class="tip"><b>Why <code>${esc(v.name)}[i]</code> is O(1):</b> the address is <i>data + i × ${eb}</i>, one multiplication.${h && h.addrs && h.addrs.length > 1 ? ` Check it: [0] is <code>…${h.addrs[0].slice(-3)}</code>, [1] is <code>…${h.addrs[1].slice(-3)}</code>, exactly ${eb} B apart.` : ""}</div>`
+      + `<div class="tip"><b>Growth:</b> when size reaches capacity, push_back allocates a block about twice as big, copies everything and frees the old block (so pointers into it dangle). Doubling keeps push_back <b>O(1) on average</b> (amortised). Know the final size? Call <code>reserve(n)</code> first.</div>`
+      + (v.note && kind !== "vector" ? `<div class="tip">${v.note}</div>` : "");
+  } else if (v.fields && v.fields.some(x => x.k === "items")) {
+    const hashed = /^unordered_/.test(bt), tree = /^(map|set|multimap|multiset)</.test(bt);
+    what = `The object here is small (${bytes} B: bookkeeping only). Every item lives in its <b>own heap node</b>, allocated separately, so their addresses are scattered rather than side by side.`
+      + (hashed ? " Lookup is <b>O(1) on average</b>: hash the key, jump to its bucket, check the few items there (memory lesson 2). Worst case O(n) if everything collides." : "")
+      + (tree ? " It's a balanced tree (red-black), so lookup/insert are <b>O(log n)</b> and items stay <b>sorted</b>." : "")
+      + (/^(deque|stack|queue)</.test(bt) ? " A deque stores its items in fixed-size chunks, so it can grow at both ends cheaply." : "");
+    extra = `<div class="tip">Separate nodes = more memory than a vector (each node also stores pointers, and for hash containers the cached hash) and fewer cache hits. A plain vector or array beats it when the keys are small integers.</div>`;
+  } else if (bt === "string") {
+    const len = String(v.val || "").replace(/^"|"$/g, "").length;
+    what = `A <code>std::string</code> object is <b>24 bytes</b>. Here it holds ${len} character${len === 1 ? "" : "s"}. `
+      + (len <= 22 ? "That's short enough to sit <b>inside the 24 bytes themselves</b>: no heap allocation at all. This is the <b>small string optimisation</b> (SSO). libc++ fits up to 22 characters." : "That's longer than 22 characters, so the text lives in a heap block and the 24 bytes hold its address, size and capacity, like a vector.");
+    extra = `<div class="tip">Pass strings as <code>const std::string&amp;</code> to avoid copying the text. Taking one by value copies it.</div>`;
+  } else if (v.fields) {
+    what = `A struct/class object stored <b>directly in the frame</b> (${bytes} B). Its fields sit one after another in memory:`;
+    extra = layout(v.fields, bytes);
+  } else {
+    const r = RANGES[bt];
+    what = r ? `A plain <b>value</b> stored directly in the frame: ${r[0]} byte${r[0] > 1 ? "s" : ""} = ${r[0] * 8} bits. ${r[1]}` : "A value stored directly in the frame.";
+    if (bt === "char" && /^'.'$/.test(String(v.val))) extra = `<div class="tip"><code>${esc(v.val)}</code> is stored as the number <b>${String(v.val).charCodeAt(1)}</b>.</div>`;
+    if (bt === "int" && Math.abs(+v.val) > 1e9) extra = `<div class="warn">This is close to int's limit (2,147,483,647). One more big addition and it overflows. Should it be <code>long long</code>? (If this variable hasn't been given a value yet, it's leftover garbage from earlier use of that memory.)</div>`;
+  }
+  return head + base + `<div>${what}</div>` + extra;
+}
+
+function explainHeap(st, h) {
+  if (h.jtype) {
+    return `<div class="ihead"><b>${esc(h.title)}</b></div>` + facts([["Lives in", "the Java heap"], ["Size", `≈ ${h.nbytes} B (header 12 B + fields, rounded up to 8; JDI can't measure it exactly)`], ["Lifetime", "until nothing references it, then the garbage collector frees it later"]])
+      + `<div>${h.library ? "A library object: its internals are hidden to keep the picture readable." : h.collection === "list" ? "An <b>ArrayList</b> wraps an array of references with spare capacity: <code>add</code> is O(1) amortised (it grows by 50% when full), <code>get(i)</code> is O(1)." : h.collection === "map" ? "A <b>HashMap</b>: an array of buckets; each entry is a separate node (key, value, hash, next). <code>get</code>/<code>put</code> are O(1) on average." : h.collection === "set" ? "A <b>HashSet</b> is a HashMap that only uses the keys: <code>contains</code> is O(1) on average." : /\[\d+\]/.test(h.title) ? "A Java array: fixed length, elements side by side, every index checked (out of range throws instead of reading random memory)." : "An object of your class. Its fields sit inside it; reference fields point to other objects."}</div>`
+      + (h.unreachable ? `<div class="warn"><b>Unreachable.</b> No variable or object refers to it any more. Java has no <code>delete</code>: the garbage collector will reclaim it at some later point. Unlike C++, you can't leak it by forgetting to free it (only by keeping references you no longer need).</div>` : "");
+  }
+  if (h.pytype) {
+    return `<div class="ihead"><b>${esc(h.title)}</b></div>` + facts([["Address", `<code>${esc(h.addr)}</code> (= <code>id()</code>)`], ["Size", `${h.nbytes} B (<code>sys.getsizeof</code>, the object itself; objects it refers to are counted separately)`], ["Lifetime", "until no name or object refers to it (reference count 0), then freed at once"]])
+      + `<div>Every CPython object starts with a 16-byte header: a <b>reference count</b> and a pointer to its <b>type</b>. ${h.pytype === "list" ? "A list then holds a pointer to an array of references, with spare room so <code>append</code> is O(1) amortised, like C++ vector growth." : h.pytype === "dict" ? "A dict is a hash table: lookup by key is O(1) on average, the same idea as C++ unordered_map." : h.pytype === "set" ? "A set is a hash table of keys: <code>x in s</code> is O(1) on average." : h.pytype === "tuple" ? "A tuple is an immutable list: its slots can't be reassigned." : "Its attributes live in a dict (<code>obj.__dict__</code>), which is why objects are flexible but larger than C++ structs."}</div>`
+      + (h.freed ? `<div class="warn"><b>Freed.</b> Its reference count dropped to 0 (the last name pointing to it was rebound or went out of scope), so CPython released it immediately.</div>` : "");
+  }
+  const owner = h.owner ? `<code>${esc(h.owner)}</code>` : "the pointer(s) aimed at it";
+  if (h.kind === "node") {
+    const sum = h.fields.reduce((t, x) => t + (x.b || 0), 0);
+    const owned = /owned by (unique|shared)_ptr/.exec(h.title || "");
+    return `<div class="ihead"><b>${esc(h.title.split(" (")[0])}</b> on the heap</div>` + facts([["Made by", owned ? `<code>${owned[1] === "unique" ? "std::make_unique" : "std::make_shared"}</code> (or <code>new</code>)` : "<code>new</code>"], owned ? ["Owner", `a <b>${owned[1]}_ptr</b>${h.owners ? ` (${h.owners} share it)` : ""}: it will delete this automatically`] : null, ["Size", `${h.nbytes} B (fields ${sum} B + padding ${h.nbytes - sum} B)`], ["Address", `<code>${esc(h.addr)}</code>`], ["Lifetime", "until someone calls <code>delete</code> on it, not when a function returns"]])
+      + `<h4>Byte layout</h4>${layout(h.fields, h.nbytes)}`
+      + `<div class="tip">Each pointer field is 8 B and holds another node's address (follow the arrows). <code>nullptr</code> means \"no node there\": the end of a list or a missing child.</div>`
+      + (h.freed ? `<div class="warn"><b>Deleted.</b> <code>delete</code> gave these ${h.nbytes} B back. The box is drawn (faded) only because a pointer still holds its address: that pointer is <b>dangling</b>. Reading through it is undefined behaviour, and the next <code>new</code> may hand out this very address to a different object. Good habit: set a pointer to <code>nullptr</code> right after deleting through it.</div>`
+        : h.leaked ? `<div class="warn"><b>Leaked.</b> No pointer reaches this node any more, and it was never deleted, so these ${h.nbytes} B can never be freed until the process exits. A function that leaks like this in a loop makes a server's memory grow until it's killed. Fix: <code>delete</code> it before losing the last pointer, or better, let <code>std::unique_ptr</code> own it so it's deleted automatically.</div>`
+        : `<div class="tip">Alive. It stays alive until someone calls <code>delete</code> on its address; losing every pointer to it first would make it a <b>leak</b>. Modern C++ uses <code>std::unique_ptr</code> so deletion happens automatically.</div>`);
+  }
+  if (h.kind === "array" && h.elem) {
+    const n = h.cells.length + (h.more || 0), used = h.cells.filter(c => c !== "").length;
+    return `<div class="ihead"><b>${esc(h.title)}</b></div>` + facts([["Owner", owner], ["Size", `${n} slots × ${h.elem} B = ${nf(n * h.elem)} B (${used} used, ${n - used} spare)`], h.addr ? ["Starts at", `<code>${esc(h.addr)}</code>`] : null, ["Lifetime", "until its owner is destroyed, or until it grows (then it moves to a new block)"]])
+      + `<div>One <b>contiguous</b> block: the elements sit side by side, so element i is at <i>start + i × ${h.elem}</i>${h.addrs && h.addrs.length > 1 ? ` (compare <code>…${h.addrs[0].slice(-3)}</code> and <code>…${h.addrs[1].slice(-3)}</code>)` : ""}. That's what makes indexing O(1) and scanning fast: the CPU loads neighbouring elements into its cache together.</div>`
+      + (h.freed ? `<div class="warn"><b>Freed.</b> This memory was given back (its owner was destroyed, or the vector moved to a bigger block). Anything still pointing here is dangling.</div>` : "");
+  }
+  return `<div class="ihead"><b>${esc(h.title)}</b></div><div>Each item is its <b>own heap allocation</b> (a node), so they aren't side by side: compare the addresses under the items. That's why these containers use more memory and are slower to scan than a vector, in exchange for fast lookup or cheap insert/erase.</div>`
+    + (h.freed ? `<div class="warn"><b>Freed</b> along with its owner.</div>` : "");
+}
+
+function explainFrame(st, fi) {
+  const f = st.stack[fi], top = fi === st.stack.length - 1, tot = f.vars.reduce((t, v) => t + (bytesOf(v) || 0), 0);
+  const params = f.vars.filter(v => v.role === "param"), same = st.stack.filter(x => x.name === f.name).length;
+  return `<div class="ihead"><b>${esc(f.name)}()</b> stack frame</div>`
+    + facts([["Status", f.ghost ? "<b>returned</b>: this frame is being destroyed" : top ? "running now" : `paused at line ${f.at || "?"}, waiting for the call above it to return`], ["Locals", `≈ ${tot} B (the real frame also stores the return address and padding)`]])
+    + `<div>A frame is created when a function is called and destroyed the moment it returns, together with every local inside it. That's why stack memory needs no cleanup and why returning a pointer or reference to a local is a bug.</div>`
+    + (params.length ? `<h4>Parameters</h4>` + params.map(p => `<div><code>${esc(p.name)}</code>: ${p.ref || p.refHeap ? `<b>alias</b> (no copy, ${bytesOf(p) || 8} B)` : `<b>copy</b> (${bytesOf(p) || "?"} B${p.fields && p.fields.some(x => x.k === "capacity") ? " + its own heap block" : ""})`}</div>`).join("") : "")
+    + (same > 1 ? `<div class="tip"><b>Recursion:</b> ${same} frames of <code>${esc(f.name)}</code> exist right now, each with its <b>own</b> copies of the locals. Deep recursion (say 100,000 frames) can overflow the stack (usually 8 MB on macOS).</div>` : "");
+}
+
+function updateInspector() {
+  const st = curState(), box = $("insp");
+  document.querySelectorAll(".sel").forEach(e => e.classList.remove("sel"));
+  if (!st) { box.innerHTML = '<span class="hint">Nothing traced yet.</span>'; return; }
+  let sel = PIN;
+  if (!sel) { // follow what just changed: top frame first, then the heap
+    for (let fi = st.stack.length - 1; fi >= 0 && !sel; fi--) { const v = st.stack[fi].vars.find(x => x.hl || (x.fields || []).some(y => y.hl) || (x.hlCells || []).length); if (v) sel = { kind: "var", id: v.id }; }
+    if (!sel) { const h = st.heap.find(x => x.hl === true || (Array.isArray(x.hl) && x.hl.length)); if (h) sel = { kind: "heap", id: h.id }; }
+    if (!sel) { const top = [...st.stack].reverse().find(f => !f.ghost && f.vars.length); if (top) sel = { kind: "var", id: top.vars[top.vars.length - 1].id }; } // nothing changed: explain the newest variable
+  }
+  $("ifollow").hidden = !PIN;
+  if (!sel) { box.innerHTML = '<span class="hint">Click any variable, heap box or frame on the right to see what it is, why it has that size, where it lives and how long it lives. When nothing is selected, this follows whatever changed.</span>'; return; }
+  let html = "";
+  if (sel.kind === "var") { const r = findVar(st, sel.id); if (r) { html = explainVar(st, r.v); const el = document.querySelector(`.var[data-vid="${CSS.escape(sel.id)}"]`); if (el) el.classList.add("sel"); } }
+  else if (sel.kind === "heap") { const h = findHeap(st, sel.id); if (h) { html = explainHeap(st, h); const el = document.querySelector(`.hobj[data-id="${CSS.escape(h.id)}"]`); if (el) el.classList.add("sel"); } }
+  else if (sel.kind === "frame") { if (st.stack[sel.id]) { html = explainFrame(st, sel.id); const el = document.querySelector(`.frame[data-fi="${sel.id}"]`); if (el) el.classList.add("sel"); } }
+  box.innerHTML = html || `<div class="warn">The selected item <b>doesn't exist in this step</b>: it hasn't been created yet, or it has already been destroyed. Step back and forth to see when it appears and disappears.</div>`;
+}
+$("mem").addEventListener("click", e => {
+  const v = e.target.closest(".var"), h = e.target.closest(".hobj"), f = e.target.closest(".frame");
+  if (v && v.dataset.vid) PIN = { kind: "var", id: v.dataset.vid };
+  else if (h) PIN = { kind: "heap", id: h.dataset.id };
+  else if (f) PIN = { kind: "frame", id: +f.dataset.fi };
+  else return;
+  updateInspector();
+});
+$("ifollow").onclick = () => { PIN = null; updateInspector(); };
+const setCollapsed = c => { $("icard").classList.toggle("collapsed", c); $("icollapse").textContent = c ? "▴" : "▾"; try { localStorage.setItem("icollapsed", c ? "1" : ""); } catch (_) {} };
+$("icollapse").onclick = () => setCollapsed(!$("icard").classList.contains("collapsed"));
+
+// ---------- Cairn's side of the page ----------
+let TRACE = null;
+function cur() { return TRACE; }
+function render() {
+  const les = cur();
+  $("main").hidden = !les; $("empty").hidden = !!les;
+  if (!les) { drawArrows(); return; }
+  const st = les.steps[S];
+  const note = $("note"); note.style.animation = "none"; void note.offsetWidth; note.style.animation = "";
+  $("note").innerHTML = st.note + (st.idea ? `<div class="idea">${st.idea}</div>` : "");
+  $("note").classList.toggle("crash", !!st.crash);
+  $("out").textContent = st.state.out || "";
+  const frames = st.state.stack.slice().reverse();
+  $("stack").innerHTML = frames.length ? frames.map((f, i) => `<div data-fi="${frames.length - 1 - i}" class="frame${f.ghost ? " ghost" : i === 0 || (i === 1 && frames[0].ghost) ? " top" : ""}"><div class="fname">${esc(f.name)}${/[ (]/.test(f.name) ? "" : "()"}${f.vars.length ? `<em class="ftot" title="sum of this frame's variables; the real frame is a little bigger (alignment padding, saved return address)">locals ≈ ${f.vars.reduce((t, v) => t + (bytesOf(v) || 0), 0)} B</em>` : ""}<span>${f.ghost ? "returned: frame destroyed" : i === 0 || (i === 1 && frames[0].ghost) ? "running now" : `paused at line ${f.at || "?"}`}</span></div>${f.vars.map(renderVar).join("") || '<div class="hint">no variables yet</div>'}${f.ret ? `<div class="ret">↩ returning ${esc(f.ret)}</div>` : ""}</div>`).join("") : '<div class="hint">empty: program not running</div>';
+  $("heap").innerHTML = st.state.heap.map(renderHeap).join("") || '<div class="hint">nothing allocated</div>';
+  updateInspector();
+  requestAnimationFrame(() => requestAnimationFrame(drawArrows));
+}
+// Swift calls these.
+window.cairnLoad = (trace, step) => {
+  const keepPin = TRACE && trace && PIN;
+  TRACE = typeof trace === "string" ? JSON.parse(trace) : trace;
+  if (!keepPin) PIN = null;
+  S = TRACE ? Math.max(0, Math.min(TRACE.steps.length - 1, step || 0)) : 0;
+  render();
+  return TRACE ? TRACE.steps.length : 0;
+};
+window.cairnGo = n => { if (!TRACE) return; S = Math.max(0, Math.min(TRACE.steps.length - 1, n)); render(); };
+window.cairnEmpty = text => { TRACE = null; $("empty").textContent = text || ""; render(); };
+window.cairnTheme = (vars, dark) => {
+  const r = document.documentElement;
+  r.dataset.theme = dark ? "dark" : "light";
+  for (const k in vars) r.style.setProperty(k, vars[k]);
+  requestAnimationFrame(drawArrows);
+};
+// Stepping keys while the diagram has the keyboard go to Cairn, which owns the step.
+document.addEventListener("keydown", e => {
+  if (["SELECT", "TEXTAREA", "INPUT"].includes(e.target.tagName) || e.metaKey || e.ctrlKey) return;
+  if (e.key === "ArrowRight" || (e.key === " " && !e.shiftKey)) { e.preventDefault(); post({ type: "step", by: 1 }); }
+  else if (e.key === "ArrowLeft" || (e.key === " " && e.shiftKey)) { e.preventDefault(); post({ type: "step", by: -1 }); }
+});
+new ResizeObserver(() => requestAnimationFrame(drawArrows)).observe(document.body);
+render();
+post({ type: "ready" });
+</script>
+</body>
+</html>

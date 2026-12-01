@@ -14,9 +14,9 @@ struct WorkspaceView: View {
         // The panels keep the size they were dragged to, but never squeeze
         // the editor below a width it can work in (a small window, both panels open).
         let total = geo.size.width
-        let wantRight = ws.rightPanel == nil ? 0 : layout.rightWidth
+        let wantRight = ws.rightPanel == nil ? 0 : (ws.rightPanel == .debug ? layout.debugWidth : layout.rightWidth)
         let sidebarWidth = ws.showSidebar ? clamp(layout.sidebarWidth, PanelLayout.sidebarRange.lowerBound...max(PanelLayout.sidebarRange.lowerBound, total - PanelLayout.minEditor - min(wantRight, PanelLayout.rightRange.lowerBound))) : 0
-        let rightWidth = clamp(layout.rightWidth, PanelLayout.rightRange.lowerBound...max(PanelLayout.rightRange.lowerBound, total - PanelLayout.minEditor - sidebarWidth))
+        let rightWidth = clamp(ws.rightPanel == .debug ? layout.debugWidth : layout.rightWidth, PanelLayout.rightRange.lowerBound...max(PanelLayout.rightRange.lowerBound, total - PanelLayout.minEditor - sidebarWidth))
         HStack(spacing: 0) {
             if ws.showSidebar {
                 Sidebar(ws: ws)
@@ -40,13 +40,14 @@ struct WorkspaceView: View {
             if let panel = ws.rightPanel {
                 ResizeDivider(onDrag: { d in
                     if dragStart == nil { dragStart = rightWidth }
-                    layout.rightWidth = clamp((dragStart ?? 340) - d, PanelLayout.rightRange)
-                }, onEnd: { dragStart = nil }, onReset: { layout.rightWidth = 340 })
+                    if ws.rightPanel == .debug { layout.debugWidth = clamp((dragStart ?? 620) - d, PanelLayout.debugRange) }
+                    else { layout.rightWidth = clamp((dragStart ?? 340) - d, PanelLayout.rightRange) }
+                }, onEnd: { dragStart = nil }, onReset: { if ws.rightPanel == .debug { layout.debugWidth = 620 } else { layout.rightWidth = 340 } })
                 Group {
                     switch panel {
                     case .git: SourceControlPanel(ws: ws)
                     case .agent: AgentPanel(agent: ws.agent)
-                    case .debug: DebugPanel(ws: ws, debug: ws.debug, session: ws.debug.session)
+                    case .debug: DebugPanel(ws: ws, debug: ws.debug, session: ws.debug.session, trace: ws.trace)
                     }
                 }
                 .frame(width: rightWidth)
@@ -186,7 +187,7 @@ struct EditorHost: NSViewRepresentable {
         sv.autoresizingMask = [.width, .height]
         container.addSubview(sv)
         controller.onCaretMove = { [weak ws] line, col in ws?.caret.update(line: line, column: col) }
-        controller.onEdit = { [weak ws, weak controller] in if let controller { ws?.editorEdited(controller) } }
+        controller.onEdit = { [weak ws, weak controller] in if let controller { ws?.editorEdited(controller); ws?.trace.edited(controller) } }
         DispatchQueue.main.async { [weak ws] in
             ws?.activeEditorChanged()
             ws?.pushAgentChanges()
@@ -285,6 +286,40 @@ struct RunButton: View {
             .animation(Motion.quick, value: running)
             .animation(Motion.quick, value: missing)
             .help(running ? "Stop  ⌘." : missing.map { $0.recipe.isApple ? "macOS downloads Apple's Command Line Tools" : "Downloads \($0.recipe.name) into Cairn's own folder, then runs the file" } ?? "Run  ⌘R\n\(recipe.command)")
+            .transition(.opacity)
+        }
+    }
+}
+
+/// Trace in the tab bar, beside Run, for the languages that can be traced.
+struct TraceButton: View {
+    @ObservedObject var ws: WorkspaceModel
+    @ObservedObject var trace: TraceModel
+    @EnvironmentObject var theme: ThemeStore
+    @State private var hover = false
+
+    var body: some View {
+        if trace.activeLanguage != nil {
+            let p = theme.palette
+            let busy = trace.phase == .tracing
+            Button {
+                ws.debug.mode = .trace
+                withAnimation(Motion.panel) { ws.rightPanel = .debug }
+                trace.start()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "point.topleft.down.to.point.bottomright.curvepath").font(.system(size: 10.5, weight: .medium))
+                    Text("Trace").font(.system(size: 11.5))
+                }
+                .foregroundStyle(busy ? p.tint : (hover ? p.fg : p.dim))
+                .padding(.horizontal, 8).frame(height: 24)
+                .background(RoundedRectangle(cornerRadius: 6).fill(p.fg.opacity(hover ? 0.06 : 0)))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(busy)
+            .onHover { hover = $0 }
+            .help("Record the run and step through it, forwards and backwards  ⇧⌘T")
             .transition(.opacity)
         }
     }

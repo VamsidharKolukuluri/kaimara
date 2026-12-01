@@ -110,6 +110,12 @@ enum Bench {
         return cond()
     }
 
+    private static func waitFor(_ timeout: Double = 10, _ cond: () async -> Bool) async -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end { if await cond() { return true }; await wait(0.1) }
+        return await cond()
+    }
+
     private static func post(_ text: String, to window: NSWindow) async {
         for ch in text {
             let c = ch == "\n" ? "\r" : String(ch)
@@ -211,7 +217,62 @@ enum Bench {
             debug.removeAllBreakpoints()
             check("breakpoints can all be removed", debug.breakpoints.isEmpty && cEditor?.breakpoints.isEmpty == true)
 
-            if ProcessInfo.processInfo.environment["CAIRN_BENCH_PYTHON"] == "1" {   // needs the network once, for debugpy
+            // 14. Trace: the whole run recorded, walked forwards and backwards, drawn as stack and heap.
+        let trace = ws.trace
+        let tURL = ws.root.appendingPathComponent("refs.py").standardizedFileURL
+        try? "def grow(xs):\n    xs.append(len(xs))\n    return xs\n\nnums = [7]\nsame = grow(nums)\nprint(same)\n".write(to: tURL, atomically: true, encoding: .utf8)
+        ws.open(tURL)
+        _ = await waitUntil(3) { ws.activeDocument?.controller?.textView.window != nil }
+        let tEditor = ws.activeDocument?.controller
+        check("a Python file can be traced, a text file cannot", trace.activeLanguage == .python)
+        debug.mode = .trace
+        ws.rightPanel = .debug
+        trace.start()
+        check("Trace records the run", await waitUntil(30) { trace.phase == .loaded } && trace.count >= 6 && trace.step == 0)
+        check("the step's line is marked in the editor", await waitUntil(3) { tEditor?.debugLine == trace.currentLine && trace.currentLine != nil })
+        let drawn = await waitUntil(5) { trace.web.ready }
+        _ = await waitFor(5) { await (trace.web.evaluate("document.querySelectorAll('#stack .frame').length") as? Int ?? 0) >= 1 }
+        check("the diagram draws the stack", drawn && trace.web.lastError == nil)
+        tEditor?.onToggleBreakpoint?(2)
+        check("a click beside a line jumps to where it runs", trace.currentLine == 2 && tEditor?.debugLine == 2 && debug.breakpoints[tURL] == nil)
+        let inCall = await waitFor(5) {
+            let frames = await trace.web.evaluate("document.querySelectorAll('#stack .frame').length") as? Int ?? 0
+            let objects = await trace.web.evaluate("document.querySelectorAll('#heap .hobj').length") as? Int ?? 0
+            let arrows = await trace.web.evaluate("document.querySelectorAll('#arrows path.a').length") as? Int ?? 0
+            return frames == 2 && objects >= 1 && arrows >= 2
+        }
+        check("inside the call: two frames, the list on the heap, and arrows to it", inCall)
+        let noteText = await trace.web.evaluate("document.getElementById('note').textContent") as? String ?? ""
+        check("each step says what happened", !noteText.isEmpty)
+        let before = trace.step
+        trace.previous()
+        check("a step back goes back", trace.step == before - 1)
+        trace.go(to: trace.count - 1)
+        let out = await waitFor(3) { await (trace.web.evaluate("document.getElementById('out').textContent") as? String) == "[7, 1]\n" }
+        check("the last step shows the output", out)
+        if let c = tEditor, let r = (c.text as NSString).range(of: "[7]") as NSRange?, r.location != NSNotFound {
+            c.textView.insertText("[7, 8]", replacementRange: r)
+        }
+        check("an edit marks the trace as out of date", trace.stale && tEditor?.debugLine == nil)
+        check("and Live traces it again, on the same step", await waitUntil(30) { !trace.stale && trace.phase == .loaded } && trace.step == trace.count - 1)
+        let out2 = await waitFor(3) { await (trace.web.evaluate("document.getElementById('out').textContent") as? String) == "[7, 8, 2]\n" }
+        check("with the new result", out2)
+        ws.open(cURL)
+        _ = await waitUntil(3) { ws.activeDocument?.url.standardizedFileURL == cURL }
+        trace.start()
+        check("a program that doesn't compile says why", await waitUntil(30) { if case .failed(let f) = trace.phase { return f.stage == "compile" && f.message.contains("sum.c") }; return false })
+        try? "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    int *p = malloc(sizeof(int));\n    *p = 41;\n    *p += 1;\n    printf(\"%d\\n\", *p);\n    free(p);\n    return 0;\n}\n".write(to: cURL, atomically: true, encoding: .utf8)
+        _ = await waitUntil(3) { cEditor?.text.contains("malloc") == true }
+        trace.start()
+        check("C is traced under LLDB", await waitUntil(60) { trace.phase == .loaded && trace.file == cURL } && trace.count >= 5)
+        trace.go(to: trace.count - 1)
+        let cOut = await waitFor(3) { await (trace.web.evaluate("document.getElementById('out').textContent") as? String) == "42\n" }
+        check("to its output", cOut && trace.web.lastError == nil)
+        debug.mode = .live
+        check("in Live mode the trace's line mark is put away", cEditor?.debugLine == nil)
+        trace.clear()
+
+        if ProcessInfo.processInfo.environment["CAIRN_BENCH_PYTHON"] == "1" {   // needs the network once, for debugpy
                 let pyURL = ws.root.appendingPathComponent("walk.py").standardizedFileURL
                 try? "def area(w, h):\n    a = w * h\n    return a\n\nshape = {\"w\": 3, \"h\": 4}\nprint(\"area\", area(shape[\"w\"], shape[\"h\"]))\n".write(to: pyURL, atomically: true, encoding: .utf8)
                 ws.open(pyURL)
@@ -668,6 +729,38 @@ enum Bench {
         }
         NSApp.windows.first(where: \.isVisible)?.setFrame(NSRect(origin: NSPoint(x: 80, y: 80), size: size), display: true)
         guard let ws = AppModel.shared.workspace else { await shot("welcome"); exit(0) }
+        if env["CAIRN_SHOT_ONLY"] == "debug" {
+            // Trace and Live debugging, on programs written here.
+            let py = ws.root.appendingPathComponent("linked.py").standardizedFileURL
+            try? "class Node:\n    def __init__(self, value):\n        self.value = value\n        self.next = None\n\ndef push(head, value):\n    node = Node(value)\n    node.next = head\n    return node\n\nhead = None\nfor n in [3, 1, 4]:\n    head = push(head, n)\n\nalias = head\nalias.value = 99\nprint(head.value)\n".write(to: py, atomically: true, encoding: .utf8)
+            ws.open(py)
+            _ = await waitUntil(3) { ws.activeDocument?.controller?.textView.window != nil }
+            ws.debug.mode = .trace
+            ws.rightPanel = .debug
+            ws.trace.start()
+            _ = await waitUntil(30) { ws.trace.phase == .loaded }
+            await shot("trace-start")
+            ws.trace.go(to: ws.trace.count - 3)
+            await shot("trace-python")
+            let cpp = ws.root.appendingPathComponent("grow.cpp").standardizedFileURL
+            try? "#include <iostream>\n#include <vector>\n\nvoid addTo(std::vector<int>& v, int x) {\n    v.push_back(x);\n}\n\nint main() {\n    std::vector<int> nums = {1, 2};\n    std::vector<int> copy = nums;\n    addTo(nums, 3);\n    int* last = &nums[2];\n    *last = 30;\n    std::cout << nums.size() << \" \" << copy.size() << \"\\n\";\n    return 0;\n}\n".write(to: cpp, atomically: true, encoding: .utf8)
+            ws.open(cpp)
+            _ = await waitUntil(3) { ws.activeDocument?.url.standardizedFileURL == cpp && ws.activeDocument?.controller?.textView.window != nil }
+            ws.trace.start()
+            _ = await waitUntil(60) { ws.trace.phase == .loaded && ws.trace.file == cpp }
+            ws.trace.jump(toLine: 13)
+            await shot("trace-cpp")
+            PanelLayout.shared.debugWidth = 420
+            await shot("trace-narrow")
+            PanelLayout.shared.debugWidth = 620
+            ws.debug.toggleBreakpoint(cpp, line: 12)
+            ws.debug.startOrContinue()
+            _ = await waitUntil(60) { ws.debug.session.isStopped && !ws.debug.session.scopes.isEmpty }
+            await shot("debug-live")
+            ws.debug.stop()
+            await wait(0.5)
+            exit(0)
+        }
         for f in (env["CAIRN_SHOT_FILES"] ?? "").split(separator: ",") { ws.open(ws.root.appendingPathComponent(String(f))) }
         if let first = ws.tabs.first { ws.activeTab = first.id }
         ws.rightPanel = .git

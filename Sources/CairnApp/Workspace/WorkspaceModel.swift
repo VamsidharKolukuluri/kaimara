@@ -175,6 +175,7 @@ final class WorkspaceModel: ObservableObject {
     let root: URL
     @Published var missingTool: MissingTool?
     private var runRecipes: [URL: RunRecipe.Recipe?] = [:]
+    private(set) lazy var trace: TraceModel = { let t = TraceModel(); t.ws = self; return t }()
     private(set) lazy var debug: DebugModel = { let d = DebugModel(root: root); d.ws = self; return d }()
     let rootNode: FileNode
     let git: Git?
@@ -192,7 +193,7 @@ final class WorkspaceModel: ObservableObject {
     /// What the left panel shows.
     @Published var sidebarMode: SidebarMode = .files { didSet { if sidebarMode != oldValue { refreshEditorHighlights() } } }
     var highlightRefresh: DispatchWorkItem?
-    @Published var rightPanel: RightPanel? = nil
+    @Published var rightPanel: RightPanel? = nil { didSet { if oldValue == .debug || rightPanel == .debug { debug.syncMarks() } } }
     /// A file or folder name being typed in the file tree.
     @Published var naming: Naming?
     @Published var markdownMode: MarkdownMode = .split
