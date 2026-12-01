@@ -84,6 +84,10 @@ import Testing
         #expect(kind("std::vector<int> v; // note", "// note", .cpp) == .comment)
         #expect(kind("public class Main { String s = \"hi\"; }", "\"hi\"", .java) == .string)
         #expect(kind("def area(w)\n  w * 2\nend\n", "def", .ruby) == .keyword)
+        #expect(SourceLanguage.detect(fileName: "primes.lua") == .lua)
+        #expect(kind("local function area(w)\n  return w * 2 -- twice\nend\n", "local", .lua) == .keyword)
+        #expect(kind("local function area(w)\n  return w * 2 -- twice\nend\n", "-- twice", .lua) == .comment)
+        #expect(kind("print(\"hi\")\n", "\"hi\"", .lua) == .string)
         #expect(kind("if [ -f x ]; then echo \"yes\"; fi\n", "\"yes\"", .shell) == .string)
     }
 

@@ -1,5 +1,5 @@
 {
-  "originHash" : "78a2902b7c98f1ac4740380b9af3e56f5c14e6b4e5f1cbbd4f3f6dd26f351ace",
+  "originHash" : "1c05e905736226ace6e22f051bc6f253318825380688d3486c28d283e9567d9a",
   "pins" : [
     {
       "identity" : "swift-argument-parser",
@@ -116,6 +116,15 @@
       "state" : {
         "revision" : "ee35a6ebefcef0c5c416c0d1ccec7370cfca5a24",
         "version" : "0.24.8"
+      }
+    },
+    {
+      "identity" : "tree-sitter-lua",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/tree-sitter-grammars/tree-sitter-lua",
+      "state" : {
+        "revision" : "534c461d2b75b0887ec968ef9635f4460b0878b7",
+        "version" : "0.3.0"
       }
     },
     {

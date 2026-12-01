@@ -8,6 +8,11 @@ public enum RunRecipe {
     public struct Recipe: Equatable, Sendable {
         /// The command, as shown above the output.
         public let command: String
+        /// The command as printed above the output: a compiled language's build folder is
+        /// written `$TMPDIR` and the step that makes it is left out.
+        public var shown: String {
+            command.replacingOccurrences(of: "mkdir -p \(RunRecipe.out) && ", with: "").replacingOccurrences(of: RunRecipe.out, with: "$TMPDIR")
+        }
         /// The program it starts with (`python3`, `cc`), nil for a `#!` line.
         public let tool: String?
         /// The tool's everyday name ("Python", "Node.js").
@@ -187,7 +192,7 @@ public enum RunRecipe {
         return "exec \(quote(sh)) -lic \(quote(command))"
     }
 
-    private static let out = "\"${TMPDIR:-/tmp}/kaimara-run\""
+    fileprivate static let out = "\"${TMPDIR:-/tmp}/kaimara-run\""
 
     private static func build(_ compile: String, _ stem: String, run: String? = nil) -> String {
         "mkdir -p \(out) && \(compile) && \(run ?? "\(out)/\(stem)")"

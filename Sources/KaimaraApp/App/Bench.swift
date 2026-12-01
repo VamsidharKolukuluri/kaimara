@@ -894,22 +894,73 @@ enum Bench {
             await shot("agent-done")
             exit(0)
         }
-        if env["KAIMARA_SHOT_ONLY"] == "clip-trace" {
-            // The frames of a short film of Trace: the window at each beat, numbered, with a
-            // manifest saying how long each is held and what is written under it.
-            // Scripts/make-clip.swift turns them into a video.
-            var beats: [[String: Any]] = []
-            var n = 0
-            func frame(hold: Double, caption: String) async {
-                guard let w = NSApp.windows.first(where: \.isVisible) else { return }
-                n += 1
-                let name = String(format: "frame-%04d.png", n)
-                let p = Process()
-                p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-                p.arguments = ["-x", "-o", "-l", "\(w.windowNumber)", "\(dir)/\(name)"]
-                try? p.run(); p.waitUntilExit()
-                beats.append(["file": name, "hold": hold, "caption": caption])
+        // The frames of a short film: the window at each beat, numbered, with a manifest saying
+        // how long each is held and what is written under it. Scripts/make-clip.swift turns
+        // them into a video.
+        var beats: [[String: Any]] = []
+        var n = 0
+        func frame(hold: Double, caption: String) async {
+            guard let w = NSApp.windows.first(where: \.isVisible) else { return }
+            n += 1
+            let name = String(format: "frame-%04d.png", n)
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            p.arguments = ["-x", "-o", "-l", "\(w.windowNumber)", "\(dir)/\(name)"]
+            try? p.run(); p.waitUntilExit()
+            beats.append(["file": name, "hold": hold, "caption": caption])
+        }
+        func writeBeats() {
+            if let data = try? JSONSerialization.data(withJSONObject: beats, options: [.prettyPrinted]) {
+                try? data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("beats.json"))
             }
+        }
+        if env["KAIMARA_SHOT_ONLY"] == "clip-run" {
+            // Run: a language this Mac does not have, installed on the first Run, then a compiled one.
+            // KAIMARA_TOOLCHAINS must point at an empty scratch folder (the install is real).
+            let lua = ws.root.appendingPathComponent("primes.lua").standardizedFileURL
+            try? "-- The primes below a limit.\nlocal function primes(limit)\n    local found = {}\n    for n = 2, limit do\n        local prime = true\n        for _, p in ipairs(found) do\n            if p * p > n then break end\n            if n % p == 0 then prime = false; break end\n        end\n        if prime then found[#found + 1] = n end\n    end\n    return found\nend\n\nprint(table.concat(primes(60), \" \"))\n".write(to: lua, atomically: true, encoding: .utf8)
+            ws.open(lua)
+            _ = await waitUntil(3) { ws.activeDocument?.controller?.textView.window != nil }
+            if let w = NSApp.windows.first(where: \.isVisible), w.frame.size != size {
+                w.setFrame(NSRect(origin: w.frame.origin, size: size), display: true)
+            }
+            await wait(1.5)
+            await frame(hold: 2.2, caption: "A Lua script, on a Mac that has no Lua.")
+            ws.runActive()
+            _ = await waitUntil(30) { ws.missingTool != nil }
+            await wait(0.8)
+            await frame(hold: 2.6, caption: "Press Run. Kaimara sees what is missing and offers to fetch it.")
+            ws.installMissingTool()
+            // The install as it scrolls by: a frame every so often, thinned to a handful afterwards.
+            let before = beats.count
+            let started = Date()
+            while Date().timeIntervalSince(started) < 600 {
+                await wait(1.5)
+                if ws.terminal.runTab?.recentText().contains("2 3 5 7") == true { break }
+                await frame(hold: 0.7, caption: "One click. It goes into Kaimara's own folder: no Homebrew, no setup.")
+            }
+            let during = Array(beats[before...])
+            if during.count > 7 {
+                beats.removeSubrange(before...)
+                for i in 0..<7 { beats.append(during[i * (during.count - 1) / 6]) }
+            }
+            _ = await waitUntil(5) { ws.terminal.runningFile == nil }
+            await wait(0.8)
+            await frame(hold: 3.0, caption: "Then your program runs.")
+            let cpp = ws.root.appendingPathComponent("stats.cpp").standardizedFileURL
+            try? "#include <iostream>\n#include <numeric>\n#include <vector>\n\nint main() {\n    std::vector<int> laps = {62, 58, 61, 57, 60};\n    int total = std::accumulate(laps.begin(), laps.end(), 0);\n    std::cout << \"laps    \" << laps.size() << \"\\n\";\n    std::cout << \"total   \" << total << \" s\\n\";\n    std::cout << \"average \" << total / double(laps.size()) << \" s\\n\";\n    return 0;\n}\n".write(to: cpp, atomically: true, encoding: .utf8)
+            ws.open(cpp)
+            _ = await waitUntil(3) { ws.activeDocument?.url.standardizedFileURL == cpp }
+            await wait(1.2)
+            await frame(hold: 2.0, caption: "Compiled languages too. Nothing to configure.")
+            ws.runActive()
+            _ = await waitUntil(60) { ws.terminal.runTab?.recentText().contains("average") == true && ws.terminal.runningFile == nil }
+            await wait(0.8)
+            await frame(hold: 3.2, caption: "⌘R builds it and runs it, right under your code.")
+            writeBeats()
+            exit(0)
+        }
+        if env["KAIMARA_SHOT_ONLY"] == "clip-trace" {
             let py = ws.root.appendingPathComponent("linked.py").standardizedFileURL
             try? "class Node:\n    def __init__(self, value):\n        self.value = value\n        self.next = None\n\ndef push(head, value):\n    node = Node(value)\n    node.next = head\n    return node\n\nhead = None\nfor n in [3, 1, 4]:\n    head = push(head, n)\n\nalias = head\nalias.value = 99\nprint(head.value)\n".write(to: py, atomically: true, encoding: .utf8)
             ws.open(py)
@@ -942,9 +993,7 @@ enum Bench {
                 await wait(0.45)
                 await frame(hold: i == max(0, last - 7) ? 1.6 : 0.34, caption: "And backwards, as far as you like.")
             }
-            if let data = try? JSONSerialization.data(withJSONObject: beats, options: [.prettyPrinted]) {
-                try? data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("beats.json"))
-            }
+            writeBeats()
             exit(0)
         }
         if env["KAIMARA_SHOT_ONLY"] == "debug" {

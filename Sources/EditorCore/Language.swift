@@ -2,7 +2,7 @@ import Foundation
 
 /// Languages the editor knows how to highlight. Detection is by file name.
 public enum SourceLanguage: String, CaseIterable, Sendable {
-    case swift, python, javascript, typescript, tsx, json, c, cpp, java, ruby, shell, go, rust, latex
+    case swift, python, javascript, typescript, tsx, json, c, cpp, java, ruby, shell, lua, go, rust, latex
     case plainText
 
     public static func detect(fileName: String) -> SourceLanguage {
@@ -25,6 +25,7 @@ public enum SourceLanguage: String, CaseIterable, Sendable {
         case "java": return .java
         case "rb", "rake", "gemspec": return .ruby
         case "sh", "bash", "zsh", "command": return .shell
+        case "lua", "rockspec": return .lua
         case "go": return .go
         case "rs": return .rust
         case "tex", "ltx", "latex", "sty", "cls": return .latex
@@ -42,6 +43,7 @@ public enum SourceLanguage: String, CaseIterable, Sendable {
             if line.contains("python") { return .python }
             if line.contains("node") || line.contains("deno") || line.contains("bun") { return .javascript }
             if line.contains("ruby") { return .ruby }
+            if line.contains("lua") { return .lua }
             if line.hasSuffix("sh") || line.contains("sh ") || line.contains("bash") || line.contains("zsh") { return .shell }
             return .plainText
         }
@@ -71,6 +73,7 @@ public enum SourceLanguage: String, CaseIterable, Sendable {
         case .java: "Java"
         case .ruby: "Ruby"
         case .shell: "Shell"
+        case .lua: "Lua"
         case .go: "Go"
         case .rust: "Rust"
         case .latex: "LaTeX"

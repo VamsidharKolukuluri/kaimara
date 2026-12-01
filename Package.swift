@@ -45,6 +45,7 @@ let package = Package(
         .package(url: "https://github.com/tree-sitter/tree-sitter-java", exact: "0.23.5"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-ruby", exact: "0.23.1"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-bash", exact: "0.23.3"),
+        .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-lua", exact: "0.3.0"),
         // CommonMark + GFM parser (tables, task lists, strikethrough) for the native preview.
         .package(url: "https://github.com/swiftlang/swift-markdown", exact: "0.7.3"),
         // VT100/xterm emulator and AppKit view for the terminal panel.
@@ -67,6 +68,7 @@ let package = Package(
                 .product(name: "TreeSitterJava", package: "tree-sitter-java"),
                 .product(name: "TreeSitterRuby", package: "tree-sitter-ruby"),
                 .product(name: "TreeSitterBash", package: "tree-sitter-bash"),
+                .product(name: "TreeSitterLua", package: "tree-sitter-lua"),
             ]
         ),
         .target(name: "GitKit"),

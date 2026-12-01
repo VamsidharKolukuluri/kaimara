@@ -4,6 +4,7 @@ import TreeSitterBash
 import TreeSitterC
 import TreeSitterCPP
 import TreeSitterJava
+import TreeSitterLua
 import TreeSitterRuby
 import TreeSitterGo
 import TreeSitterJSON
@@ -114,6 +115,7 @@ public final class SyntaxHighlighter: @unchecked Sendable {
         case .java: lang = Language(language: tree_sitter_java()); source = HighlightQueries.java
         case .ruby: lang = Language(language: tree_sitter_ruby()); source = HighlightQueries.ruby
         case .shell: lang = Language(language: tree_sitter_bash()); source = HighlightQueries.bash
+        case .lua: lang = Language(language: tree_sitter_lua()); source = HighlightQueries.lua
         case .go: lang = Language(language: tree_sitter_go()); source = HighlightQueries.go
         case .rust: lang = Language(language: tree_sitter_rust()); source = HighlightQueries.rust
         case .plainText, .latex: return nil

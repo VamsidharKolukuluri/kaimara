@@ -35,7 +35,7 @@ section { padding:84px 0 0; }
 .kicker { color:var(--warm); font-size:13px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; }
 h2 { font-size:30px; line-height:1.2; color:#f1ede5; margin:8px 0 12px; font-weight:600; letter-spacing:-0.01em; }
 .feature p { margin:0 0 12px; }
-.feature img { width:100%; height:auto; display:block; border-radius:12px; border:1px solid var(--line); }
+.feature img, .feature video { width:100%; height:auto; display:block; border-radius:12px; border:1px solid var(--line); }
 .more { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:18px; margin-top:28px; }
 .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:20px 22px; }
 .card h3 { margin:0 0 6px; font-size:17px; color:#f1ede5; font-weight:600; }
@@ -169,7 +169,7 @@ footer { margin-top:96px; border-top:1px solid var(--line); padding:26px 0 40px;
         <p>Open a file in almost any language and run it. If the language isn't on your Mac yet, Kaimara offers to install it into its own folder: no administrator password, nothing else on your system touched.</p>
         <p>It keeps what it installed up to date, or holds a language on the release line you choose.</p>
       </div>
-      <img src="assets/trace-cpp.png" alt="A C++ file open in Kaimara with the Run and Trace buttons in the tab bar" loading="lazy">
+      <video controls muted preload="metadata" playsinline poster="assets/run-poster.png" src="assets/run.mp4" aria-label="A short film: a Lua script on a Mac without Lua is installed and run in one click, then a C++ file is built and run"></video>
     </div>
   </section>
 

@@ -298,7 +298,7 @@ final class WorkspaceModel: ObservableObject {
         let shell = ProcessInfo.processInfo.environment["SHELL"]
         let file = doc.url.standardizedFileURL
         missingTool = nil
-        terminal.run(RunRecipe.inLoginShell(recipe.script(toolchains: Self.toolchains.path), shell: shell), shown: recipe.command,
+        terminal.run(RunRecipe.inLoginShell(recipe.script(toolchains: Self.toolchains.path), shell: shell), shown: recipe.shown,
                      file: file, directory: doc.url.deletingLastPathComponent()) { [weak self] result in
             if let s = result?.status, s == RunRecipe.installable || s == RunRecipe.needsAppleTools {
                 self?.missingTool = MissingTool(file: file, recipe: recipe)

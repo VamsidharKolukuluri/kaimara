@@ -40,7 +40,7 @@ small things like the caret.
 ## Features
 
 **Editor** — TextKit 2 `NSTextView`; tree-sitter highlighting (Swift, Python,
-JavaScript, TypeScript/TSX, JSON, C, C++, Java, Ruby, shell, Go, Rust) that reparses incrementally and
+JavaScript, TypeScript/TSX, JSON, C, C++, Java, Ruby, Lua, shell, Go, Rust) that reparses incrementally and
 colours only the visible lines plus a margin; line numbers; current-line wash;
 find bar; go to line; undo; save; auto-indent; tabs; file tree that loads
 folders on expand; files changed on disk (by the agent or git) reload in place
@@ -366,6 +366,11 @@ KAIMARA_APPEARANCE=dark KAIMARA_BENCH=1 KAIMARA_SHOT_ONLY=clip-trace \
 swift Scripts/make-clip.swift /tmp/frames site/assets/trace.mp4 "Trace" "See your code run, one step at a time."
 ```
 
+`KAIMARA_SHOT_ONLY=clip-run` films Run the same way (`site/assets/run.mp4`):
+a Lua script on a Mac without Lua, installed on the first Run, then a C++
+file. Its install is real, so give it `KAIMARA_TOOLCHAINS=<an empty folder>`
+whose path you don't mind being on screen (the install log prints it).
+
 ## Build and run
 
 Requires macOS 14+ and Xcode (for the SwiftUI/AppKit SDK).
@@ -637,7 +642,7 @@ Scripts/check-flows.sh
   rounded, fading selection is not implemented.
 - **Soft wrap only**: long lines wrap; there is no horizontal scrolling mode.
 - Syntax highlighting needs a tree-sitter grammar: Swift, Python, JS, TS/TSX,
-  JSON, C, C++, Java, Ruby, shell, Go and Rust. Other files are plain text. Files over 5 MB are not
+  JSON, C, C++, Java, Ruby, Lua, shell, Go and Rust. Other files are plain text. Files over 5 MB are not
   highlighted.
 - The Markdown preview has no scroll sync, and tables are laid out with tab
   stops (no cell borders or wrapping).

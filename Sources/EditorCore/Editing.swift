@@ -53,6 +53,7 @@ public enum Editing {
         case .swift, .javascript, .typescript, .tsx, .c, .cpp, .java, .go, .rust: "//"
         case .python, .ruby, .shell: "#"
         case .latex: "%"
+        case .lua: "--"
         case .json, .plainText: nil
         }
     }
