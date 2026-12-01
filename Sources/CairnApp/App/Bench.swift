@@ -304,6 +304,7 @@ enum Bench {
         trace.go(to: trace.count - 1)
         let out = await waitFor(3) { await (trace.web.evaluate("document.getElementById('out').textContent") as? String) == "[7, 1]\n" }
         check("the last step shows the output", out)
+        check("the ruler counts how often a line has run", tEditor?.lineRuns[2] == 1 && (tEditor?.lineRuns.values.reduce(0, +) ?? 0) == trace.count)
         if let c = tEditor, let r = (c.text as NSString).range(of: "[7]") as NSRange?, r.location != NSNotFound {
             c.textView.insertText("[7, 8]", replacementRange: r)
         }
@@ -832,9 +833,15 @@ enum Bench {
             _ = await waitUntil(3) { ws.activeDocument?.controller?.textView.window != nil }
             ws.debug.mode = .trace
             ws.rightPanel = .debug
+            await shot("trace-empty")
+            ws.debug.mode = .live
+            await shot("live-empty")
+            ws.debug.mode = .trace
+            ws.trace.input = "5 7"
             ws.trace.start()
             _ = await waitUntil(30) { ws.trace.phase == .loaded }
             await shot("trace-start")
+            ws.trace.input = ""
             ws.trace.go(to: ws.trace.count - 3)
             await shot("trace-python")
             let cpp = ws.root.appendingPathComponent("grow.cpp").standardizedFileURL

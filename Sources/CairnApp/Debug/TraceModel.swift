@@ -32,13 +32,23 @@ final class TraceModel: ObservableObject {
     @Published var live: Bool = UserDefaults.standard.object(forKey: "trace.live") as? Bool ?? true {
         didSet { UserDefaults.standard.set(live, forKey: "trace.live") }
     }
-    /// What the program reads from standard input, per file.
-    @Published var input: String = "" { didSet { if let file { inputs[file] = input }; if input != oldValue { scheduleLive() } } }
-    private var inputs: [URL: String] = [:]
+    /// What each file's program reads from standard input.
+    @Published private var inputs: [URL: String] = [:]
+
+    /// The input of the file in front (the Input box edits this).
+    var input: String {
+        get { activeURL.map { inputs[$0] ?? "" } ?? "" }
+        set {
+            guard let url = activeURL, inputs[url] ?? "" != newValue else { return }
+            inputs[url] = newValue.isEmpty ? nil : newValue
+            if url == file { scheduleLive() }
+        }
+    }
+    private var activeURL: URL? { ws?.activeDocument?.url.standardizedFileURL }
 
     /// The input given for `url` (the Live debugger feeds the program the same text).
-    func input(for url: URL) -> String { url == file ? input : (inputs[url] ?? "") }
-    func setInput(_ text: String, for url: URL) { if url == file { input = text } else { inputs[url] = text } }
+    func input(for url: URL) -> String { inputs[url] ?? "" }
+    func setInput(_ text: String, for url: URL) { inputs[url] = text.isEmpty ? nil : text }
 
     /// The diagram's web view, made the first time a trace is shown (not at launch).
     private(set) lazy var web: TraceWeb = {
@@ -74,7 +84,6 @@ final class TraceModel: ObservableObject {
         let url = doc.url.standardizedFileURL
         if url != file {
             file = url
-            input = inputs[url] ?? ""
             trace = nil
             step = 0
         }
@@ -82,7 +91,7 @@ final class TraceModel: ObservableObject {
         playing = false
         let keep = keepingStep && trace != nil
         if keep { refreshing = true } else { phase = .tracing; web.showEmpty("") }
-        let stdin = input
+        let stdin = inputs[url] ?? ""
         task?.cancel()
         task = Task { [weak self] in
             guard let self else { return }
@@ -211,12 +220,12 @@ final class TraceModel: ObservableObject {
         NSSound.beep()   // this line never runs
     }
 
-    /// How many times each line runs in the whole trace, and has run up to this step (for the ruler).
-    func runs(of line: Int) -> (total: Int, soFar: Int)? {
-        guard let steps = trace?.steps, !stale else { return nil }
-        var total = 0, soFar = 0
-        for (i, s) in steps.enumerated() where s.line == line { total += 1; if i <= step { soFar += 1 } }
-        return (total, soFar)
+    /// How many times each line has run up to the step shown (for the ruler).
+    func runsSoFar() -> [Int: Int] {
+        guard let steps = trace?.steps, !stale else { return [:] }
+        var counts: [Int: Int] = [:]
+        for s in steps.prefix(step + 1) { counts[s.line, default: 0] += 1 }
+        return counts
     }
 
     private func revealStep() {

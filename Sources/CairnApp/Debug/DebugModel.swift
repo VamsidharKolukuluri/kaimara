@@ -115,7 +115,10 @@ final class DebugModel: ObservableObject {
         for (url, doc) in ws.documents {
             guard let c = doc.controller else { continue }
             c.breakpoints = breakpoints[url] ?? []
-            c.debugLine = location?.url == url ? location?.line : (tracing ? ws.trace.line(for: url) : nil)
+            let traced = tracing && location == nil ? ws.trace.line(for: url) : nil
+            c.debugLine = location?.url == url ? location?.line : traced
+            c.debugLineIsError = traced != nil && ws.trace.isCrash
+            c.lineRuns = traced != nil ? ws.trace.runsSoFar() : [:]
             c.onToggleBreakpoint = { [weak self] line in self?.rulerClicked(url, line: line) }
             c.onBreakpointsMoved = { [weak self] lines in
                 guard let self else { return }

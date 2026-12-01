@@ -58,6 +58,13 @@ final class LineNumberRuler: NSRulerView {
                 palette.lane(4).setFill()
                 NSBezierPath(ovalIn: NSRect(x: 5, y: midY - 4, width: 8, height: 8)).fill()
             }
+            if let runs = controller.lineRuns[line], runs > 1, controller.debugLine != line, !controller.breakpoints.contains(line) {
+                // Trace: this line has run several times so far (a loop, a function called again).
+                let count = NSAttributedString(string: runs > 99 ? "99+" : "×\(runs)", attributes: [
+                    .font: NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .medium),
+                    .foregroundColor: palette.accent.withAlphaComponent(0.75)])
+                count.draw(at: NSPoint(x: 3, y: midY - count.size().height / 2))
+            }
             if controller.debugLine == line {
                 let arrow = NSBezierPath()
                 let onDot = controller.breakpoints.contains(line)

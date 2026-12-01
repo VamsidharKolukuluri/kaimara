@@ -254,6 +254,13 @@ final class WorkspaceModel: ObservableObject {
         terminal.toggle(editor: activeDocument?.controller?.textView)
     }
 
+    /// The folder is being closed: end its shells, any program being debugged, and a trace in progress.
+    func shutdown() {
+        debug.stop()
+        trace.clear()
+        terminal.shutdown()
+    }
+
     // MARK: Run
 
     /// How to run a document's file, if its language is known. Worked out

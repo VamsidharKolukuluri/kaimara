@@ -566,7 +566,7 @@ function updateInspector() {
     if (!sel) { const top = [...st.stack].reverse().find(f => !f.ghost && f.vars.length); if (top) sel = { kind: "var", id: top.vars[top.vars.length - 1].id }; } // nothing changed: explain the newest variable
   }
   $("ifollow").hidden = !PIN;
-  if (!sel) { box.innerHTML = '<span class="hint">Click any variable, heap box or frame on the right to see what it is, why it has that size, where it lives and how long it lives. When nothing is selected, this follows whatever changed.</span>'; return; }
+  if (!sel) { box.innerHTML = '<span class="hint">Click any variable, heap box or frame above to see what it is, why it has that size, where it lives and how long it lives. When nothing is selected, this follows whatever changed.</span>'; return; }
   let html = "";
   if (sel.kind === "var") { const r = findVar(st, sel.id); if (r) { html = explainVar(st, r.v); const el = document.querySelector(`.var[data-vid="${CSS.escape(sel.id)}"]`); if (el) el.classList.add("sel"); } }
   else if (sel.kind === "heap") { const h = findHeap(st, sel.id); if (h) { html = explainHeap(st, h); const el = document.querySelector(`.hobj[data-id="${CSS.escape(h.id)}"]`); if (el) el.classList.add("sel"); } }
@@ -609,6 +609,8 @@ window.cairnLoad = (trace, step) => {
   TRACE = typeof trace === "string" ? JSON.parse(trace) : trace;
   if (!keepPin) PIN = null;
   S = TRACE ? Math.max(0, Math.min(TRACE.steps.length - 1, step || 0)) : 0;
+  // The legend's ownership arrow is a C++ idea: leave it out for the other languages.
+  const owns = document.querySelectorAll(".legend > span")[2]; if (owns) owns.hidden = !!(TRACE && TRACE.lang && TRACE.lang !== "cpp");
   render();
   return TRACE ? TRACE.steps.length : 0;
 };

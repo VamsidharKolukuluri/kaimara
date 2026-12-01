@@ -192,8 +192,9 @@ box per running function with its variables, the objects on the heap, arrows
 from every pointer and reference to what it points at, and what changed in
 this step in yellow. A sentence says what happened ("`a` and `b` refer to the
 same list. No copy was made"), and clicking any box explains it: what it is,
-its size, where it lives, how long. Click beside a line number to jump to
-where that line runs next (⇧-click: before). With *Live* on, the trace
+its size, where it lives, how long. Beside the line numbers, ×3 says a line
+has run three times so far, and a crash is washed in red on its line. Click
+beside a line number to jump to where that line runs next (⇧-click: before). With *Live* on, the trace
 follows your typing: change one thing, stay on the same step, and see what it
 does to memory. *Input* is what the program reads from the keyboard. Python
 (`sys.settrace`), C and C++ (LLDB: vectors, strings, maps, `new` and
@@ -514,7 +515,7 @@ breakpoint set in the margin, its stack and variables, a step, its output, a
 build error explained (with `CAIRN_BENCH_PYTHON=1`, a Python script too); and
 Trace: a Python run recorded, its line marked, two frames and a shared list
 drawn with arrows, a step back, a jump to a line, a live re-trace after an
-edit, a compile error, and C under LLDB; and the editing commands. All 153
+edit, a compile error, and C under LLDB; and the editing commands. All 154
 steps pass.
 `CAIRN_BENCH_ONLY=run-debug` runs just the Run, Debug and Trace steps, which
 send no keystrokes; `CAIRN_BENCH_ONLY=languages` (with `CAIRN_TOOLCHAINS` set

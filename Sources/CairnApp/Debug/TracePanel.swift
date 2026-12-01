@@ -78,7 +78,15 @@ struct TracePanel: View {
 
     @ViewBuilder private var notes: some View {
         let p = theme.palette
-        if let error = trace.compileNote {
+        if trace.phase == .loaded, let file = trace.file, let active = ws.activeDocument?.url.standardizedFileURL, active != file {
+            // Another tab is in front: say whose run this is.
+            HStack(spacing: 6) {
+                Text("This is the run of \(file.lastPathComponent).").font(.system(size: 11.5)).foregroundStyle(p.dim)
+                Button("Show it") { ws.open(file) }.buttonStyle(.plain).font(.system(size: 11.5)).foregroundStyle(p.tint)
+                Spacer()
+            }
+            .padding(.bottom, 8)
+        } else if let error = trace.compileNote {
             note(error.split(separator: "\n").prefix(3).joined(separator: "\n"), color: Color(nsColor: p.lane(4)), mono: true)
         } else if trace.phase == .loaded, trace.stale {
             note(trace.refreshing ? "Tracing the new text…" : trace.live ? "Edited: tracing again when you pause." : "Edited since this trace. Trace Again to catch up.", color: p.dim)

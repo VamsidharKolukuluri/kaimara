@@ -148,7 +148,7 @@ final class AppModel: ObservableObject {
 
     func open(folder: URL) {
         let ws = WorkspaceModel(root: folder)
-        workspace?.terminal.shutdown()
+        workspace?.shutdown()
         withAnimation(Motion.panel) { workspace = ws }
         var list = recentFolders.map(\.path).filter { $0 != folder.path }
         list.insert(folder.path, at: 0)
@@ -156,7 +156,7 @@ final class AppModel: ObservableObject {
     }
 
     func closeFolder() {
-        workspace?.terminal.shutdown()
+        workspace?.shutdown()
         withAnimation(Motion.panel) { workspace = nil }
     }
 

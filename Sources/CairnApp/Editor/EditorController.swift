@@ -17,6 +17,10 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
     // Debugging: breakpoints (line numbers) shown in the ruler, and the line the program is paused on.
     var breakpoints: Set<Int> = [] { didSet { if breakpoints != oldValue { ruler.needsDisplay = true } } }
     var debugLine: Int? { didSet { if debugLine != oldValue { refreshDebugLine(); ruler.needsDisplay = true } } }
+    /// The marked line is where the program crashed: washed in the error colour.
+    var debugLineIsError = false { didSet { if debugLineIsError != oldValue { refreshDebugLine() } } }
+    /// Trace: how many times each line has run up to the step shown (drawn in the ruler when more than once).
+    var lineRuns: [Int: Int] = [:] { didSet { if lineRuns != oldValue { ruler.needsDisplay = true } } }
     /// A click in the ruler beside a line.
     var onToggleBreakpoint: ((Int) -> Void)?
     /// Lines were added or removed above breakpoints: their new line numbers.
@@ -533,7 +537,7 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         var rect: NSRect?
         enumerateSegments(NSRange(location: r.location, length: max(1, r.length))) { rect = rect?.union($0) ?? $0 }
         guard let rect else { textView.overlay.setBands([], group: "debug"); return }
-        textView.overlay.setBands([(NSRect(x: 0, y: rect.minY, width: 20_000, height: rect.height), palette.accent.withAlphaComponent(0.17))], group: "debug")
+        textView.overlay.setBands([(NSRect(x: 0, y: rect.minY, width: 20_000, height: rect.height), (debugLineIsError ? palette.lane(4).withAlphaComponent(0.2) : palette.accent.withAlphaComponent(0.17)))], group: "debug")
     }
 
     /// Shows `line` without moving the caret's column needlessly (the debugger arriving at a line).
