@@ -102,25 +102,105 @@ final class CairnTextView: NSTextView {
 
     override func keyDown(with event: NSEvent) {
         let start = CACurrentMediaTime()
+        // ⌥↑ / ⌥↓ move the line, ⇧⌥↓ duplicates it (as in VS Code).
+        let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if event.keyCode == 126 || event.keyCode == 125, controller?.inline == nil {
+            if mods == .option { moveLines(up: event.keyCode == 126); return }
+            if mods == [.option, .shift], event.keyCode == 125 { duplicateLines(); return }
+        }
         isTyping = true
         super.keyDown(with: event)
         isTyping = false
         LatencyProbe.shared.keyHandled(eventTimestamp: event.timestamp, handlerStart: start, handlerEnd: CACurrentMediaTime())
     }
 
+    /// The text as NSString, without a copy.
+    private var ns: NSString { textStorage?.mutableString ?? (string as NSString) }
+    private var language: SourceLanguage { controller?.language ?? .plainText }
+    /// The file's own indent step (tabs, or 2 or 4 spaces), worked out when first needed.
+    private lazy var indentUnit: String = Editing.indentUnit(of: string)
+
+    /// Applies an editing command as one undo step.
+    private func apply(_ change: TextChange?, name: String) {
+        guard let change, isEditable else { NSSound.beep(); return }
+        super.insertText(change.text, replacementRange: change.range)
+        setSelectedRange(change.selection)
+        undoManager?.setActionName(name)
+    }
+
     override func insertNewline(_ sender: Any?) {
-        // Auto-indent: keep the current line's leading whitespace.
-        let loc = selectedRange().location
-        let indent = leadingIndentation(ofLineAt: loc, in: string)
-        super.insertNewline(sender)
-        if !indent.isEmpty { insertText(indent, replacementRange: selectedRange()) }
+        // Keep the line's indentation; go one step deeper after an opener, and put a waiting closer on its own line.
+        let sel = selectedRange()
+        guard sel.length == 0 else {
+            let indent = leadingIndentation(ofLineAt: sel.location, in: string)
+            super.insertNewline(sender)
+            if !indent.isEmpty { super.insertText(indent, replacementRange: selectedRange()) }
+            return
+        }
+        let r = Editing.newline(ns, at: sel.location, unit: indentUnit, language: language)
+        super.insertText(r.text, replacementRange: sel)
+        if r.caretOffset != (r.text as NSString).length { setSelectedRange(NSRange(location: sel.location + r.caretOffset, length: 0)) }
     }
 
     override func insertTab(_ sender: Any?) {
         // Tab accepts an autocomplete suggestion when one is showing.
         if controller?.autocomplete.accept() == true { return }
-        insertText("    ", replacementRange: selectedRange())
+        let sel = selectedRange()
+        // A selection across lines is indented as a block.
+        if sel.length > 0, ns.substring(with: sel).contains("\n") {
+            apply(Editing.indent(ns, selection: sel, unit: indentUnit), name: "Indent")
+        } else {
+            super.insertText(indentUnit, replacementRange: sel)
+        }
     }
+
+    override func insertBacktab(_ sender: Any?) {
+        if let change = Editing.outdent(ns, selection: selectedRange(), unit: indentUnit) { apply(change, name: "Outdent") }
+    }
+
+    /// Typing a bracket or a quote closes it, types over a closer that is
+    /// already there, or wraps the selection.
+    override func insertText(_ string: Any, replacementRange: NSRange) {
+        if replacementRange.location == NSNotFound, !hasMarkedText(), let s = string as? String, s.count == 1, let c = s.first,
+           controller?.inline == nil, let action = Editing.pair(typing: c, in: ns, selection: selectedRange(), language: language) {
+            let sel = selectedRange()
+            switch action {
+            case .insert(let text, let caretOffset):
+                super.insertText(text, replacementRange: replacementRange)
+                setSelectedRange(NSRange(location: sel.location + caretOffset, length: 0))
+            case .skip:
+                setSelectedRange(NSRange(location: sel.location + 1, length: 0))
+            case .wrap(let open, let close):
+                let inner = ns.substring(with: sel)
+                super.insertText(open + inner + close, replacementRange: sel)
+                setSelectedRange(NSRange(location: sel.location + (open as NSString).length, length: sel.length))
+            }
+            return
+        }
+        super.insertText(string, replacementRange: replacementRange)
+    }
+
+    /// Backspace inside an empty pair takes the closer with it.
+    override func deleteBackward(_ sender: Any?) {
+        let sel = selectedRange()
+        if sel.length == 0, language != .plainText, let pair = Editing.emptyPair(in: ns, at: sel.location) {
+            super.insertText("", replacementRange: pair)
+            return
+        }
+        super.deleteBackward(sender)
+    }
+
+    // MARK: Line commands (Edit menu)
+
+    func toggleComment() {
+        guard let token = Editing.commentToken(for: language) else { NSSound.beep(); return }
+        apply(Editing.toggleComment(ns, selection: selectedRange(), token: token), name: "Toggle Comment")
+    }
+
+    func moveLines(up: Bool) { apply(Editing.moveLines(ns, selection: selectedRange(), up: up), name: up ? "Move Line Up" : "Move Line Down") }
+    func duplicateLines() { apply(Editing.duplicateLines(ns, selection: selectedRange()), name: "Duplicate Line") }
+    func indentLines() { apply(Editing.indent(ns, selection: selectedRange(), unit: indentUnit), name: "Indent") }
+    func outdentLines() { apply(Editing.outdent(ns, selection: selectedRange(), unit: indentUnit), name: "Outdent") }
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)

@@ -145,6 +145,17 @@ are off for these commands, and the panel opens without taking focus. While
 a shell is showing, its last 40 lines go into the agent's context, so "fix
 this error" works after a failed build.
 
+**Editing** — the everyday moves, each one undo step: ⌘/ comments or
+uncomments the selected lines at their common indentation (in the language's
+own marker); Tab and ⇧Tab (or ⌘] and ⌘[) indent and outdent a selection by
+the file's own step, tabs or 2 or 4 spaces; ⌥↑ and ⌥↓ move lines, ⇧⌥↓
+duplicates them. Brackets and quotes close themselves, are typed over when
+already there, wrap a selection, and go together on Backspace; an apostrophe
+in a word stays an apostrophe. Return keeps the indentation, goes a step
+deeper after `{`, `(`, `[` or Python's `:`, and between `{` and `}` puts the
+closer on its own line. The bracket beside the caret and its partner are
+washed softly.
+
 **Run** — a source file has ▶ Run in the tab bar, where Export sits for documents (⌘R, or *Run File* in the
 palette). It saves the file and runs it from its own folder in a **Run** tab
 of the terminal, through your login shell, so the Python or Node your
@@ -415,7 +426,7 @@ Every module except the app target is covered by `swift test`.
 
 ## Tests
 
-`swift test` runs **242 tests** (Swift Testing), all offline, in about 3 s:
+`swift test` runs **254 tests** (Swift Testing), all offline, in about 3 s:
 
 - **GitKit** — porcelain v2 and diff parsing; stage/unstage/discard per hunk
   against temp repos (including paths with spaces and Unicode, binary files,
@@ -440,7 +451,9 @@ Every module except the app target is covered by `swift test`.
   are displayed but not executed, cost metering.
 - **EditorCore** — incremental line index vs full rescan on random edits,
   incremental and deferred tree-sitter reparses vs full parses, every embedded
-  query compiles, caret blink/idle/glide timing, fuzzy matching; run
+  query compiles, caret blink/idle/glide timing, fuzzy matching; the editing
+  commands (comment, indent, move, duplicate, pairs, Return, bracket
+  matching) as text in, text and selection out; run
   recipes: the command per language, shell quoting, the missing-tool guard
   run as real shell, and install-then-run against a stand-in installer.
 - **Tracing** — the tracers run for real: a Python program traced line by
@@ -500,7 +513,8 @@ breakpoint set in the margin, its stack and variables, a step, its output, a
 build error explained (with `CAIRN_BENCH_PYTHON=1`, a Python script too); and
 Trace: a Python run recorded, its line marked, two frames and a shared list
 drawn with arrows, a step back, a jump to a line, a live re-trace after an
-edit, a compile error, and C under LLDB. All 138 steps pass.
+edit, a compile error, and C under LLDB; and the editing commands. All 150
+steps pass.
 `CAIRN_BENCH_ONLY=run-debug` runs just the Run, Debug and Trace steps, which
 send no keystrokes; `CAIRN_BENCH_ONLY=languages` (with `CAIRN_TOOLCHAINS` set
 to a scratch folder) installs a language, runs a file with it and removes it. It brings the app to the front and types

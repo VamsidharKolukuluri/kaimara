@@ -1,4 +1,5 @@
 import AppKit
+import EditorCore
 import Agent
 import SwiftTerm
 import GitKit
@@ -217,7 +218,48 @@ enum Bench {
             debug.removeAllBreakpoints()
             check("breakpoints can all be removed", debug.breakpoints.isEmpty && cEditor?.breakpoints.isEmpty == true)
 
-            // 14. Trace: the whole run recorded, walked forwards and backwards, drawn as stack and heap.
+            // 13b. Editing: comment, indent, move and duplicate lines, pairs, smart Return, bracket match; each one undo.
+        let eURL = ws.root.appendingPathComponent("edit.py").standardizedFileURL
+        try? "def f(x):\n    a = 1\n    b = 2\n".write(to: eURL, atomically: true, encoding: .utf8)
+        ws.open(eURL)
+        _ = await waitUntil(3) { ws.activeDocument?.url.standardizedFileURL == eURL && ws.activeDocument?.controller?.textView.window != nil }
+        if let c = ws.activeDocument?.controller {
+            let tv = c.textView
+            tv.setSelectedRange(NSRange(location: 14, length: 0))   // in "a = 1"
+            tv.toggleComment()
+            check("⌘/ comments the line at its indentation", c.text == "def f(x):\n    # a = 1\n    b = 2\n")
+            tv.toggleComment()
+            check("and uncomments it", c.text == "def f(x):\n    a = 1\n    b = 2\n")
+            tv.moveLines(up: false)
+            check("a line moves down", c.text == "def f(x):\n    b = 2\n    a = 1\n")
+            c.undo.undo()
+            check("in one undo", c.text == "def f(x):\n    a = 1\n    b = 2\n")
+            tv.duplicateLines()
+            check("a line is duplicated", c.text == "def f(x):\n    a = 1\n    a = 1\n    b = 2\n")
+            c.undo.undo()
+            tv.setSelectedRange(NSRange(location: 10, length: 20))
+            tv.insertTab(nil)
+            check("Tab indents the selected lines", c.text == "def f(x):\n        a = 1\n        b = 2\n")
+            tv.insertBacktab(nil)
+            check("⇧Tab takes it back", c.text == "def f(x):\n    a = 1\n    b = 2\n")
+            tv.setSelectedRange(NSRange(location: (c.text as NSString).length, length: 0))
+            tv.insertText("    print", replacementRange: NSRange(location: NSNotFound, length: 0))
+            tv.insertText("(", replacementRange: NSRange(location: NSNotFound, length: 0))
+            check("typing ( closes it, the caret inside", c.text.hasSuffix("    print()") && tv.selectedRange().location == (c.text as NSString).length - 1)
+            check("the bracket beside the caret and its partner are found", Editing.matchingBrackets(in: c.text as NSString, at: tv.selectedRange().location) != nil)
+            tv.insertText(")", replacementRange: NSRange(location: NSNotFound, length: 0))
+            check("typing ) steps over it", c.text.hasSuffix("    print()") && tv.selectedRange().location == (c.text as NSString).length)
+            tv.deleteBackward(nil); tv.deleteBackward(nil)
+            tv.insertText("(", replacementRange: NSRange(location: NSNotFound, length: 0))
+            tv.deleteBackward(nil)
+            check("Backspace in an empty pair takes both", c.text.hasSuffix("    print"))
+            tv.setSelectedRange(NSRange(location: 9, length: 0))   // after "def f(x):"
+            tv.insertNewline(nil)
+            check("Return after a colon indents one step", c.text.hasPrefix("def f(x):\n    \n    a = 1") && tv.selectedRange().location == 14)
+            ws.documents[eURL]?.isDirty = false
+        } else { check("editing", false) }
+
+        // 14. Trace: the whole run recorded, walked forwards and backwards, drawn as stack and heap.
         let trace = ws.trace
         let tURL = ws.root.appendingPathComponent("refs.py").standardizedFileURL
         try? "def grow(xs):\n    xs.append(len(xs))\n    return xs\n\nnums = [7]\nsame = grow(nums)\nprint(same)\n".write(to: tURL, atomically: true, encoding: .utf8)

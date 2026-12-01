@@ -37,6 +37,14 @@ struct CairnCommands: Commands {
             Button("Add Selection to Chat") { app.workspace?.agent.addSelectionToChat() }
                 .keyboardShortcut("l")
             Toggle("Autocomplete", isOn: $autocomplete)
+            Divider()
+            Button("Toggle Comment") { editor?.toggleComment() }.keyboardShortcut("/")
+            Button("Indent") { editor?.indentLines() }.keyboardShortcut("]")
+            Button("Outdent") { editor?.outdentLines() }.keyboardShortcut("[")
+            // ⌥↑, ⌥↓ and ⇧⌥↓ are handled by the editor itself, so they keep their usual meaning in other text fields.
+            Button("Move Line Up  ⌥↑") { editor?.moveLines(up: true) }
+            Button("Move Line Down  ⌥↓") { editor?.moveLines(up: false) }
+            Button("Duplicate Line  ⇧⌥↓") { editor?.duplicateLines() }
         }
         CommandMenu("Debug") {
             Button("Trace File") { app.workspace.map { ws in ws.debug.mode = .trace; withAnimation(Motion.panel) { ws.rightPanel = .debug }; ws.trace.start() } }
@@ -86,6 +94,12 @@ struct CairnCommands: Commands {
     }
 
     private static func fn(_ key: Int) -> KeyEquivalent { KeyEquivalent(Character(UnicodeScalar(UInt16(key))!)) }
+
+    /// The editor of the active tab, when the keyboard is in it.
+    private var editor: CairnTextView? {
+        guard let tv = app.workspace?.activeDocument?.controller?.textView, tv.window?.firstResponder === tv else { return nil }
+        return tv
+    }
 
     private func togglePanel(_ p: WorkspaceModel.RightPanel) {
         guard let ws = app.workspace else { return }

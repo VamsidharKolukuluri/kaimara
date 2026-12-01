@@ -216,6 +216,18 @@ struct CommandPalette: View {
             .init(id: "c:run", kind: .command, title: "Run File", shortcut: "⌘R") {
                 DispatchQueue.main.async { ws.runActive() }
             },
+            .init(id: "c:comment", kind: .command, title: "Toggle Comment", shortcut: "⌘/") {
+                DispatchQueue.main.async { ws.activeDocument?.controller?.textView.toggleComment() }
+            },
+            .init(id: "c:moveup", kind: .command, title: "Move Line Up", shortcut: "⌥↑") {
+                DispatchQueue.main.async { ws.activeDocument?.controller?.textView.moveLines(up: true) }
+            },
+            .init(id: "c:movedown", kind: .command, title: "Move Line Down", shortcut: "⌥↓") {
+                DispatchQueue.main.async { ws.activeDocument?.controller?.textView.moveLines(up: false) }
+            },
+            .init(id: "c:duplicate", kind: .command, title: "Duplicate Line", shortcut: "⇧⌥↓") {
+                DispatchQueue.main.async { ws.activeDocument?.controller?.textView.duplicateLines() }
+            },
             .init(id: "c:trace", kind: .command, title: "Trace File", detail: "Record the run and step through it, forwards and backwards", shortcut: "⇧⌘T") {
                 DispatchQueue.main.async { ws.debug.mode = .trace; withAnimation(Motion.panel) { ws.rightPanel = .debug }; ws.trace.start() }
             },

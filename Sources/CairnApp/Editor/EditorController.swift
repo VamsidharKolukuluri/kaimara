@@ -445,6 +445,27 @@ final class EditorController: NSObject, NSTextViewDelegate, NSTextStorageDelegat
         let line = lineIndex.lineNumber(at: loc)
         if line != lastCaretLine { lastCaretLine = line; ruler.needsDisplay = true }
         onCaretMove?(line, lineIndex.column(at: loc))
+        updateBracketMatch()
+    }
+
+    private var bracketsShown = false
+
+    /// A soft wash on the bracket beside the caret and on its partner.
+    private func updateBracketMatch() {
+        let sel = textView.selectedRange()
+        guard sel.length == 0, language != .plainText, inline == nil,
+              let (a, b) = Editing.matchingBrackets(in: textView.textStorage?.mutableString ?? (textView.string as NSString), at: sel.location) else {
+            if bracketsShown { bracketsShown = false; textView.overlay.setBands([], group: "brackets") }
+            return
+        }
+        var bands: [(NSRect, NSColor)] = []
+        for at in [a, b] {
+            enumerateSegments(NSRange(location: at, length: 1)) { r in
+                bands.append((r.insetBy(dx: -1, dy: 3), self.palette.accent.withAlphaComponent(0.20)))
+            }
+        }
+        bracketsShown = true
+        textView.overlay.setBands(bands, group: "brackets")
     }
 
     private func enumerateSegments(_ range: NSRange, _ body: (NSRect) -> Void) {
