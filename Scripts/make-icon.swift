@@ -8,9 +8,9 @@ import AppKit
 let k: [[(CGFloat, CGFloat)]] = [
     [(10, 0), (42, 0), (42, 100), (10, 100)],
     [(0, 0), (52, 0), (52, 17), (0, 17)], [(0, 83), (52, 83), (52, 100), (0, 100)],
-    [(36, 60), (74, 15), (93, 15), (38, 80)],
+    [(36, 58), (72, 15), (95, 15), (38, 82)],
     [(64, 0), (103, 0), (103, 17), (64, 17)],
-    [(53, 63), (71, 40), (108, 83), (76, 83)],
+    [(54, 64), (72, 41), (108, 83), (76, 83)],
     [(67, 83), (114, 83), (114, 100), (67, 100)],
 ]
 
@@ -38,7 +38,7 @@ func render(_ px: Int) -> Data {
     let teal = NSColor(srgbRed: 0.27, green: 0.44, blue: 0.42, alpha: 1)
     teal.setFill(); teal.setStroke()
     letter.lineJoinStyle = .round
-    letter.lineWidth = 1.6 * unit
+    letter.lineWidth = 3 * unit
     letter.windingRule = .nonZero
     letter.fill(); letter.stroke()
     NSGraphicsContext.restoreGraphicsState()

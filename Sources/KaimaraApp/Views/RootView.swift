@@ -116,7 +116,7 @@ struct KaimaraMark: View {
             }
             let color = Color(nsColor: palette.accent)
             ctx.fill(path, with: .color(color))
-            ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 1.6 * scale, lineJoin: .round))
+            ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 3 * scale, lineJoin: .round))
         }
     }
 
@@ -125,9 +125,9 @@ struct KaimaraMark: View {
     static let k: [[(CGFloat, CGFloat)]] = [
         [(10, 0), (42, 0), (42, 100), (10, 100)],
         [(0, 0), (52, 0), (52, 17), (0, 17)], [(0, 83), (52, 83), (52, 100), (0, 100)],
-        [(36, 60), (74, 15), (93, 15), (38, 80)],
+        [(36, 58), (72, 15), (95, 15), (38, 82)],
         [(64, 0), (103, 0), (103, 17), (64, 17)],
-        [(53, 63), (71, 40), (108, 83), (76, 83)],
+        [(54, 64), (72, 41), (108, 83), (76, 83)],
         [(67, 83), (114, 83), (114, 100), (67, 100)],
     ]
 }

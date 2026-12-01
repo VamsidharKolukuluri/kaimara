@@ -14,17 +14,17 @@ def K():
     return 114, [
         rect(10, 0, 42, 100),                       # stem
         rect(0, 0, 52, T), rect(0, 100 - T, 52, 100),
-        [(36, 60), (74, T - 2), (93, T - 2), (38, 80)],      # arm
+        [(36, 58), (72, T - 2), (95, T - 2), (38, 82)],      # arm
         rect(64, 0, 103, T),
-        [(53, 63), (71, 40), (108, 100 - T), (76, 100 - T)], # leg, starting on the arm
+        [(54, 64), (72, 41), (108, 100 - T), (76, 100 - T)], # leg, starting on the arm
         rect(67, 100 - T, 114, 100),
     ]
 
 def A():
     return 118, [
-        [(44, 0), (58, 0), (30, 100 - T), (15, 100 - T)],    # thin stroke
-        [(44, 0), (72, 0), (106, 100 - T), (74, 100 - T)],   # thick stroke
-        rect(30, 56, 82, 68),                                # bar
+        [(42, 0), (58, 0), (31, 100 - T), (14, 100 - T)],    # lighter stroke
+        [(42, 0), (72, 0), (106, 100 - T), (74, 100 - T)],   # heavier stroke
+        rect(32, 57, 84, 69),                                # bar
         rect(0, 100 - T, 46, 100), rect(62, 100 - T, 118, 100),
     ]
 
@@ -36,8 +36,8 @@ def M():
         rect(10, 0, 38, 100), rect(106, 0, 134, 100),
         rect(0, 0, 38, T), rect(106, 0, 144, T),
         rect(0, 100 - T, 48, 100), rect(96, 100 - T, 144, 100),
-        [(12, 0), (44, 0), (83, 80), (61, 80)],              # thick diagonal
-        [(102, 0), (118, 0), (83, 80), (70, 80)],            # thin diagonal
+        [(12, 0), (44, 0), (82, 86), (64, 86)],              # heavier diagonal
+        [(100, 0), (118, 0), (82, 86), (64, 86)],            # lighter diagonal
     ]
 
 def R():
@@ -67,7 +67,7 @@ def path(shapes, dx=0.0):
 def svg(parts, width, height, fill, background=None, pad=0):
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{-pad} {-pad} {width + 2 * pad:g} {height + 2 * pad:g}">']
     if background: out.append(f'<rect x="{-pad}" y="{-pad}" width="{width + 2 * pad:g}" height="{height + 2 * pad:g}" fill="{background}"/>')
-    out.append(f'<g fill="{fill}" stroke="{fill}" stroke-width="1.6" stroke-linejoin="round">')
+    out.append(f'<g fill="{fill}" stroke="{fill}" stroke-width="3" stroke-linejoin="round">')
     for rule, d in parts: out.append(f'<path fill-rule="{rule}" d="{d}"/>')
     out.append('</g></svg>')
     return "\n".join(out)
@@ -80,7 +80,8 @@ def wordmark(gap=-5):
     for n, letter in enumerate(letters):
         w, shapes = letter()
         parts += path(shapes, x)
-        after = 7 if (letter, letters[n + 1] if n + 1 < len(letters) else None) == (I, M) else gap
+        pair = (letter.__name__, letters[n + 1].__name__) if n + 1 < len(letters) else None
+        after = {("I", "M"): 13, ("K", "A"): -9, ("R", "A"): -9, ("A", "I"): -3, ("M", "A"): -4, ("A", "R"): -3}.get(pair, gap)
         x += w + after
     return parts, x - gap
 
@@ -96,7 +97,7 @@ open(os.path.join(here, "kaimara-k.svg"), "w").write(svg(path(kshapes), kw, 100,
 tile = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">'
         f'<stop offset="0" stop-color="#faf5ed"/><stop offset="1" stop-color="#e8e0d4"/></linearGradient></defs>'
         f'<rect x="51" y="51" width="410" height="410" rx="92" fill="url(#g)"/>'
-        f'<g transform="translate(131,138) scale(2.2)" fill="{TEAL}" stroke="{TEAL}" stroke-width="1.6" stroke-linejoin="round">'
+        f'<g transform="translate(131,138) scale(2.2)" fill="{TEAL}" stroke="{TEAL}" stroke-width="3" stroke-linejoin="round">'
         + "".join(f'<path fill-rule="{r}" d="{d}"/>' for r, d in path(kshapes)) + '</g></svg>')
 open(os.path.join(here, "kaimara-icon.svg"), "w").write(tile)
 print("wrote", sorted(os.listdir(here)))
