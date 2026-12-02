@@ -95,9 +95,26 @@ public struct CheckpointStore: Sendable {
                           head: head, indexTree: idx)
     }
 
+    /// Where checkpoints were kept when the app was called Cairn.
+    static let cairnRefPrefix = "refs/cairn/checkpoints/"
+
+    /// Brings checkpoints made under the old name across, keeping their numbers. One whose
+    /// number is already taken here stays where it was (kept by git, just not listed).
+    private func adoptCairnCheckpoints() {
+        guard let out = try? git.run(["for-each-ref", "--format=%(refname) %(objectname)", Self.cairnRefPrefix]), !out.isEmpty else { return }
+        for line in out.split(separator: "\n") {
+            let p = line.split(separator: " ")
+            guard p.count == 2, let n = Int(p[0].dropFirst(Self.cairnRefPrefix.count)) else { continue }
+            // An all-zero old value makes update-ref refuse when the new ref already exists.
+            guard (try? git.run(["update-ref", Self.refPrefix + String(n), String(p[1]), String(repeating: "0", count: p[1].count)])) != nil else { continue }
+            _ = try? git.run(["update-ref", "-d", String(p[0])])
+        }
+    }
+
     /// All checkpoints, oldest first.
     public func list() throws -> [Checkpoint] {
         let fmt = "%(refname)%1f%(objectname)%1f%(tree)%1f%(creatordate:unix)%1f%(contents:subject)%1f%(contents:body)%1e"
+        adoptCairnCheckpoints()
         let out = try git.run(["for-each-ref", "--format=\(fmt)", Self.refPrefix])
         var result: [Checkpoint] = []
         for rec in out.split(separator: "\u{1e}") {
@@ -105,8 +122,11 @@ public struct CheckpointStore: Sendable {
             guard p.count == 6, let n = Int(p[0].dropFirst(Self.refPrefix.count)) else { continue }
             var head: String?, idx: String?
             for line in p[5].split(separator: "\n") {
-                if line.hasPrefix("Kaimara-Head: ") { head = String(line.dropFirst("Kaimara-Head: ".count)) }
-                if line.hasPrefix("Kaimara-Index-Tree: ") { idx = String(line.dropFirst("Kaimara-Index-Tree: ".count)) }
+                // Checkpoints made when the app was called Cairn carry its name in these lines.
+                for name in ["Kaimara", "Cairn"] {
+                    if line.hasPrefix("\(name)-Head: ") { head = String(line.dropFirst("\(name)-Head: ".count)) }
+                    if line.hasPrefix("\(name)-Index-Tree: ") { idx = String(line.dropFirst("\(name)-Index-Tree: ".count)) }
+                }
             }
             result.append(Checkpoint(number: n, oid: p[1], tree: p[2], label: p[4],
                                      date: Date(timeIntervalSince1970: TimeInterval(p[3]) ?? 0),

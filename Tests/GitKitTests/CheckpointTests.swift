@@ -41,6 +41,29 @@ import Testing
         #expect(try store.list().isEmpty)
     }
 
+    @Test func checkpointsFromTheOldNameComeAcross() throws {
+        let r = try TempRepo()
+        let store = CheckpointStore(git: r.git)
+        try store.create(label: "old one")
+        try r.write("x.txt", "1")
+        try store.create(label: "old two")
+        // Put them where the app kept them when it was called Cairn.
+        for c in try store.list() {
+            _ = try r.git.run(["update-ref", "refs/cairn/checkpoints/\(c.number)", c.oid])
+            _ = try r.git.run(["update-ref", "-d", c.ref])
+        }
+        // Number 1 is already taken under the new name (here by the commit of "old two").
+        let two = try r.git.trimmed(["rev-parse", "refs/cairn/checkpoints/2"])
+        _ = try r.git.run(["update-ref", "refs/kaimara/checkpoints/1", two])
+        let all = try store.list()
+        #expect(all.map(\.label) == ["old two", "old two"] && all.map(\.number) == [1, 2])
+        // The next one made continues the numbering.
+        try store.create(label: "new")
+        #expect(try store.list().last?.number == 3)
+        // The one whose number was taken is left in place, not lost.
+        #expect(try r.git.trimmed(["for-each-ref", "--format=%(refname)", "refs/cairn/"]) == "refs/cairn/checkpoints/1")
+    }
+
     @Test func rewindRestoresModifiedDeletedAndUntracked() throws {
         let r = try TempRepo()
         try r.write("untracked/keep.txt", "keep me\n")
