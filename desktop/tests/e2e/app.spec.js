@@ -160,6 +160,19 @@ test('Trace records the run of a Python file and steps through it, the line mark
   expect(await marked()).toBeNull();
 });
 
+test('Trace records a Java program too', async () => {
+  test.skip(!PYTHON || !have('javac'), 'needs a JDK and Python');
+  if (!(await row('Main.java').isVisible())) await row('src').click();
+  await row('Main.java').click();
+  await page.locator('#trace').click();
+  await expect(page.locator('#t-count')).toHaveText(/^Step 1 of \d+$/, { timeout: 90000 });
+  await page.locator('#t-last').click();
+  await expect(page.frameLocator('#viewer').locator('#out')).toContainText('java 6');
+  await expect(page.locator('#t-input-label')).toHaveText('Input (Scanner)');
+  await shot('05-trace-java');
+  await page.locator('#panel-close').click();
+});
+
 test('Go to File finds a file by a few letters', async () => {
   await page.keyboard.press('Control+p');
   await expect(page.locator('#palette')).toBeVisible();

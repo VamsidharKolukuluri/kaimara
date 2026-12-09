@@ -1,0 +1,73 @@
+# Kaimara for Windows and Linux (preview)
+
+The same idea as the Mac app, a quiet editor where you can run a file and watch it work, built
+for Windows and Linux. This is a first preview: it does less than the Mac app, and what it does
+is tested on both systems.
+
+## What it does today
+
+- **Edit.** A folder in the sidebar, files in tabs, syntax colouring for about 40 languages,
+  find and replace, Go to File (`Ctrl+P`), multiple cursors, comment toggling, auto-closing
+  brackets. Files keep their own line endings.
+- **Run** (`Ctrl+R` or `F5`). One button runs the current file, for the same languages
+  as the Mac app. Compiled languages build into a temporary folder, so nothing is left beside
+  your source. The program's output streams into a panel, and an Input box is its keyboard.
+  If a language is not installed, Kaimara says which one and gives the command that installs it.
+- **Trace** (`Ctrl+Shift+R`). Records the whole run of a Python or Java file and lets you step
+  through it forwards and backwards, with the stack and heap drawn and each step explained.
+  These are the Mac app's tracers and diagram, unchanged. C and C++ traces work on Linux where
+  LLDB's Python module loads (see Known limits).
+- **Themes.** The Mac app's 11 themes, previewed as you move through the list (`Ctrl+K`), or
+  following the system's light and dark setting.
+- **Git at a glance.** The branch and the number of changed files in the status bar, and a dot
+  beside changed files in the sidebar.
+
+## Not here yet (the Mac app has these)
+
+The AI agent, the live debugger with breakpoints, the terminal panel, self-installing languages,
+git history and commits, the Markdown and LaTeX previews, and the PDF viewer.
+
+## Known limits
+
+- **Unsigned.** Windows shows a SmartScreen warning the first time ("More info", then "Run
+  anyway"). Signing needs a code-signing certificate.
+- **C and C++ traces on Ubuntu 24.04.** The distribution's LLDB 18 does not load in its own
+  Python 3.12, so Kaimara says so and leaves Run, and Python and Java traces, working.
+- **C and C++ traces on Windows** are not available yet.
+- The install hints for Windows name `winget` packages; they were written from the package
+  names and not each tried on a fresh PC.
+
+## Install
+
+Download from the repository's Releases page:
+
+- **Windows:** `Kaimara-<version>-win-x64.exe` (installer; `-win-arm64.exe` for Arm PCs, and `-win.exe` works on both), or the `.zip` to run without installing.
+- **Linux:** `Kaimara-<version>-linux-x86_64.AppImage` (`chmod +x`, then run it), or the `.deb`
+  (`sudo apt install ./Kaimara-<version>-linux-amd64.deb`). `arm64` builds are there too.
+
+## Build it yourself
+
+```bash
+cd desktop
+npm ci
+npm test            # 16 unit tests, no window
+npm run e2e         # drives the real app (on Linux without a display: xvfb-run -a npm run e2e)
+npm start           # build and open the app
+npm run dist        # installers into desktop/release/
+```
+
+## How it is put together
+
+```
+src/main/      the system side (Node): recipes.js (how each kind of file runs), runner.js (processes),
+               trace.js (the tracers), files.js, git.js, settings.js, main.js (window, menu), preload.js
+src/renderer/  the page: app.js (tree, tabs, Run, Trace, palette), editor.js (CodeMirror 6), styles.css
+tests/unit/    recipes, running and stopping programs, files, git status, tracer output, settings
+tests/e2e/     the app driven as a person would: open, edit, save, run, type input, stop, trace, themes
+```
+
+Themes and tracers are not copied into this folder: the build reads them from the Mac app's
+sources (`Sources/Themes`, `Sources/Tracing`), so both apps always ship the same ones.
+
+It is an Electron app. That was chosen to have one tested build for two systems quickly; the page
+is plain web code and could move to a lighter shell later without being rewritten.

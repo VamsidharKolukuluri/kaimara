@@ -29,16 +29,26 @@ async function findTools(env = process.env, platform = process.platform) {
     const r = await capture(lldb, ['-P'], { timeout: 10000 });
     const modules = r.out.trim();
     if (r.status === 0 && modules && fs.existsSync(modules)) {
-      tools.lldbPython = python; tools.lldbModules = modules; tools.compiler = clang;
+      // Having the files is not enough: some distributions ship a module that fails to load
+      // (Ubuntu 24.04's LLDB 18 with Python 3.12 is one), so it is tried before it is offered.
+      if (await lldbImports(python, modules)) { tools.lldbPython = python; tools.lldbModules = modules; tools.compiler = clang; }
+      else tools.lldbBroken = true;
     }
   }
   return tools;
 }
 
-function setupMessage(language, platform) {
+/** Whether Python can really load LLDB from `modules`. */
+async function lldbImports(python, modules) {
+  const r = await capture(python, ['-c', 'import lldb; lldb.SBDebugger'], { env: { ...process.env, PYTHONPATH: modules }, timeout: 20000 });
+  return r.status === 0;
+}
+
+function setupMessage(language, platform, tools = {}) {
   const linux = platform !== 'win32';
   if (language === 'python') return 'Python isn\'t installed. Run the file once and Kaimara says how to install it.';
   if (language === 'java') return 'Tracing Java needs a JDK (javac) and Python 3. ' + (linux ? 'On Debian or Ubuntu:  sudo apt install default-jdk python3' : 'Install one with:  winget install EclipseAdoptium.Temurin.21.JDK');
+  if (linux && tools.lldbBroken) return "Tracing C and C++ drives LLDB from Python, and this system's LLDB does not load in its Python (a known fault in some distributions' packages, Ubuntu 24.04 among them). Run still works; Python and Java traces do too.";
   return linux
     ? 'Tracing C and C++ uses LLDB and clang. On Debian or Ubuntu:  sudo apt install lldb clang python3-lldb'
     : 'Tracing C and C++ is not available on Windows yet. Python and Java traces are.';
@@ -69,7 +79,7 @@ async function trace({ code, fileName, stdin = '', directory, support, tracers, 
       args = [...launcherArgs(python), path.join(tracers, 'jtrace.py')];
       env.CODETRACE_JDK = tools.jdkBin; env.KAIMARA_TRACE_BUILD = path.join(support, 'java-tracer');
     } else {
-      if (!tools.lldbPython || !tools.lldbModules) return { ok: false, stage: 'setup', message: setupMessage(language, platform) };
+      if (!tools.lldbPython || !tools.lldbModules) return { ok: false, stage: 'setup', message: setupMessage(language, platform, tools) };
       internalName = language === 'c' ? 'main.c' : 'main.cpp'; executable = tools.lldbPython;
       args = [path.join(tracers, 'trace.py')];
       env.PYTHONPATH = tools.lldbModules;
