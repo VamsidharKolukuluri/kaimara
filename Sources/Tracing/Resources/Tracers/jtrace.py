@@ -40,20 +40,20 @@ def main():
         f.write(code)
     classes = os.path.join(work, "classes")
     os.makedirs(classes, exist_ok=True)
-    cc = subprocess.run([JAVAC, "-g", "-encoding", "UTF-8", "-d", classes, jfile], capture_output=True, text=True)
+    cc = subprocess.run([JAVAC, "-g", "-encoding", "UTF-8", "-d", classes, jfile], capture_output=True, text=True, stdin=subprocess.DEVNULL)
     if cc.returncode:
         fail("compile", cc.stderr.replace(work + os.sep, ""))
     # build the tracer once (and again whenever its source changes)
     stamp = os.path.join(TRACER_BIN, "JavaTracer.class")
     if not os.path.exists(stamp) or os.path.getmtime(stamp) < os.path.getmtime(TRACER_SRC):
         os.makedirs(TRACER_BIN, exist_ok=True)
-        tb = subprocess.run([JAVAC, "-d", TRACER_BIN, TRACER_SRC], capture_output=True, text=True)
+        tb = subprocess.run([JAVAC, "-d", TRACER_BIN, TRACER_SRC], capture_output=True, text=True, stdin=subprocess.DEVNULL)
         if tb.returncode:
             fail("tracer", "Couldn't build JavaTracer:\n" + tb.stderr)
     # UTF-8 both ways whatever the system's own encoding is (Windows defaults to a legacy code page).
     run = subprocess.run([JAVA, "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-cp", TRACER_BIN, "JavaTracer", classes, main_cls,
                           stdin_path, max_steps, os.path.basename(jfile)],
-                         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+                         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, stdin=subprocess.DEVNULL)
     if not run.stdout.strip():
         fail("tracer", run.stderr[-2000:] or "tracer produced no output")
     sys.stdout.write(run.stdout)

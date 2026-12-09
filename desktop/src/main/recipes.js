@@ -47,10 +47,20 @@ const TOOLS = {
   bash: ['Bash', 'winget install Git.Git   (Git for Windows brings bash)', 'sudo apt install bash'],
 };
 
+/** Everyday names of tools with no install line of their own. */
+const OTHER = { nim: 'Nim', crystal: 'Crystal', scala: 'Scala', groovy: 'Groovy', runghc: 'Haskell', ocaml: 'OCaml', elixir: 'Elixir',
+  escript: 'Erlang', clojure: 'Clojure', fish: 'fish', tclsh: 'Tcl', zsh: 'zsh', awk: 'awk', sh: 'A shell', cmd: 'cmd' };
+
+/** `install` is a command to copy when `command` is true, and a plain sentence otherwise. */
 function toolInfo(tool, platform) {
   const t = TOOLS[tool];
-  if (!t) return { name: tool, install: platform === 'win32' ? `winget search ${tool}` : `install ${tool} with your package manager` };
-  return { name: t[0], install: platform === 'win32' ? t[1] : t[2] };
+  const win = platform === 'win32';
+  if (!t) {
+    const name = OTHER[tool] || tool;
+    return win ? { name, install: `winget search ${name}`, command: true } : { name, install: 'Your package manager has it.', command: false };
+  }
+  const install = win ? t[1] : t[2];
+  return { name: t[0], install, command: !install.startsWith('see ') };
 }
 
 /** The last part of a path, whichever way its slashes lean. */

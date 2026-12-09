@@ -547,7 +547,10 @@ async function runFile() {
   if (r.opened) return notice(`Opened ${r.opened} in your browser.`);
   if (r.missing) {
     const where = api.platform === 'win32' ? 'this PC' : 'this computer';
-    if (!r.missing.managed.length) return notice(`${r.missing.name} isn't installed on ${where}. To install it:`, r.missing.install);
+    if (!r.missing.managed.length) {
+      return r.missing.command ? notice(`${r.missing.name} isn't installed on ${where}. To install it:`, r.missing.install)
+        : notice(`${r.missing.name} isn't installed on ${where}. ${r.missing.install.replace(/^see /, 'See ')}`);
+    }
     // Kaimara can fetch this one itself, into its own folder.
     notice(`${r.missing.name} isn't installed on ${where}. Kaimara can download it into its own folder; nothing else on ${where} is changed.`);
     const b = el('button', 'quiet primary', `Install ${r.missing.managedName}`);
@@ -575,8 +578,8 @@ async function installThenRun(missing, tab) {
   state.run.id = null;
   actions();
   if (!r.ok) return out((r.error || 'The install failed.') + '\n', 'end bad');
-  out(`${missing.managedName} is installed.\n\n`, 'end');
-  if (state.active === tab) runFile();
+  // Installed: run what was asked for. (If the user moved to another tab meanwhile, say so and leave it.)
+  if (state.active === tab) runFile(); else out(`${missing.managedName} is installed.\n`, 'end');
 }
 api.run.onInstallData(text => { if (state.run.id === 'install') out(text); });
 

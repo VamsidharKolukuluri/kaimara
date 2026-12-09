@@ -44,11 +44,13 @@ test('tools are looked for under the names each platform uses', () => {
 test('a missing tool comes back with its everyday name and how to install it here', () => {
   const none = () => null;
   const w = resolve(recipe('a.py', '', 'win32'), { platform: 'win32', find: none });
-  assert.deepEqual(w.missing, { tool: 'python', name: 'Python', install: 'winget install Python.Python.3.13' });
+  assert.deepEqual(w.missing, { tool: 'python', name: 'Python', install: 'winget install Python.Python.3.13', command: true });
   const l = resolve(recipe('a.go', '', 'linux'), { platform: 'linux', find: none });
   assert.equal(l.missing.name, 'Go');
   assert.match(l.missing.install, /apt install golang/);
-  assert.match(toolInfo('fish', 'linux').install, /package manager/);
+  assert.deepEqual(toolInfo('fish', 'linux'), { name: 'fish', install: 'Your package manager has it.', command: false });
+  assert.deepEqual(toolInfo('nim', 'win32'), { name: 'Nim', install: 'winget search Nim', command: true });
+  assert.equal(toolInfo('swift', 'linux').command, false, 'a pointer to a web page is not a command to copy');
   // The build step is found but the runtime is not: say so before anything is compiled.
   const half = resolve(recipe('Main.java', '', 'linux'), { platform: 'linux', find: find({ javac: '/usr/bin/javac' }) });
   assert.equal(half.missing.tool, 'java');

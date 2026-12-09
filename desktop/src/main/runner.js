@@ -89,7 +89,8 @@ function capture(program, args, { cwd, env, timeout = 60000, input } = {}) {
     const finish = r => { if (!done) { done = true; clearTimeout(timer); resolve(r); } };
     try { child = start(program, args, { cwd, env, windowsHide: true, detached: process.platform !== 'win32' }); }
     catch (e) { return resolve({ status: 127, out: '', err: e.message, timedOut: false }); }
-    const timer = setTimeout(() => { timedOut = true; killTree(child); }, timeout);
+    // After the time limit the tree is ended; if something still holds its pipes open, the wait ends anyway.
+    const timer = setTimeout(() => { timedOut = true; killTree(child); setTimeout(() => finish({ status: null, out, err, timedOut }), 3000); }, timeout);
     child.stdout.on('data', d => { out += d.toString('utf8'); });
     child.stderr.on('data', d => { err += d.toString('utf8'); });
     child.on('error', e => finish({ status: 127, out, err: err + e.message, timedOut }));

@@ -30,6 +30,17 @@ async function launch(env = {}) {
 const shot = name => page.screenshot({ path: path.join(SHOTS, `${process.platform}${process.env.KAIMARA_APP ? '-packaged' : ''}-${name}.png`) });
 const row = name => page.locator('#tree .row', { hasText: name }).first();
 const editorText = () => page.evaluate(() => document.querySelector('.cm-content').innerText);
+/** Waits for a trace to finish; a failed trace fails the test with what the app said. */
+async function traced(timeout = 100000) {
+  const outcome = await page.waitForFunction(() => {
+    const msg = document.getElementById('trace-message'), count = document.getElementById('t-count').textContent;
+    if (!msg.hidden) return msg.textContent.startsWith('Recording') ? null : { error: msg.textContent };
+    return /^Step 1 of \d+$/.test(count) ? { count } : null;
+  }, null, { timeout });
+  const value = await outcome.jsonValue();
+  expect(value.error, value.error).toBeUndefined();
+  return +value.count.match(/of (\d+)/)[1];
+}
 
 test.beforeAll(async () => {
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -117,7 +128,7 @@ test('a language that is not installed is named, with the command that installs 
   await row('other.nim').click();
   await page.locator('#run').click();
   await expect(page.locator('#notice')).toContainText("Nim isn't installed");
-  await expect(page.locator('#notice code')).toHaveText(/nim/);
+  await expect(page.locator('#notice')).toContainText(process.platform === 'win32' ? 'winget search Nim' : 'Your package manager has it.');
   await shot('04-missing');
   await page.locator('#notice button.icon').click();
   await expect(page.locator('#notice')).toBeHidden();
@@ -135,8 +146,7 @@ test('a language Kaimara can install is offered, downloaded into its own folder,
   test.setTimeout(600000);
   await page.locator('#install').click();
   await expect(page.locator('#run-label')).toHaveText('Stop');
-  await expect(page.locator('#output')).toContainText('Zig is installed.', { timeout: 420000 });
-  await expect(page.locator('#output')).toContainText('zig ok', { timeout: 150000 });
+  await expect(page.locator('#output')).toContainText('zig ok', { timeout: 540000 });
   await expect(page.locator('#output .end').last()).toHaveText(/Finished\./);
   await shot('04-installed-and-ran');
   expect(fs.existsSync(path.join(toolchains, 'data', 'installs', 'zig'))).toBe(true);
@@ -160,8 +170,7 @@ test('Trace records the run of a Python file and steps through it, the line mark
   test.skip(!PYTHON, 'needs Python');
   await row('hello.py').click();
   await page.locator('#trace').click();
-  await expect(page.locator('#t-count')).toHaveText(/^Step 1 of \d+$/, { timeout: 60000 });
-  const total = +(await page.locator('#t-count').textContent()).match(/of (\d+)/)[1];
+  const total = await traced();
   expect(total).toBeGreaterThan(8);
   const viewer = page.frameLocator('#viewer');
   await expect(viewer.locator('#stack')).toBeVisible();
@@ -190,8 +199,9 @@ test('Trace records a Java program too', async () => {
   test.skip(!PYTHON || !have('javac'), 'needs a JDK and Python');
   if (!(await row('Main.java').isVisible())) await row('src').click();
   await row('Main.java').click();
+  test.setTimeout(150000);
   await page.locator('#trace').click();
-  await expect(page.locator('#t-count')).toHaveText(/^Step 1 of \d+$/, { timeout: 90000 });
+  expect(await traced(120000)).toBeGreaterThan(3);
   await page.locator('#t-last').click();
   await expect(page.frameLocator('#viewer').locator('#out')).toContainText('java 6');
   await expect(page.locator('#t-input-label')).toHaveText('Input (Scanner)');

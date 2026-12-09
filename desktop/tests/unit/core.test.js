@@ -130,3 +130,16 @@ test('settings survive a restart and an unreadable file falls back to defaults',
   fs.writeFileSync(path.join(dir, 'settings.json'), '{ not json');
   assert.equal(new Settings(dir).get().theme, 'system');
 });
+
+test('stopping when nothing is being installed does not cancel the next install', async () => {
+  const { Toolchains } = require('../../src/main/toolchains');
+  const tc = new Toolchains(tmp());
+  tc.stop();
+  assert.ok(!tc.stopped);
+  assert.deepEqual(tc.managed('javac'), ['java']);
+  assert.deepEqual(tc.managed('ruby'), []);
+  assert.equal(tc.name(['java', 'kotlin']), 'Java and kotlin');
+  assert.deepEqual(await tc.binPaths(), [], 'nothing installed yet: nothing to search');
+  const env = tc.env({ PATH: 'x' });
+  assert.ok(env.MISE_DATA_DIR.startsWith(tc.dir) && env.MISE_CARGO_HOME.startsWith(tc.dir), 'everything stays inside Kaimara\'s folder');
+});

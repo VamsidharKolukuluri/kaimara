@@ -89,6 +89,7 @@ class Toolchains {
    * { ok } or { ok: false, error }. `stop()` ends it.
    */
   async install(tools, onData) {
+    this.installing = true; this.stopped = false;
     try {
       await this.download(onData);
       if (this.stopped) return { ok: false, error: 'Stopped.' };
@@ -107,10 +108,11 @@ class Toolchains {
     } catch (e) {
       this.child = null;
       return { ok: false, error: e.message };
-    } finally { this.stopped = false; }
+    } finally { this.stopped = false; this.installing = false; }
   }
 
-  stop() { this.stopped = true; killTree(this.child); }
+  /** Ends an install in progress; does nothing otherwise. */
+  stop() { if (!this.installing) return; this.stopped = true; killTree(this.child); }
 }
 
 module.exports = { Toolchains, MANAGED };
