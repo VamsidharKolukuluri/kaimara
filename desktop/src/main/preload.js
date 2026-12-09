@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('kaimara', {
   git: { status: call('git:status'), stage: call('git:stage'), unstage: call('git:unstage'), commit: call('git:commit') },
   window: { setTitle: call('window:setTitle'), setDirty: call('window:setDirty'), close: call('window:close') },
   openExternal: call('openExternal'),
+  workspace: call('workspace'),
   onMenu: on('menu'),
   onSystemTheme: on('systemTheme'),
 });

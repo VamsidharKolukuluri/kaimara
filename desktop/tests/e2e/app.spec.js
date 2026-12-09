@@ -54,7 +54,7 @@ test.afterAll(async () => { if (app) await app.close().catch(() => {}); });
 
 test('the folder opens with folders first and nothing selected', async () => {
   await expect(page.locator('#folder-name')).toHaveText(path.basename(folder));
-  await expect(page.locator('#tree .row .name')).toHaveText(['src', 'ask.py', 'hello.py', 'README.md']);
+  await expect(page.locator('#tree .row .name')).toHaveText(['art', 'src', 'ask.py', 'guide.md', 'hello.py', 'README.md']);
   await expect(page.locator('#welcome')).toBeVisible();
   await shot('01-welcome');
 });
@@ -321,6 +321,40 @@ test('a file changed by another program is reloaded, unless there is unsaved wor
   await page.locator('#notice button', { hasText: 'Load the version on disk' }).click();
   await expect(page.locator('.cm-content')).toContainText('second');
   await expect(page.locator('#notice')).toBeHidden();
+});
+
+test('a Markdown file can be read beside its text: links, tables, pictures from the folder, and nothing that runs', async () => {
+  await row('guide.md').click();
+  await expect(page.locator('#preview-toggle')).toBeVisible();
+  await page.locator('#preview-toggle').click();
+  const preview = page.locator('#preview');
+  await expect(preview.locator('h1')).toHaveText('Guide');
+  await expect(preview.locator('table td')).toHaveText(['1', '2']);
+  await expect(preview.locator('input[type=checkbox]')).toHaveCount(2);
+  await expect(preview.locator('pre code')).toHaveText(/print\("code"\)/);
+  // The picture beside the file loads; the one on the web is not fetched and shows its description.
+  await expect(preview.locator('img')).toHaveCount(1);
+  await expect.poll(() => preview.locator('img').evaluate(i => i.complete && i.naturalWidth)).toBe(2);
+  await expect(preview.locator('.img-missing')).toHaveText('far away');
+  // HTML inside the document is shown as text, not run.
+  await expect(preview.locator('.raw').first()).toContainText('<script>');
+  expect(await page.evaluate(() => window.hacked)).toBeUndefined();
+  // A link opens in the browser, not in the app.
+  await app.evaluate(({ shell }) => { globalThis.opened = []; shell.openExternal = async u => { globalThis.opened.push(u); }; });
+  await preview.locator('a', { hasText: 'link' }).click();
+  await expect.poll(() => app.evaluate(() => globalThis.opened)).toEqual(['https://example.com/docs']);
+  // The page follows the text as it is typed.
+  await page.locator('.cm-content').click();
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.type('## Typed just now\n\n');
+  await expect(preview.locator('h2')).toHaveText('Typed just now');
+  await shot('11-markdown');
+  await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z');
+  await page.locator('#preview-toggle').click();
+  await expect(preview).toBeHidden();
+  // Another kind of file has no Preview button.
+  await row('hello.py').click();
+  await expect(page.locator('#preview-toggle')).toBeHidden();
 });
 
 test('Source Control lists what changed, stages a file and commits', async () => {

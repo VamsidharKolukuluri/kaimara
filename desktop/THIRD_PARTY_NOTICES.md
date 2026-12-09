@@ -6,6 +6,7 @@ Shipped inside the app:
 |---|---|---|
 | Electron (with Chromium and Node.js) | MIT (Chromium: BSD-3-Clause and others; Node.js: MIT) | https://github.com/electron/electron |
 | CodeMirror 6 (`@codemirror/*`, `@lezer/*`) | MIT | https://codemirror.net |
+| marked (Markdown to HTML) | MIT | https://github.com/markedjs/marked |
 | JetBrains Mono (the editor's font) | SIL Open Font License 1.1 | https://github.com/JetBrains/JetBrainsMono |
 
 The full licence texts of Electron and Chromium are in the files `LICENSE.electron.txt` and

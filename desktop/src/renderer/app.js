@@ -1,6 +1,7 @@
 // Kaimara for Windows and Linux: the page. One window, one folder, tabs, Run and Trace.
 import { createState, createView, languageOf, setTraceLine, commands } from './editor.js';
 import WORDMARK from '../../build/wordmark.svg';
+import { renderMarkdown } from './preview.js';
 
 const api = window.kaimara;
 const $ = id => document.getElementById(id);
@@ -79,6 +80,7 @@ async function openFolder(dir) {
   if (!dir) return;
   if (await api.fs.exists(dir) !== 'dir') return;
   state.folder = dir; state.expanded = new Set([dir]); state.children = new Map();
+  api.workspace(dir);
   $('folder-name').textContent = base(dir) || dir;
   $('folder-name').title = dir;
   $('side-empty').hidden = true;
@@ -404,7 +406,7 @@ function newFile() {
 }
 
 const handlers = tab => ({
-  change: s => { tab.state = s; if (state.active === tab) { renderTabs(); title(); } if (state.trace.tab === tab) markTrace(null); },
+  change: s => { tab.state = s; if (state.active === tab) { renderTabs(); title(); schedulePreview(); } if (state.trace.tab === tab) markTrace(null); },
   cursor: s => { tab.state = s; if (state.active === tab) position(); },
 });
 
@@ -415,7 +417,7 @@ function activate(tab) {
   if (tab) { view.setState(tab.state); view.focus(); }
   $('welcome').hidden = !!tab;
   $('editor').hidden = !tab;
-  renderTabs(); renderTree(); position(); title(); actions(); saveSession();
+  renderTabs(); renderTree(); position(); title(); actions(); saveSession(); showPreview();
   if (tab && state.trace.tab === tab) showTraceStep();
   if (tab && tab.stale) staleNotice(tab);
 }
@@ -560,6 +562,38 @@ function position() {
   $('s-pos').textContent = `Ln ${line.number}, Col ${head - line.from + 1}${sel}`;
   $('s-lang').textContent = languageOf(t.name).name;
 }
+
+// ---------------------------------------------------------------- Markdown preview
+const isMarkdown = tab => !!tab && /\.(md|markdown)$/i.test(tab.name);
+let previewTimer = null;
+
+function showPreview() {
+  const t = state.active, on = isMarkdown(t) && !!t.preview;
+  $('preview-toggle').hidden = !isMarkdown(t);
+  $('preview-toggle').classList.toggle('primary', on);
+  $('preview').hidden = !on;
+  $('stage').classList.toggle('split', on);
+  if (on) renderPreview();
+  if (view) view.requestMeasure();
+}
+
+function renderPreview() {
+  const t = state.active;
+  if (!isMarkdown(t) || !t.preview) return;
+  const dir = t.path ? dirOf(t.path) : null;
+  // Pictures come through the app, which serves only picture files and only from the open folder.
+  const fileUrl = rel => (dir ? 'file?p=' + encodeURIComponent(join(dir, rel.replace(/\//g, state.sep))) : null);
+  const top = $('preview').scrollTop;
+  renderMarkdown($('preview'), view.state.doc.toString(), fileUrl);
+  $('preview').scrollTop = top;
+}
+function schedulePreview() { clearTimeout(previewTimer); previewTimer = setTimeout(renderPreview, 120); }
+function togglePreview() { const t = state.active; if (!isMarkdown(t)) return; t.preview = !t.preview; showPreview(); }
+$('preview-toggle').addEventListener('click', togglePreview);
+$('preview').addEventListener('click', e => {
+  const a = e.target.closest('a');
+  if (a && a.dataset.external) api.openExternal(a.dataset.external);
+});
 
 // ---------------------------------------------------------------- notice
 function notice(text, command) {
@@ -927,7 +961,7 @@ const menu = {
   closeTab: () => (state.active ? closeTab() : quit()), quit, find: () => state.active && commands.openSearchPanel(view),
   comment: () => state.active && commands.toggleComment(view), goToFile, nextTab: () => cycle(1), prevTab: () => cycle(-1),
   run: runFile, stop: stopRun, trace: traceFile, theme: pickTheme,
-  git: () => { if (state.git.repo) showGit($('git').hidden); },
+  git: () => { if (state.git.repo) showGit($('git').hidden); }, preview: togglePreview,
   sidebar: () => $('app').classList.toggle('no-sidebar'), panel: () => ($('panel').hidden ? showPanel() : hidePanel()),
   bigger: () => fontSize(1), smaller: () => fontSize(-1), open: openPath,
 };
@@ -937,7 +971,7 @@ api.onMenu((cmd, arg) => { if (menu[cmd]) menu[cmd](arg); });
 // only acts when the page did not (focus inside the trace diagram, say), so nothing runs twice.
 const KEYS = {
   'n': 'new', 'o': 'openFile', 'O': 'openFolder', 's': 'save', 'S': 'saveAs', 'w': 'closeTab', 'q': 'quit', 'p': 'goToFile',
-  'r': 'run', 'R': 'trace', 'G': 'git', '.': 'stop', 'k': 'theme', 'b': 'sidebar', 'j': 'panel', '=': 'bigger', '+': 'bigger', '-': 'smaller',
+  'r': 'run', 'R': 'trace', 'G': 'git', 'V': 'preview', '.': 'stop', 'k': 'theme', 'b': 'sidebar', 'j': 'panel', '=': 'bigger', '+': 'bigger', '-': 'smaller',
 };
 window.addEventListener('keydown', e => {
   let cmd = null;

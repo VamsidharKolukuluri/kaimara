@@ -22,6 +22,8 @@ is tested on both systems.
   through it forwards and backwards, with the stack and heap drawn and each step explained.
   These are the Mac app's tracers and diagram, unchanged. C and C++ traces work on Linux where
   LLDB's Python module loads (see Known limits).
+- **Markdown preview** (`Ctrl+Shift+V`). The page beside its text, following as you type, with
+  pictures from the folder. HTML inside a document is shown as text and never run.
 - **Themes.** The Mac app's 11 themes, previewed as you move through the list (`Ctrl+K`), or
   following the system's light and dark setting.
 - **Source Control** (`Ctrl+Shift+G`). What changed, stage and unstage, write a message, commit.
@@ -31,8 +33,8 @@ is tested on both systems.
 ## Not here yet (the Mac app has these)
 
 The AI agent, the live debugger with breakpoints, the terminal panel, the Languages settings
-(versions, updates, removal), git history, branches and diffs, the Markdown and LaTeX previews,
-and the PDF viewer.
+(versions, updates, removal), git history, branches and diffs, the LaTeX preview and the PDF
+viewer.
 
 ## Known limits
 

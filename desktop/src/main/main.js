@@ -29,6 +29,7 @@ let toolchains;
 let win = null;
 let run = null;
 let closing = false;
+let workspace = null;
 
 function themes() {
   const dir = resource('themes');
@@ -95,6 +96,7 @@ function menu() {
       { label: 'Theme…', accelerator: 'CmdOrCtrl+K', click: send('theme') },
       { label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+B', click: send('sidebar') },
       { label: 'Source Control', accelerator: 'CmdOrCtrl+Shift+G', click: send('git') },
+      { label: 'Markdown Preview', accelerator: 'CmdOrCtrl+Shift+V', click: send('preview') },
       { label: 'Toggle Panel', accelerator: 'CmdOrCtrl+J', click: send('panel') },
       { type: 'separator' },
       { label: 'Bigger Text', accelerator: 'CmdOrCtrl+=', click: send('bigger') },
@@ -197,6 +199,7 @@ function handlers() {
   h('window:setTitle', title => { if (win) win.setTitle(title); });
   h('window:setDirty', dirty => { if (win && process.platform === 'darwin') win.setDocumentEdited(dirty); });
   h('window:close', () => { closing = true; if (run) run.stop(); if (win) win.close(); });
+  h('workspace', dir => { workspace = typeof dir === 'string' ? path.resolve(dir) : null; });
   h('openExternal', url => { if (/^https?:\/\//.test(url)) return shell.openExternal(url); });
 }
 
@@ -207,6 +210,7 @@ function openArgument(argv = process.argv) {
   return p && fs.existsSync(p) ? path.resolve(p) : null;
 }
 
+const PICTURES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.bmp': 'image/bmp', '.ico': 'image/x-icon' };
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
 app.whenReady().then(() => {
@@ -216,6 +220,15 @@ app.whenReady().then(() => {
   protocol.handle('kaimara', request => {
     const url = new URL(request.url);
     const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '');
+    // Pictures for the Markdown preview: picture files only, and only from inside the open folder.
+    if (rel === 'file') {
+      const wanted = path.resolve(url.searchParams.get('p') || '');
+      const inside = workspace && (wanted + path.sep).startsWith(workspace + path.sep);
+      if (!inside || !PICTURES[path.extname(wanted).toLowerCase()]) return new Response('', { status: 403 });
+      return net.fetch(pathToFileURL(wanted).toString()).then(r => new Response(r.body, {
+        status: r.status, headers: { 'content-type': PICTURES[path.extname(wanted).toLowerCase()], 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
+      })).catch(() => new Response('', { status: 404 }));
+    }
     const base = rel === 'viewer.html' ? resource('tracing') : path.join(ROOT, 'dist');
     const file = path.normalize(path.join(base, rel));
     if (!file.startsWith(base)) return new Response('', { status: 403 });
