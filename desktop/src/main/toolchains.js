@@ -23,21 +23,25 @@ class Toolchains {
   get mise() { return path.join(this.dir, 'mise', 'bin', this.platform === 'win32' ? 'mise.exe' : 'mise'); }
   get hasMise() { return fs.existsSync(this.mise); }
 
-  /**
-   * Where mise is downloaded from for this machine: the current release, by its version.
-   * (The site's `mise-latest-…` names are not kept current and an old mise cannot install
-   * newer Python builds, so they are only the fallback when the version cannot be read.)
-   */
-  async url() {
-    const os = this.platform === 'win32' ? 'windows' : 'linux';
-    const arch = this.arch === 'arm64' ? 'arm64' : 'x64';
-    const ext = this.platform === 'win32' ? 'zip' : 'tar.gz';
+  /** The newest mise release ("2026.12.6"), or null when it cannot be read (offline, say). */
+  async latest() {
     try {
       const res = await fetch('https://mise.jdx.dev/VERSION');
       const v = res.ok ? (await res.text()).trim() : '';
-      if (/^\d{4}\.\d{1,2}\.\d{1,3}$/.test(v)) return `https://mise.jdx.dev/v${v}/mise-v${v}-${os}-${arch}.${ext}`;
-    } catch { /* offline or the site changed: try the fallback, which reports the failure if there is one */ }
-    return `https://mise.jdx.dev/mise-latest-${os}-${arch}.${ext}`;
+      return /^\d{4}\.\d{1,2}\.\d{1,3}$/.test(v) ? v : null;
+    } catch { return null; }
+  }
+
+  /**
+   * Where mise is downloaded from for this machine. A release is asked for by its version: the
+   * site's `mise-latest-…` files are not kept current, and an old mise cannot install newer
+   * Python builds. They are only the fallback when the version cannot be read.
+   */
+  url(version) {
+    const os = this.platform === 'win32' ? 'windows' : 'linux';
+    const arch = this.arch === 'arm64' ? 'arm64' : 'x64';
+    const ext = this.platform === 'win32' ? 'zip' : 'tar.gz';
+    return version ? `https://mise.jdx.dev/v${version}/mise-v${version}-${os}-${arch}.${ext}` : `https://mise.jdx.dev/mise-latest-${os}-${arch}.${ext}`;
   }
 
   /** mise run against Kaimara's folder only. Rust's rustup and cargo homes stay inside too. */
@@ -69,19 +73,40 @@ class Toolchains {
     return { ...base, [key]: [base[key] || '', ...extra].filter(Boolean).join(path.delimiter) };
   }
 
+  /** Fetches mise when Kaimara has none, or has an older one than the current release. */
   async download(onData) {
-    if (this.hasMise) return;
+    const want = await this.latest();
+    if (this.hasMise) {
+      if (!want) return;
+      const r = await capture(this.mise, ['--version'], { env: this.env(), cwd: this.dir, timeout: 15000 });
+      if (r.out.trim().split(/\s+/)[0] === want) return;
+    }
     onData('Getting the installer (mise)…\n');
     fs.mkdirSync(this.dir, { recursive: true });
     const archive = path.join(this.dir, this.platform === 'win32' ? 'mise.zip' : 'mise.tar.gz');
-    const res = await fetch(await this.url(), { redirect: 'follow' });
+    const res = await fetch(this.url(want), { redirect: 'follow' });
     if (!res.ok) throw new Error(`The installer could not be downloaded (${res.status}). Is this computer online?`);
     fs.writeFileSync(archive, Buffer.from(await res.arrayBuffer()));
-    // tar reads both kinds of archive, and ships with Windows 10 and later.
-    const r = await capture('tar', ['-xf', archive, '-C', this.dir], { timeout: 120000 });
+    const r = await this.unpack(archive);
     fs.rmSync(archive, { force: true });
     if (r.status !== 0 || !this.hasMise) throw new Error(`The installer could not be unpacked. ${r.err.trim()}`);
     if (this.platform !== 'win32') fs.chmodSync(this.mise, 0o755);
+  }
+
+  /** Unpacks the downloaded archive into Kaimara's folder. */
+  async unpack(archive) {
+    if (this.platform !== 'win32') return capture('tar', ['-xf', archive, '-C', this.dir], { timeout: 120000 });
+    // Windows 10 and later ship a tar that reads zip files. It is named by its full path: a
+    // different tar earlier on the PATH (Git's, for one) cannot. PowerShell is the fallback.
+    const system = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+    const tar = path.join(system, 'tar.exe');
+    if (fs.existsSync(tar)) {
+      const r = await capture(tar, ['-xf', archive, '-C', this.dir], { timeout: 120000 });
+      if (r.status === 0) return r;
+    }
+    const ps = path.join(system, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    return capture(ps, ['-NoProfile', '-NonInteractive', '-Command', 'Expand-Archive -Force -LiteralPath $env:KAIMARA_ARCHIVE -DestinationPath $env:KAIMARA_DEST'],
+      { env: { ...process.env, KAIMARA_ARCHIVE: archive, KAIMARA_DEST: this.dir }, timeout: 180000 });
   }
 
   /**

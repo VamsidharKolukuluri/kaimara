@@ -6,13 +6,18 @@ is tested on both systems.
 
 ## What it does today
 
-- **Edit.** A folder in the sidebar, files in tabs, syntax colouring for about 40 languages,
+- **Edit.** A folder in the sidebar (right-click to make, rename or delete), files in tabs that
+  reopen next time, syntax colouring for about 40 languages,
   find and replace, Go to File (`Ctrl+P`), multiple cursors, comment toggling, auto-closing
-  brackets. Files keep their own line endings.
+  brackets. Files keep their own line endings, and a file changed by another program is
+  reloaded.
 - **Run** (`Ctrl+R` or `F5`). One button runs the current file, for the same languages
   as the Mac app. Compiled languages build into a temporary folder, so nothing is left beside
   your source. The program's output streams into a panel, and an Input box is its keyboard.
-  If a language is not installed, Kaimara says which one and gives the command that installs it.
+- **Languages install themselves.** If Run finds Python, Node.js, Java, Go or Zig missing, one
+  click downloads it into Kaimara's own folder and runs the file; nothing else on the computer
+  is changed, and a copy you installed yourself always wins. For other languages Kaimara says
+  which one is missing and gives the command that installs it.
 - **Trace** (`Ctrl+Shift+R`). Records the whole run of a Python or Java file and lets you step
   through it forwards and backwards, with the stack and heap drawn and each step explained.
   These are the Mac app's tracers and diagram, unchanged. C and C++ traces work on Linux where
@@ -24,8 +29,9 @@ is tested on both systems.
 
 ## Not here yet (the Mac app has these)
 
-The AI agent, the live debugger with breakpoints, the terminal panel, self-installing languages,
-git history and commits, the Markdown and LaTeX previews, and the PDF viewer.
+The AI agent, the live debugger with breakpoints, the terminal panel, the Languages settings
+(versions, updates, removal), git history and commits, the Markdown and LaTeX previews, and the
+PDF viewer.
 
 ## Known limits
 
@@ -55,7 +61,7 @@ Download from the repository's Releases page:
 ```bash
 cd desktop
 npm ci
-npm test            # 16 unit tests, no window
+npm test            # unit tests, no window
 npm run e2e         # drives the real app (on Linux without a display: xvfb-run -a npm run e2e)
 npm start           # build and open the app
 npm run dist        # installers into desktop/release/
@@ -65,7 +71,8 @@ npm run dist        # installers into desktop/release/
 
 ```
 src/main/      the system side (Node): recipes.js (how each kind of file runs), runner.js (processes),
-               trace.js (the tracers), files.js, git.js, settings.js, main.js (window, menu), preload.js
+               toolchains.js (languages Kaimara installs), trace.js (the tracers), files.js, git.js,
+               settings.js, main.js (window, menu), preload.js
 src/renderer/  the page: app.js (tree, tabs, Run, Trace, palette), editor.js (CodeMirror 6), styles.css
 tests/unit/    recipes, running and stopping programs, files, git status, tracer output, settings
 tests/e2e/     the app driven as a person would: open, edit, save, run, type input, stop, trace, themes

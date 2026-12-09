@@ -146,7 +146,13 @@ test('a language Kaimara can install is offered, downloaded into its own folder,
   test.setTimeout(600000);
   await page.locator('#install').click();
   await expect(page.locator('#run-label')).toHaveText('Stop');
-  await expect(page.locator('#output')).toContainText('zig ok', { timeout: 540000 });
+  // Either the program's output arrives, or the install says why it could not finish.
+  const result = await page.waitForFunction(() => {
+    const o = document.getElementById('output'), bad = o.querySelector('.end.bad');
+    return bad ? { error: o.textContent.slice(-1500) } : o.textContent.includes('zig ok') ? { ok: true } : null;
+  }, null, { timeout: 540000 });
+  const outcome = await result.jsonValue();
+  expect(outcome.error, outcome.error).toBeUndefined();
   await expect(page.locator('#output .end').last()).toHaveText(/Finished\./);
   await shot('04-installed-and-ran');
   expect(fs.existsSync(path.join(toolchains, 'data', 'installs', 'zig'))).toBe(true);

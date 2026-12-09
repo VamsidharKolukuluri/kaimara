@@ -143,3 +143,11 @@ test('stopping when nothing is being installed does not cancel the next install'
   const env = tc.env({ PATH: 'x' });
   assert.ok(env.MISE_DATA_DIR.startsWith(tc.dir) && env.MISE_CARGO_HOME.startsWith(tc.dir), 'everything stays inside Kaimara\'s folder');
 });
+
+test('the installer is asked for by version, for this system and processor', () => {
+  const { Toolchains } = require('../../src/main/toolchains');
+  assert.equal(new Toolchains('/t', 'win32', 'x64').url('2026.12.6'), 'https://mise.jdx.dev/v2026.12.6/mise-v2026.12.6-windows-x64.zip');
+  assert.equal(new Toolchains('/t', 'linux', 'arm64').url('2026.12.6'), 'https://mise.jdx.dev/v2026.12.6/mise-v2026.12.6-linux-arm64.tar.gz');
+  assert.equal(new Toolchains('/t', 'linux', 'x64').url(null), 'https://mise.jdx.dev/mise-latest-linux-x64.tar.gz');
+  assert.ok(new Toolchains('/t', 'win32', 'x64').mise.endsWith('mise.exe'));
+});
