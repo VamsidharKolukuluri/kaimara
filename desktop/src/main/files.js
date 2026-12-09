@@ -81,4 +81,32 @@ function firstLine(file) {
   } catch { return ''; }
 }
 
-module.exports = { list, read, write, walk, firstLine, HIDDEN };
+/** A name that is one path component and nothing else. */
+function validName(name) {
+  return typeof name === 'string' && name.trim() !== '' && name !== '.' && name !== '..' && !/[\\/\0]/.test(name) && !(process.platform === 'win32' && /[<>:"|?*]/.test(name));
+}
+
+/** Makes an empty file or a folder; refuses to replace anything. */
+async function create(dir, name, isDir) {
+  if (!validName(name)) return { error: 'That name can\'t be used.' };
+  const target = path.join(dir, name.trim());
+  try {
+    if (isDir) await fsp.mkdir(target); else await fsp.writeFile(target, '', { flag: 'wx' });
+    return { path: target };
+  } catch (e) { return { error: e.code === 'EEXIST' ? `${name.trim()} already exists.` : e.message }; }
+}
+
+/** Renames within the same folder; refuses to replace anything. */
+async function rename(from, name) {
+  if (!validName(name)) return { error: 'That name can\'t be used.' };
+  const target = path.join(path.dirname(from), name.trim());
+  if (target === from) return { path: from };
+  // On a case-insensitive disk, changing only the letter case is a rename, not a clash.
+  const caseOnly = target.toLowerCase() === from.toLowerCase();
+  if (!caseOnly && fs.existsSync(target)) return { error: `${name.trim()} already exists.` };
+  try { await fsp.rename(from, target); return { path: target }; } catch (e) { return { error: e.message }; }
+}
+
+async function mtime(file) { try { return (await fsp.stat(file)).mtimeMs; } catch { return null; } }
+
+module.exports = { list, read, write, walk, firstLine, create, rename, mtime, validName, HIDDEN };

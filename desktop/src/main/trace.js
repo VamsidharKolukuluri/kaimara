@@ -71,12 +71,13 @@ async function trace({ code, fileName, stdin = '', directory, support, tracers, 
     if (language === 'python') {
       if (!tools.python) return { ok: false, stage: 'setup', message: setupMessage(language, platform) };
       internalName = 'main.py'; executable = tools.python;
-      args = [...launcherArgs(tools.python), '-I', path.join(tracers, 'pytrace.py')]; cwd = directory;
+      // -I ignores PYTHON* variables, so UTF-8 is asked for on the command line.
+      args = [...launcherArgs(tools.python), '-X', 'utf8', '-I', path.join(tracers, 'pytrace.py')]; cwd = directory;
     } else if (language === 'java') {
       const python = tools.lldbPython || tools.python;
       if (!tools.jdkBin || !python) return { ok: false, stage: 'setup', message: setupMessage(language, platform) };
       internalName = 'Main.java'; executable = python;
-      args = [...launcherArgs(python), path.join(tracers, 'jtrace.py')];
+      args = [...launcherArgs(python), '-X', 'utf8', path.join(tracers, 'jtrace.py')];
       env.CODETRACE_JDK = tools.jdkBin; env.KAIMARA_TRACE_BUILD = path.join(support, 'java-tracer');
     } else {
       if (!tools.lldbPython || !tools.lldbModules) return { ok: false, stage: 'setup', message: setupMessage(language, platform, tools) };

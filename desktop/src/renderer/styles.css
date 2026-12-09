@@ -61,7 +61,7 @@ button, input { font: inherit; color: inherit; }
 .tab.dirty .x:hover::before { display: none; }
 #actions { display: flex; gap: 6px; flex: none; }
 
-button.quiet { border: 0; background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); height: 28px; padding: 0 12px; border-radius: 7px; display: inline-flex; align-items: center; gap: 7px; transition: background .14s var(--ease), transform .08s var(--ease); }
+button.quiet { white-space: nowrap; flex: none; border: 0; background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); height: 28px; padding: 0 12px; border-radius: 7px; display: inline-flex; align-items: center; gap: 7px; transition: background .14s var(--ease), transform .08s var(--ease); }
 button.quiet:hover { background: color-mix(in srgb, var(--text) 12%, transparent); }
 button.quiet:active { transform: scale(.975); }
 button.quiet.primary { background: color-mix(in srgb, var(--accent) 22%, transparent); color: color-mix(in srgb, var(--accent) 60%, var(--text)); font-weight: 600; }
@@ -178,3 +178,10 @@ button.quiet.big { height: 38px; justify-content: space-between; padding: 0 14px
 #editor .cm-tooltip-autocomplete > ul > li { padding: 3px 10px !important; }
 #editor .cm-tooltip-autocomplete > ul > li[aria-selected] { background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--text); }
 #editor .cm-completionIcon { display: none; }
+
+/* Names typed in place in the sidebar, and its menu */
+.name-input { flex: 1; min-width: 0; height: 22px; border: 0; outline: 0; border-radius: 5px; padding: 0 6px; margin-left: -6px; background: var(--bg); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent); font: inherit; color: var(--text); user-select: text; }
+.popup { position: fixed; z-index: 20; min-width: 190px; padding: 5px; background: var(--panel); border: 1px solid var(--sep); border-radius: 10px; box-shadow: 0 12px 40px #0005; animation: rise .12s var(--ease); }
+.popup-item { display: block; width: 100%; text-align: left; border: 0; background: none; height: 28px; padding: 0 10px; border-radius: 6px; color: var(--text); white-space: nowrap; }
+.popup-item:hover, .popup-item:focus-visible { background: color-mix(in srgb, var(--accent) 20%, transparent); outline: none; }
+.popup-sep { height: 1px; margin: 5px 6px; background: var(--sep); }

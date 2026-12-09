@@ -12,6 +12,7 @@ const state = {
   tabs: [], active: null, untitled: 0,
   run: { id: null, tab: null }, panel: 'output',
   trace: { tab: null, steps: [], step: 0, ready: false, busy: false, pending: null },
+  naming: null,
 };
 let view;
 
@@ -97,12 +98,19 @@ function renderTree() {
   if (!state.folder) return;
   const active = state.active && state.active.path;
   const walk = (dir, depth) => {
+    if (state.naming && !state.naming.rename && state.naming.dir === dir) {
+      const row = el('div', 'row naming');
+      row.style.paddingLeft = 6 + depth * 14 + 'px';
+      row.append(el('span', 'chev', state.naming.isDir ? '›' : ''), nameField(''));
+      tree.append(row);
+    }
     for (const e of state.children.get(dir) || []) {
       const row = el('div', 'row');
       row.style.paddingLeft = 6 + depth * 14 + 'px';
       row.dataset.path = e.path;
       row.setAttribute('role', 'treeitem');
-      row.append(el('span', 'chev', e.dir ? '›' : ''), el('span', 'name', e.name));
+      const renaming = state.naming && state.naming.rename === e.path;
+      row.append(el('span', 'chev', e.dir ? '›' : ''), renaming ? nameField(e.name) : el('span', 'name', e.name));
       if (e.dir) {
         const open = state.expanded.has(e.path);
         row.classList.toggle('open', open);
@@ -119,6 +127,137 @@ function renderTree() {
   walk(state.folder, 0);
 }
 
+/** The text field a new or renamed entry is typed into, in place in the tree. */
+function nameField(value) {
+  const input = el('input', 'name-input');
+  input.type = 'text'; input.value = value; input.spellcheck = false;
+  input.setAttribute('aria-label', 'Name');
+  let done = false;
+  const finish = async commit => {
+    if (done) return;
+    done = true;
+    const naming = state.naming;
+    state.naming = null;
+    const name = input.value.trim();
+    if (commit && name && naming && name !== value) await applyName(naming, name);
+    await refreshTree();
+    if (state.active) view.focus();
+  };
+  input.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+  });
+  input.addEventListener('blur', () => finish(true));
+  input.addEventListener('click', e => e.stopPropagation());
+  requestAnimationFrame(() => {
+    input.focus();
+    const dot = value.lastIndexOf('.');
+    input.setSelectionRange(0, dot > 0 ? dot : value.length);
+  });
+  return input;
+}
+
+async function applyName(naming, name) {
+  if (naming.rename) {
+    const from = naming.rename;
+    const r = await api.fs.rename(from, name);
+    if (r.error) return notice(r.error);
+    for (const tab of state.tabs) {
+      if (!tab.path) continue;
+      let to = null;
+      if (samePath(tab.path, from)) to = r.path;
+      else if (norm(tab.path).startsWith(norm(from) + state.sep)) to = r.path + tab.path.slice(from.length);
+      if (to) retarget(tab, to);
+    }
+    if (state.expanded.delete(from)) state.expanded.add(r.path);
+    renderTabs(); title(); actions(); position(); saveSession();
+  } else {
+    const r = await api.fs.create(naming.dir, name, naming.isDir);
+    if (r.error) return notice(r.error);
+    await loadDir(naming.dir);
+    if (naming.isDir) { state.expanded.add(r.path); await loadDir(r.path); } else await openFile(r.path);
+  }
+  refreshGit();
+}
+
+/** Points a tab at a new path; a new extension can mean a new language. */
+function retarget(tab, to) {
+  if (tab === state.active) tab.state = view.state;
+  const oldLang = languageOf(tab.name).name;
+  tab.path = to; tab.name = base(to);
+  if (languageOf(tab.name).name !== oldLang) {
+    const dirty = isDirty(tab), text = tab.state.doc.toString(), saved = tab.saved.toString(), sel = tab.state.selection;
+    tab.state = createState(text, tab.name, handlers(tab));
+    tab.saved = dirty ? createState(saved, tab.name, handlers(tab)).doc : tab.state.doc;
+    if (tab === state.active) { view.setState(tab.state); view.dispatch({ selection: sel }); }
+  }
+}
+
+async function startNaming(naming) {
+  if (!naming.rename && !state.expanded.has(naming.dir)) { state.expanded.add(naming.dir); await loadDir(naming.dir); }
+  state.naming = naming;
+  renderTree();
+}
+
+async function deleteEntry(entry) {
+  if (!(await api.dialog.confirmDelete(entry.name, entry.dir))) return;
+  const r = await api.fs.trash(entry.path);
+  if (r.error) return notice(`Could not delete ${entry.name}: ${r.error}`);
+  const gone = t => t.path && (samePath(t.path, entry.path) || norm(t.path).startsWith(norm(entry.path) + state.sep));
+  for (const tab of state.tabs.filter(gone)) {
+    if (tab === state.active) tab.state = view.state;
+    // Unsaved work outlives its file: the tab stays and saving writes it again.
+    if (isDirty(tab)) continue;
+    const i = state.tabs.indexOf(tab);
+    state.tabs.splice(i, 1);
+    if (state.trace.tab === tab) clearTrace();
+    if (state.active === tab) { state.active = null; activate(state.tabs[Math.min(i, state.tabs.length - 1)] || null); }
+  }
+  renderTabs(); saveSession();
+  await refreshTree(); refreshGit();
+}
+
+// ---------------------------------------------------------------- context menu
+const popup = el('div', 'popup');
+popup.hidden = true;
+document.body.append(popup);
+function showMenu(x, y, items) {
+  popup.replaceChildren();
+  for (const it of items) {
+    if (!it) { popup.append(el('div', 'popup-sep')); continue; }
+    const b = el('button', 'popup-item', it.label);
+    b.addEventListener('click', () => { hideMenu(); it.run(); });
+    popup.append(b);
+  }
+  popup.hidden = false;
+  const r = popup.getBoundingClientRect();
+  popup.style.left = Math.max(4, Math.min(x, window.innerWidth - r.width - 6)) + 'px';
+  popup.style.top = Math.max(4, Math.min(y, window.innerHeight - r.height - 6)) + 'px';
+}
+function hideMenu() { popup.hidden = true; }
+window.addEventListener('mousedown', e => { if (!popup.hidden && !popup.contains(e.target)) hideMenu(); }, true);
+window.addEventListener('blur', hideMenu);
+window.addEventListener('keydown', e => { if (e.key === 'Escape') hideMenu(); });
+
+$('sidebar').addEventListener('contextmenu', e => {
+  e.preventDefault();
+  if (!state.folder) return;
+  const row = e.target.closest('.row');
+  const entry = row && row.dataset.path ? [...state.children.values()].flat().find(c => c.path === row.dataset.path) : null;
+  const dir = entry ? (entry.dir ? entry.path : dirOf(entry.path)) : state.folder;
+  const reveal = api.platform === 'win32' ? 'Show in File Explorer' : 'Show in Files';
+  showMenu(e.clientX, e.clientY, [
+    { label: 'New File', run: () => startNaming({ dir, isDir: false }) },
+    { label: 'New Folder', run: () => startNaming({ dir, isDir: true }) },
+    ...(entry ? [null,
+      { label: 'Rename', run: () => startNaming({ rename: entry.path }) },
+      { label: 'Delete', run: () => deleteEntry(entry) },
+      null,
+      { label: 'Copy Path', run: () => navigator.clipboard.writeText(entry.path) },
+      { label: reveal, run: () => api.fs.reveal(entry.path) }] : [null, { label: reveal, run: () => api.fs.reveal(state.folder) }]),
+  ]);
+});
+
 const norm = p => (api.platform === 'win32' ? p.replace(/\//g, '\\').toLowerCase() : p);
 function hasChangeUnder(dir) {
   const prefix = norm(dir) + state.sep;
@@ -128,7 +267,7 @@ function hasChangeUnder(dir) {
 
 $('tree').addEventListener('click', async e => {
   const row = e.target.closest('.row');
-  if (!row) return;
+  if (!row || e.target.closest('.name-input')) return;
   const p = row.dataset.path;
   const entry = [...state.children.values()].flat().find(c => c.path === p);
   if (!entry) return;
@@ -140,7 +279,7 @@ $('tree').addEventListener('click', async e => {
 });
 
 async function refreshTree() {
-  if (!state.folder) return;
+  if (!state.folder || state.naming) return;
   await Promise.all([...state.expanded].map(loadDir));
   renderTree();
 }
@@ -163,7 +302,7 @@ async function openFile(p) {
   if (existing) return activate(existing);
   const r = await api.fs.read(p);
   if (r.error) return notice(`${base(p)}: ${r.error}`);
-  const tab = { path: p, name: base(p), crlf: r.crlf, state: null, saved: null };
+  const tab = { path: p, name: base(p), crlf: r.crlf, state: null, saved: null, mtime: r.mtime };
   tab.state = createState(r.text, tab.name, handlers(tab));
   tab.saved = tab.state.doc;
   state.tabs.push(tab);
@@ -190,8 +329,9 @@ function activate(tab) {
   if (tab) { view.setState(tab.state); view.focus(); }
   $('welcome').hidden = !!tab;
   $('editor').hidden = !tab;
-  renderTabs(); renderTree(); position(); title(); actions();
+  renderTabs(); renderTree(); position(); title(); actions(); saveSession();
   if (tab && state.trace.tab === tab) showTraceStep();
+  if (tab && tab.stale) staleNotice(tab);
 }
 
 function renderTabs() {
@@ -224,7 +364,7 @@ async function saveTab(tab = state.active, as = false) {
   const r = await api.fs.write(target, doc.toString(), tab.crlf);
   if (r.error) { notice(`Could not save ${base(target)}: ${r.error}`); return false; }
   const renamed = target !== tab.path;
-  tab.path = target; tab.name = base(target); tab.saved = doc;
+  tab.path = target; tab.name = base(target); tab.saved = doc; tab.mtime = r.mtime; tab.stale = false;
   if (renamed) {
     // A new name can mean a new language: rebuild the state around the same text.
     const sel = tab.state.selection;
@@ -251,6 +391,7 @@ async function closeTab(tab = state.active) {
   if (state.trace.tab === tab) clearTrace();
   if (state.active === tab) { state.active = null; activate(state.tabs[Math.min(i, state.tabs.length - 1)] || null); }
   else renderTabs();
+  saveSession();
   return true;
 }
 
@@ -262,7 +403,52 @@ async function quit() {
     if (answer === 'cancel') return;
     if (answer === 'save') for (const t of dirty) if (!(await saveTab(t))) return;
   }
+  clearTimeout(sessionTimer);
+  await save({ session: sessionNow() });
   api.window.close();
+}
+
+/** Which files were open, so the next start picks up where this one stopped. */
+let sessionTimer = null;
+const sessionNow = () => ({ folder: state.folder, tabs: state.tabs.filter(t => t.path).map(t => t.path), active: state.active && state.active.path });
+function saveSession() {
+  clearTimeout(sessionTimer);
+  sessionTimer = setTimeout(() => save({ session: sessionNow() }), 250);
+}
+
+/** Files changed by another program: reloaded when the tab has no unsaved work, flagged when it has. */
+async function checkDisk() {
+  for (const tab of [...state.tabs]) {
+    if (!tab.path) continue;
+    const m = await api.fs.mtime(tab.path);
+    if (m === null || m === tab.mtime) continue;
+    if (tab === state.active) tab.state = view.state;
+    if (isDirty(tab)) { tab.mtime = m; tab.stale = true; if (tab === state.active) staleNotice(tab); continue; }
+    await reload(tab);
+  }
+}
+
+async function reload(tab) {
+  const r = await api.fs.read(tab.path);
+  if (r.error) return;
+  const sel = tab.state.selection.main;
+  tab.state = createState(r.text, tab.name, handlers(tab));
+  tab.saved = tab.state.doc; tab.crlf = r.crlf; tab.mtime = r.mtime; tab.stale = false;
+  if (tab === state.active) {
+    view.setState(tab.state);
+    view.dispatch({ selection: { anchor: Math.min(sel.anchor, r.text.length), head: Math.min(sel.head, r.text.length) } });
+    hideNotice();
+  }
+  if (state.trace.tab === tab) markTrace(null);
+  renderTabs(); title();
+}
+
+function staleNotice(tab) {
+  notice(`${tab.name} was changed by another program, and you have unsaved changes here.`);
+  const n = $('notice'), grow = n.querySelector('.grow');
+  const b = el('button', 'quiet', 'Load the version on disk');
+  b.addEventListener('click', () => reload(tab));
+  n.insertBefore(b, grow);
 }
 
 function cycle(by) {
@@ -665,7 +851,7 @@ $('s-theme').addEventListener('click', pickTheme);
 $('panel-close').addEventListener('click', hidePanel);
 $('tab-output').addEventListener('click', () => showPanel('output'));
 $('tab-trace').addEventListener('click', () => showPanel('trace'));
-window.addEventListener('focus', () => { refreshTree(); refreshGit(); });
+window.addEventListener('focus', () => { refreshTree(); refreshGit(); checkDisk(); });
 // Files dropped on the window open; nothing ever navigates the page away.
 window.addEventListener('dragover', e => e.preventDefault());
 window.addEventListener('drop', e => e.preventDefault());
@@ -701,6 +887,14 @@ function renderRecent() {
     const kind = await api.fs.exists(boot.open);
     if (kind === 'dir') await openFolder(boot.open);
     else if (kind === 'file') { await openFolder(dirOf(boot.open)); await openFile(boot.open); }
-  } else if (state.settings.folder) await openFolder(state.settings.folder);
+  } else if (state.settings.folder) {
+    const session = state.settings.session;
+    await openFolder(state.settings.folder);
+    if (session && session.folder && state.folder && samePath(session.folder, state.folder)) {
+      for (const p of session.tabs || []) if (await api.fs.exists(p) === 'file') await openFile(p);
+      const active = state.tabs.find(t => session.active && samePath(t.path, session.active));
+      if (active) activate(active);
+    }
+  }
   document.body.dataset.ready = '1';
 })();

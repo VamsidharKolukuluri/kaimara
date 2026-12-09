@@ -79,6 +79,7 @@ test('Run shows the command, the output and how it ended', async () => {
   await page.locator('#run').click();
   await expect(page.locator('#output')).toContainText('Hello, Kaimara!');
   await expect(page.locator('#output')).toContainText('total 6');
+  await expect(page.locator('#output')).toContainText('naïve café ✓');
   await expect(page.locator('#output')).toContainText('edited');
   await expect(page.locator('#output .end')).toHaveText(/Finished\./);
   await expect(page.locator('#panel-title')).toHaveText(/^py(thon3?)? (-3 )?-u hello\.py$/);
@@ -148,6 +149,7 @@ test('Trace records the run of a Python file and steps through it, the line mark
   await page.locator('#t-last').click();
   await expect(page.locator('#t-count')).toHaveText(`Step ${total} of ${total}`);
   await expect(viewer.locator('#out')).toContainText('Hello, Kaimara!');
+  await expect(viewer.locator('#out')).toContainText('naïve café ✓');
   await page.locator('#t-slider').fill('4');
   await expect(page.locator('#t-count')).toHaveText(`Step 5 of ${total}`);
   expect(await marked()).not.toBeNull();
@@ -219,7 +221,70 @@ test('a new file is saved under a name and takes that name\'s language', async (
   await expect(row('fresh.js')).toBeVisible();
 });
 
+test('the sidebar menu makes, renames and deletes files, and open tabs follow', async () => {
+  await row('README.md').click({ button: 'right' });
+  await expect(page.locator('.popup')).toBeVisible();
+  await shot('08-sidebar-menu');
+  await page.locator('.popup-item', { hasText: 'New File' }).click();
+  await page.locator('.name-input').fill('notes.py');
+  await page.locator('.name-input').press('Enter');
+  await expect(page.locator('.tab.active .label')).toHaveText('notes.py');
+  expect(fs.existsSync(path.join(folder, 'notes.py'))).toBe(true);
+  await page.keyboard.type('x = 1');
+  await page.keyboard.press('Control+s');
+
+  await row('notes.py').click({ button: 'right' });
+  await page.locator('.popup-item', { hasText: 'Rename' }).click();
+  await page.locator('.name-input').fill('notes.md');
+  await page.locator('.name-input').press('Enter');
+  await expect(page.locator('.tab.active .label')).toHaveText('notes.md');
+  await expect(page.locator('#s-lang')).toHaveText('Markdown');
+  expect(fs.readFileSync(path.join(folder, 'notes.md'), 'utf8')).toBe('x = 1');
+  expect(fs.existsSync(path.join(folder, 'notes.py'))).toBe(false);
+
+  // A name that is taken is refused and nothing is overwritten.
+  await row('notes.md').click({ button: 'right' });
+  await page.locator('.popup-item', { hasText: 'Rename' }).click();
+  await page.locator('.name-input').fill('ask.py');
+  await page.locator('.name-input').press('Enter');
+  await expect(page.locator('#notice')).toContainText('already exists');
+  expect(fs.readFileSync(path.join(folder, 'ask.py'), 'utf8')).toContain('input()');
+  await page.locator('#notice button.icon').click();
+
+  await app.evaluate(({ dialog, shell }) => {
+    dialog.showMessageBox = async () => ({ response: 0 });
+    // Machines without a desktop session have no trash; the check is that the app asks for the right file.
+    shell.trashItem = async p => { process.getBuiltinModule('node:fs').rmSync(p, { recursive: true }); };
+  });
+  await row('notes.md').click({ button: 'right' });
+  await page.locator('.popup-item', { hasText: 'Delete' }).click();
+  await expect(row('notes.md')).toHaveCount(0);
+  await expect(page.locator('.tab .label', { hasText: 'notes.md' })).toHaveCount(0);
+  expect(fs.existsSync(path.join(folder, 'notes.md'))).toBe(false);
+});
+
+test('a file changed by another program is reloaded, unless there is unsaved work here', async () => {
+  await row('ask.py').click();
+  const file = path.join(folder, 'ask.py');
+  const later = () => { const t = new Date(Date.now() + 5000); fs.utimesSync(file, t, t); };
+  fs.writeFileSync(file, 'print("from outside")\n'); later();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('.cm-content')).toContainText('from outside');
+  await expect(page.locator('.tab.active')).not.toHaveClass(/dirty/);
+
+  await page.locator('.cm-content').click();
+  await page.keyboard.type('# mine ');
+  fs.writeFileSync(file, 'print("second")\n'); const t = new Date(Date.now() + 10000); fs.utimesSync(file, t, t);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('#notice')).toContainText('changed by another program');
+  expect(await editorText()).toContain('# mine');
+  await page.locator('#notice button', { hasText: 'Load the version on disk' }).click();
+  await expect(page.locator('.cm-content')).toContainText('second');
+  await expect(page.locator('#notice')).toBeHidden();
+});
+
 test('closing a tab with unsaved changes asks first, and the folder and theme come back next time', async () => {
+  await page.locator('.tab', { hasText: 'fresh.js' }).click();
   await page.locator('.cm-content').click();
   await page.keyboard.type('// more');
   await app.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 2 }); });
@@ -229,8 +294,13 @@ test('closing a tab with unsaved changes asks first, and the folder and theme co
   await page.keyboard.press('Control+w');
   await expect(page.locator('.tab .label', { hasText: 'fresh.js' })).toHaveCount(0);
   expect(fs.readFileSync(path.join(folder, 'fresh.js'), 'utf8')).toBe('console.log(1)');
+  await page.locator('.tab', { hasText: 'ask.py' }).click();
   await app.close();
   await launch({ KAIMARA_OPEN: '' });
   await expect(page.locator('#folder-name')).toHaveText(path.basename(folder));
   await expect(page.locator('#s-theme')).toHaveText('Dusk');
+  // The tabs that were open are open again, the same one in front.
+  await expect(page.locator('.tab .label', { hasText: 'hello.py' })).toHaveCount(1);
+  await expect(page.locator('.tab.active .label')).toHaveText('ask.py');
+  await shot('09-restored');
 });

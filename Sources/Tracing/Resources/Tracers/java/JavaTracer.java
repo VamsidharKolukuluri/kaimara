@@ -398,7 +398,7 @@ public class JavaTracer {
         LaunchingConnector conn = vmm.defaultConnector();
         Map<String, Connector.Argument> args = conn.defaultArguments();
         args.get("main").setValue(mainClass);
-        args.get("options").setValue("-cp " + classDir + " -Xint -XX:+UseSerialGC");
+        args.get("options").setValue("-cp \"" + classDir + "\" -Xint -XX:+UseSerialGC");  // quoted: the folder may have spaces
         VirtualMachine vm = conn.launch(args);
         Process proc = vm.process();
         procOut = proc.getInputStream();

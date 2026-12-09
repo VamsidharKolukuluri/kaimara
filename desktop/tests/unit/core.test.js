@@ -88,6 +88,21 @@ test('a file keeps its own line endings when saved, and what is not text is refu
   assert.equal(files.firstLine(f), 'one');
 });
 
+test('new files and renames never replace what is already there, and odd names are refused', async () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'kept.txt'), 'keep');
+  assert.match((await files.create(dir, 'kept.txt', false)).error, /already exists/);
+  assert.equal(fs.readFileSync(path.join(dir, 'kept.txt'), 'utf8'), 'keep');
+  const made = await files.create(dir, ' new.py ', false);
+  assert.equal(made.path, path.join(dir, 'new.py'));
+  assert.ok((await files.create(dir, 'sub', true)).path);
+  assert.match((await files.rename(made.path, 'kept.txt')).error, /already exists/);
+  assert.equal((await files.rename(made.path, 'renamed.py')).path, path.join(dir, 'renamed.py'));
+  for (const bad of ['', '  ', '.', '..', 'a/b', 'a\\b']) assert.equal(files.validName(bad), false, JSON.stringify(bad));
+  assert.ok(await files.mtime(path.join(dir, 'kept.txt')) > 0);
+  assert.equal(await files.mtime(path.join(dir, 'gone')), null);
+});
+
 test('git status is read into a branch and changed files, renames included', () => {
   const s = parseStatus('## main...origin/main [ahead 1]\0 M src/a.py\0?? new file.txt\0R  now.txt\0before.txt\0');
   assert.equal(s.branch, 'main');

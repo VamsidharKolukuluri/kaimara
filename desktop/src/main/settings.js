@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const DEFAULTS = { theme: 'system', lightTheme: 'paper', darkTheme: 'dusk', folder: null, sidebarWidth: 240, panelHeight: 260, fontSize: 14, recent: [], window: null };
+const DEFAULTS = { theme: 'system', lightTheme: 'paper', darkTheme: 'dusk', folder: null, sidebarWidth: 240, panelHeight: 260, fontSize: 14, recent: [], window: null, session: null };
 
 class Settings {
   constructor(dir) { this.file = path.join(dir, 'settings.json'); this.data = { ...DEFAULTS }; this.load(); }

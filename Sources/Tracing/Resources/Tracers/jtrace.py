@@ -11,7 +11,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 JDK = os.environ.get("CODETRACE_JDK", "/opt/homebrew/opt/openjdk/bin")
-JAVAC, JAVA = os.path.join(JDK, "javac"), os.path.join(JDK, "java")
+EXE = ".exe" if os.name == "nt" else ""  # Kaimara on Windows
+JAVAC, JAVA = os.path.join(JDK, "javac" + EXE), os.path.join(JDK, "java" + EXE)
 TRACER_SRC = os.path.join(HERE, "java", "JavaTracer.java")
 TRACER_BIN = os.environ.get("KAIMARA_TRACE_BUILD") or os.path.join(HERE, "java", "build")  # Kaimara: the app bundle is read-only
 
@@ -25,8 +26,9 @@ def main():
     src, stdin_path = sys.argv[1], sys.argv[2]
     max_steps = sys.argv[3] if len(sys.argv) > 3 else "400"
     if not os.path.exists(JAVAC):
-        fail("setup", f"No JDK found at {JDK}. Install one with: brew install openjdk")
-    code = open(src).read()
+        how = "brew install openjdk" if sys.platform == "darwin" else "winget install EclipseAdoptium.Temurin.21.JDK" if os.name == "nt" else "sudo apt install default-jdk"
+        fail("setup", f"No JDK found at {JDK}. Install one with: {how}")
+    code = open(src, encoding="utf-8").read()
     m = re.search(r"public\s+(?:final\s+)?class\s+(\w+)", code)
     cls = m.group(1) if m else None
     # the class with main: the public class by Java convention, else the first top-level class
@@ -34,7 +36,7 @@ def main():
     main_cls = cls or (first.group(1) if first else "Main")
     work = os.path.dirname(os.path.abspath(src))
     jfile = os.path.join(work, f"{cls or main_cls}.java")
-    with open(jfile, "w") as f:
+    with open(jfile, "w", encoding="utf-8") as f:
         f.write(code)
     classes = os.path.join(work, "classes")
     os.makedirs(classes, exist_ok=True)
@@ -48,8 +50,10 @@ def main():
         tb = subprocess.run([JAVAC, "-d", TRACER_BIN, TRACER_SRC], capture_output=True, text=True)
         if tb.returncode:
             fail("tracer", "Couldn't build JavaTracer:\n" + tb.stderr)
-    run = subprocess.run([JAVA, "-cp", TRACER_BIN, "JavaTracer", classes, main_cls, stdin_path, max_steps, os.path.basename(jfile)],
-                         capture_output=True, text=True, timeout=120)
+    # UTF-8 both ways whatever the system's own encoding is (Windows defaults to a legacy code page).
+    run = subprocess.run([JAVA, "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-cp", TRACER_BIN, "JavaTracer", classes, main_cls,
+                          stdin_path, max_steps, os.path.basename(jfile)],
+                         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
     if not run.stdout.strip():
         fail("tracer", run.stderr[-2000:] or "tracer produced no output")
     sys.stdout.write(run.stdout)

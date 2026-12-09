@@ -135,6 +135,18 @@ function handlers() {
   h('fs:read', file => files.read(file).catch(e => ({ error: e.code === 'ENOENT' ? 'This file no longer exists.' : e.message })));
   h('fs:write', (file, text, crlf) => files.write(file, text, crlf).catch(e => ({ error: e.message })));
   h('fs:walk', root => files.walk(root));
+  h('fs:create', (dir, name, isDir) => files.create(dir, name, isDir));
+  h('fs:rename', (from, name) => files.rename(from, name));
+  h('fs:mtime', file => files.mtime(file));
+  h('fs:trash', p => shell.trashItem(p).then(() => ({ ok: true }), e => ({ error: e.message })));
+  h('fs:reveal', p => { shell.showItemInFolder(p); });
+  h('dialog:confirmDelete', async (name, isDir) => {
+    const r = await dialog.showMessageBox(win, {
+      type: 'question', buttons: [process.platform === 'win32' ? 'Move to Recycle Bin' : 'Move to Trash', 'Cancel'], defaultId: 0, cancelId: 1, noLink: true,
+      message: `Delete ${name}?`, detail: isDir ? 'The folder and everything in it are moved to the trash.' : 'The file is moved to the trash.',
+    });
+    return r.response === 0;
+  });
   h('fs:exists', p => { try { const s = fs.statSync(p); return s.isDirectory() ? 'dir' : 'file'; } catch { return null; } });
 
   h('run:start', ({ file }) => {

@@ -8,3 +8,4 @@ for n in [1, 2, 3]:
     total += n
 print(greet("Kaimara"))
 print("total", total)
+print("naïve café ✓")
