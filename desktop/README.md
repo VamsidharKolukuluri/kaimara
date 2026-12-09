@@ -59,7 +59,8 @@ Download from the repository's Releases page:
 - **Linux, anything else:** `Kaimara-<version>-linux-x86_64.AppImage` (`chmod +x`, then run it).
   AppImages need FUSE 2: on Ubuntu 22.04 and later, `sudo apt install libfuse2` (`libfuse2t64`
   on 24.04). Where the system does not let ordinary programs create user namespaces (Ubuntu
-  23.10 and later), the AppImage runs without Chromium's sandbox; the `.deb` keeps it.
+  23.10 and later), the AppImage runs without Chromium's sandbox; the `.deb` keeps it (from
+  0.2.0 on; the 0.1.0 `.deb` did not on those systems).
 - `arm64` builds of both are there too.
 
 ## Build it yourself

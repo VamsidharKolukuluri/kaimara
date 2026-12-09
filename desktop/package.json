@@ -53,7 +53,7 @@
   "build": {
     "appId": "dev.kaimara.editor",
     "productName": "Kaimara",
-    "copyright": "Copyright © 2026 Vamsidhar Kolukuluri",
+    "copyright": "Copyright \u00a9 2026 Vamsidhar Kolukuluri",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -118,7 +118,8 @@
         "libatspi2.0-0",
         "libuuid1",
         "libsecret-1-0"
-      ]
+      ],
+      "afterInstall": "scripts/linux-after-install.sh"
     },
     "afterPack": "scripts/after-pack.js"
   },
