@@ -1,0 +1,25 @@
+'use strict';
+// The only bridge between the page and the system: named calls, nothing general.
+const { contextBridge, ipcRenderer } = require('electron');
+
+const call = name => (...args) => ipcRenderer.invoke(name, ...args);
+const on = name => handler => {
+  const f = (_e, ...args) => handler(...args);
+  ipcRenderer.on(name, f);
+  return () => ipcRenderer.removeListener(name, f);
+};
+
+contextBridge.exposeInMainWorld('kaimara', {
+  platform: process.platform,
+  boot: call('boot'),
+  settings: { set: call('settings:set') },
+  dialog: { openFolder: call('dialog:openFolder'), openFile: call('dialog:openFile'), saveAs: call('dialog:saveAs'), confirmClose: call('dialog:confirmClose') },
+  fs: { list: call('fs:list'), read: call('fs:read'), write: call('fs:write'), walk: call('fs:walk'), exists: call('fs:exists') },
+  run: { start: call('run:start'), input: call('run:input'), stop: call('run:stop'), onData: on('run:data'), onEnd: on('run:end') },
+  trace: { info: call('trace:info'), run: call('trace:run') },
+  git: { status: call('git:status') },
+  window: { setTitle: call('window:setTitle'), setDirty: call('window:setDirty'), close: call('window:close') },
+  openExternal: call('openExternal'),
+  onMenu: on('menu'),
+  onSystemTheme: on('systemTheme'),
+});

@@ -1,0 +1,223 @@
+'use strict';
+// Drives the real app (Electron) through what a person does: open a folder, edit, save, run, trace.
+const { test, expect, _electron: electron } = require('@playwright/test');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const ROOT = path.join(__dirname, '..', '..');
+const SHOTS = path.join(ROOT, 'test-results', 'shots');
+const have = name => {
+  const exts = process.platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : [''];
+  return (process.env.PATH || '').split(path.delimiter).some(d => exts.some(e => { try { return fs.statSync(path.join(d, name + e)).size > 0; } catch { return false; } }));
+};
+const PYTHON = have('python3') || have('python') || have('py');
+
+let app, page, folder, profile;
+
+async function launch(env = {}) {
+  // KAIMARA_APP points the same checks at the packaged program (what people download).
+  const packaged = process.env.KAIMARA_APP;
+  app = await electron.launch({
+    ...(packaged ? { executablePath: packaged } : {}),
+    args: [...(packaged ? [] : [ROOT]), ...(process.platform === 'linux' ? ['--no-sandbox'] : [])],
+    env: { ...process.env, KAIMARA_OPEN: folder, KAIMARA_USERDATA: profile, ...env },
+  });
+  page = await app.firstWindow();
+  await page.waitForSelector('body[data-ready="1"]');
+}
+
+const shot = name => page.screenshot({ path: path.join(SHOTS, `${process.platform}${process.env.KAIMARA_APP ? '-packaged' : ''}-${name}.png`) });
+const row = name => page.locator('#tree .row', { hasText: name }).first();
+const editorText = () => page.evaluate(() => document.querySelector('.cm-content').innerText);
+
+test.beforeAll(async () => {
+  fs.mkdirSync(SHOTS, { recursive: true });
+  folder = fs.mkdtempSync(path.join(os.tmpdir(), 'kaimara-demo-'));
+  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'kaimara-profile-'));
+  fs.cpSync(path.join(ROOT, 'tests', 'fixtures', 'demo'), folder, { recursive: true });
+  await launch();
+});
+test.afterAll(async () => { if (app) await app.close().catch(() => {}); });
+
+test('the folder opens with folders first and nothing selected', async () => {
+  await expect(page.locator('#folder-name')).toHaveText(path.basename(folder));
+  await expect(page.locator('#tree .row .name')).toHaveText(['src', 'ask.py', 'hello.py', 'README.md']);
+  await expect(page.locator('#welcome')).toBeVisible();
+  await shot('01-welcome');
+});
+
+test('a file opens in a tab, coloured, with its position and language in the status bar', async () => {
+  await row('hello.py').click();
+  await expect(page.locator('.tab.active .label')).toHaveText('hello.py');
+  expect(await editorText()).toContain('def greet(name):');
+  await expect(page.locator('#s-lang')).toHaveText('Python');
+  await expect(page.locator('#s-pos')).toHaveText('Ln 1, Col 1');
+  // "def" is a keyword and is painted in the theme's keyword colour.
+  const colours = await page.evaluate(() => {
+    const span = [...document.querySelectorAll('.cm-line span')].find(s => s.textContent === 'def');
+    const probe = document.createElement('i'); probe.style.color = 'var(--syn-keyword)'; document.body.append(probe);
+    const want = getComputedStyle(probe).color; probe.remove();
+    return { got: span && getComputedStyle(span).color, want };
+  });
+  expect(colours.got).toBe(colours.want);
+  await shot('02-editor');
+});
+
+test('typing marks the tab unsaved and Ctrl+S writes the file', async () => {
+  await page.locator('.cm-content').click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('print("edited")');
+  await expect(page.locator('.tab.active')).toHaveClass(/dirty/);
+  await page.keyboard.press('Control+s');
+  await expect(page.locator('.tab.active')).not.toHaveClass(/dirty/);
+  expect(fs.readFileSync(path.join(folder, 'hello.py'), 'utf8')).toMatch(/print\("edited"\)$/);
+});
+
+test('Run shows the command, the output and how it ended', async () => {
+  test.skip(!PYTHON, 'needs Python');
+  await page.locator('#run').click();
+  await expect(page.locator('#output')).toContainText('Hello, Kaimara!');
+  await expect(page.locator('#output')).toContainText('total 6');
+  await expect(page.locator('#output')).toContainText('edited');
+  await expect(page.locator('#output .end')).toHaveText(/Finished\./);
+  await expect(page.locator('#panel-title')).toHaveText(/^py(thon3?)? (-3 )?-u hello\.py$/);
+  await expect(page.locator('#run-label')).toHaveText('Run');
+  await shot('03-run');
+});
+
+test('a program that asks a question gets the answer typed in the Input box', async () => {
+  test.skip(!PYTHON, 'needs Python');
+  await row('ask.py').click();
+  await page.locator('#run').click();
+  await expect(page.locator('#run-label')).toHaveText('Stop');
+  await page.locator('#stdin').fill('Vamsi');
+  await page.locator('#stdin').press('Enter');
+  await expect(page.locator('#output')).toContainText('Hi Vamsi');
+  await expect(page.locator('#output .end').last()).toHaveText(/Finished\./);
+});
+
+test('Stop ends a program that never finishes', async () => {
+  test.skip(!PYTHON, 'needs Python');
+  fs.writeFileSync(path.join(folder, 'forever.py'), 'import time\nprint("started", flush=True)\nwhile True:\n    time.sleep(0.1)\n');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await row('forever.py').click();
+  await page.locator('#run').click();
+  await expect(page.locator('#output')).toContainText('started');
+  await page.locator('#run').click();
+  await expect(page.locator('#output .end').last()).toHaveText(/Stopped\./);
+  await expect(page.locator('#run-label')).toHaveText('Run');
+});
+
+test('a language that is not installed is named, with the command that installs it', async () => {
+  test.skip(have('zig'), 'zig is installed here');
+  await row('src').click();
+  await row('thing.zig').click();
+  await page.locator('#run').click();
+  await expect(page.locator('#notice')).toContainText("Zig isn't installed");
+  await expect(page.locator('#notice code')).toHaveText(/zig/);
+  await shot('04-missing');
+  await page.locator('#notice button.icon').click();
+  await expect(page.locator('#notice')).toBeHidden();
+});
+
+test('a C++ file compiles into a temporary folder and runs', async () => {
+  test.skip(!(have('c++') || have('g++') || have('clang++')), 'needs a C++ compiler');
+  if (!(await row('sum.cpp').isVisible())) await row('src').click();
+  await row('sum.cpp').click();
+  await page.locator('#run').click();
+  await expect(page.locator('#output')).toContainText('sum 6', { timeout: 60000 });
+  await expect(page.locator('#output .end').last()).toHaveText(/Finished\./);
+  expect(fs.readdirSync(path.join(folder, 'src')).sort()).toEqual(['Main.java', 'sum.cpp', 'thing.zig']);
+});
+
+test('Trace records the run of a Python file and steps through it, the line marked in the editor', async () => {
+  test.skip(!PYTHON, 'needs Python');
+  await row('hello.py').click();
+  await page.locator('#trace').click();
+  await expect(page.locator('#t-count')).toHaveText(/^Step 1 of \d+$/, { timeout: 60000 });
+  const total = +(await page.locator('#t-count').textContent()).match(/of (\d+)/)[1];
+  expect(total).toBeGreaterThan(8);
+  const viewer = page.frameLocator('#viewer');
+  await expect(viewer.locator('#stack')).toBeVisible();
+  const marked = () => page.evaluate(() => { const l = document.querySelector('.cm-trace-line'); return l ? l.innerText : null; });
+  const first = await marked();
+  expect(first).not.toBeNull();
+  for (let i = 0; i < 6; i++) await page.locator('#t-next').click();
+  await expect(page.locator('#t-count')).toHaveText(`Step 7 of ${total}`);
+  await page.locator('#t-last').click();
+  await expect(page.locator('#t-count')).toHaveText(`Step ${total} of ${total}`);
+  await expect(viewer.locator('#out')).toContainText('Hello, Kaimara!');
+  await page.locator('#t-slider').fill('4');
+  await expect(page.locator('#t-count')).toHaveText(`Step 5 of ${total}`);
+  expect(await marked()).not.toBeNull();
+  await shot('05-trace');
+  await page.keyboard.press('Control+k'); await page.locator('#palette-input').fill('dusk'); await page.keyboard.press('Enter');
+  await page.waitForTimeout(700);
+  await shot('05-trace-dark');
+  await page.keyboard.press('Control+k'); await page.locator('#palette-input').fill('follow'); await page.keyboard.press('Enter');
+  await page.locator('#panel-close').click();
+  expect(await marked()).toBeNull();
+});
+
+test('Go to File finds a file by a few letters', async () => {
+  await page.keyboard.press('Control+p');
+  await expect(page.locator('#palette')).toBeVisible();
+  await page.locator('#palette-input').fill('mjava');
+  await expect(page.locator('#palette-list .item.sel .main')).toHaveText('Main.java');
+  await shot('06-go-to-file');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tab.active .label')).toHaveText('Main.java');
+  await expect(page.locator('#s-lang')).toHaveText('Java');
+});
+
+test('a theme is previewed while choosing and kept once picked', async () => {
+  const bg = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
+  const before = await bg();
+  await page.keyboard.press('Control+k');
+  await page.locator('#palette-input').fill('paper');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#s-theme')).toHaveText('Paper');
+  expect(await bg()).toBe('#FBF8F3');
+  await shot('07-light');
+  await page.keyboard.press('Control+k');
+  await page.locator('#palette-input').fill('nord');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  expect(await bg()).toBe('#FBF8F3');
+  await page.keyboard.press('Control+k');
+  await page.locator('#palette-input').fill('dusk');
+  await page.keyboard.press('Enter');
+  expect(await bg()).toBe('#1B1F27');
+  expect(JSON.parse(fs.readFileSync(path.join(profile, 'settings.json'), 'utf8')).theme).toBe('dusk');
+  void before;
+});
+
+test('a new file is saved under a name and takes that name\'s language', async () => {
+  await page.keyboard.press('Control+n');
+  await expect(page.locator('.tab.active .label')).toHaveText('Untitled-1');
+  await page.keyboard.type('console.log(1)');
+  const target = path.join(folder, 'fresh.js');
+  await app.evaluate(({ dialog }, t) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: t }); }, target);
+  await page.keyboard.press('Control+s');
+  await expect(page.locator('.tab.active .label')).toHaveText('fresh.js');
+  await expect(page.locator('#s-lang')).toHaveText('JavaScript');
+  expect(fs.readFileSync(target, 'utf8')).toBe('console.log(1)');
+  await expect(row('fresh.js')).toBeVisible();
+});
+
+test('closing a tab with unsaved changes asks first, and the folder and theme come back next time', async () => {
+  await page.locator('.cm-content').click();
+  await page.keyboard.type('// more');
+  await app.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 2 }); });
+  await page.keyboard.press('Control+w');
+  await expect(page.locator('.tab.active .label')).toHaveText('fresh.js');
+  await app.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 1 }); });
+  await page.keyboard.press('Control+w');
+  await expect(page.locator('.tab .label', { hasText: 'fresh.js' })).toHaveCount(0);
+  expect(fs.readFileSync(path.join(folder, 'fresh.js'), 'utf8')).toBe('console.log(1)');
+  await app.close();
+  await launch({ KAIMARA_OPEN: '' });
+  await expect(page.locator('#folder-name')).toHaveText(path.basename(folder));
+  await expect(page.locator('#s-theme')).toHaveText('Dusk');
+});

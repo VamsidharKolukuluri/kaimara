@@ -1,0 +1,213 @@
+'use strict';
+const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, protocol, shell, net } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { Settings } = require('./settings');
+const files = require('./files');
+const recipes = require('./recipes');
+const { Run } = require('./runner');
+const tracing = require('./trace');
+const git = require('./git');
+
+// Tests and screenshots use their own profile so they never touch the user's settings.
+if (process.env.KAIMARA_USERDATA) app.setPath('userData', process.env.KAIMARA_USERDATA);
+app.setName('Kaimara');
+
+const ROOT = path.join(__dirname, '..', '..');
+/** Files the app reads at run time. Packaged, tracers sit outside the archive: Python must open them. */
+function resource(...parts) {
+  const packed = path.join(process.resourcesPath || '', ...parts);
+  return app.isPackaged && fs.existsSync(packed) ? packed : path.join(ROOT, 'resources', ...parts);
+}
+
+protocol.registerSchemesAsPrivileged([{ scheme: 'kaimara', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+
+let settings;
+let win = null;
+let run = null;
+let closing = false;
+
+function themes() {
+  const dir = resource('themes');
+  return fs.readdirSync(dir).filter(f => f.endsWith('.json')).map(f => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')))
+    .sort((a, b) => (a.appearance + a.name).localeCompare(b.appearance + b.name));
+}
+
+function createWindow() {
+  const saved = settings.get().window || {};
+  win = new BrowserWindow({
+    width: saved.width || 1280, height: saved.height || 820, x: saved.x, y: saved.y,
+    minWidth: 640, minHeight: 420, show: false, autoHideMenuBar: true,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1B1F27' : '#FBFAF7',
+    icon: path.join(ROOT, 'build', 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
+  });
+  if (saved.maximized) win.maximize();
+  win.once('ready-to-show', () => win.show());
+  win.loadURL('kaimara://app/index.html');
+  // Links open in the browser; the window itself never navigates away.
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('kaimara://app/')) e.preventDefault(); });
+  win.on('close', e => {
+    if (!closing) { e.preventDefault(); win.webContents.send('menu', 'quit'); return; }
+    const b = win.getNormalBounds();
+    settings.set({ window: { ...b, maximized: win.isMaximized() } });
+  });
+  win.on('closed', () => { win = null; });
+}
+
+function menu() {
+  const send = cmd => () => win && win.webContents.send('menu', cmd);
+  const template = [
+    { label: '&File', submenu: [
+      { label: 'New File', accelerator: 'CmdOrCtrl+N', click: send('new') },
+      { label: 'Open File…', accelerator: 'CmdOrCtrl+O', click: send('openFile') },
+      { label: 'Open Folder…', accelerator: 'CmdOrCtrl+Shift+O', click: send('openFolder') },
+      { type: 'separator' },
+      { label: 'Save', accelerator: 'CmdOrCtrl+S', click: send('save') },
+      { label: 'Save As…', accelerator: 'CmdOrCtrl+Shift+S', click: send('saveAs') },
+      { type: 'separator' },
+      { label: 'Close Tab', accelerator: 'CmdOrCtrl+W', click: send('closeTab') },
+      { label: 'Quit', accelerator: 'CmdOrCtrl+Q', click: send('quit') },
+    ] },
+    { label: '&Edit', submenu: [
+      { role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' },
+      { type: 'separator' },
+      { label: 'Find', accelerator: 'CmdOrCtrl+F', click: send('find') },
+      { label: 'Toggle Comment', accelerator: 'CmdOrCtrl+/', click: send('comment') },
+    ] },
+    { label: '&Go', submenu: [
+      { label: 'Go to File…', accelerator: 'CmdOrCtrl+P', click: send('goToFile') },
+      { label: 'Next Tab', accelerator: 'Ctrl+Tab', click: send('nextTab') },
+      { label: 'Previous Tab', accelerator: 'Ctrl+Shift+Tab', click: send('prevTab') },
+    ] },
+    { label: '&Run', submenu: [
+      { label: 'Run', accelerator: 'CmdOrCtrl+R', click: send('run') },
+      { label: 'Run', accelerator: 'F5', visible: false, click: send('run') },
+      { label: 'Stop', accelerator: 'CmdOrCtrl+.', click: send('stop') },
+      { type: 'separator' },
+      { label: 'Trace', accelerator: 'CmdOrCtrl+Shift+R', click: send('trace') },
+    ] },
+    { label: '&View', submenu: [
+      { label: 'Theme…', accelerator: 'CmdOrCtrl+K', click: send('theme') },
+      { label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+B', click: send('sidebar') },
+      { label: 'Toggle Panel', accelerator: 'CmdOrCtrl+J', click: send('panel') },
+      { type: 'separator' },
+      { label: 'Bigger Text', accelerator: 'CmdOrCtrl+=', click: send('bigger') },
+      { label: 'Smaller Text', accelerator: 'CmdOrCtrl+-', click: send('smaller') },
+      { type: 'separator' },
+      { role: 'togglefullscreen' },
+      ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }]),
+    ] },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+function handlers() {
+  const h = (name, f) => ipcMain.handle(name, (_e, ...args) => f(...args));
+  h('boot', () => ({
+    settings: settings.get(), themes: themes(), dark: nativeTheme.shouldUseDarkColors, version: app.getVersion(),
+    open: process.env.KAIMARA_OPEN || openArgument() || null, home: app.getPath('home'), sep: path.sep,
+  }));
+  h('settings:set', patch => settings.set(patch));
+  h('dialog:openFolder', async () => {
+    const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
+    return r.canceled ? null : r.filePaths[0];
+  });
+  h('dialog:openFile', async () => {
+    const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'] });
+    return r.canceled ? [] : r.filePaths;
+  });
+  h('dialog:saveAs', async defaultPath => {
+    const r = await dialog.showSaveDialog(win, { defaultPath });
+    return r.canceled ? null : r.filePath;
+  });
+  h('dialog:confirmClose', async names => {
+    const r = await dialog.showMessageBox(win, {
+      type: 'question', buttons: ['Save', "Don't Save", 'Cancel'], defaultId: 0, cancelId: 2, noLink: true,
+      message: names.length === 1 ? `Save the changes to ${names[0]}?` : `Save the changes to ${names.length} files?`,
+      detail: "Changes are lost if you don't save them.",
+    });
+    return ['save', 'discard', 'cancel'][r.response];
+  });
+  h('fs:list', dir => files.list(dir));
+  h('fs:read', file => files.read(file).catch(e => ({ error: e.code === 'ENOENT' ? 'This file no longer exists.' : e.message })));
+  h('fs:write', (file, text, crlf) => files.write(file, text, crlf).catch(e => ({ error: e.message })));
+  h('fs:walk', root => files.walk(root));
+  h('fs:exists', p => { try { const s = fs.statSync(p); return s.isDirectory() ? 'dir' : 'file'; } catch { return null; } });
+
+  h('run:start', ({ file }) => {
+    if (run) { run.stop(); run = null; }
+    const cwd = path.dirname(file), name = path.basename(file);
+    const r = recipes.recipe(name, files.firstLine(file));
+    if (!r) return { unknown: true };
+    if (r.open) { shell.openPath(file); return { opened: name }; }
+    const resolved = recipes.resolve(r);
+    if (resolved.missing) return { missing: resolved.missing };
+    const id = Date.now();
+    const mine = new Run(resolved, {
+      cwd,
+      onData: (text, stream) => win && win.webContents.send('run:data', id, text, stream),
+      onEnd: result => { if (run === mine) run = null; if (win) win.webContents.send('run:end', id, result); },
+    });
+    run = mine;
+    mine.start();
+    return { id, shown: resolved.shown };
+  });
+  h('run:input', text => { if (run) run.write(text); });
+  h('run:stop', () => { if (run) run.stop(); });
+
+  h('trace:info', file => {
+    const language = tracing.languageOf(file);
+    return language ? { language, inputName: tracing.INPUT_NAME[language] } : null;
+  });
+  h('trace:run', async ({ code, file, stdin }) => tracing.trace({
+    code, fileName: path.basename(file), stdin, directory: path.dirname(file),
+    support: path.join(app.getPath('userData'), 'trace'), tracers: resource('tracing', 'Tracers'), tools: await tracing.findTools(),
+  }));
+  h('git:status', dir => git.status(dir).catch(() => ({ repo: false })));
+  h('window:setTitle', title => { if (win) win.setTitle(title); });
+  h('window:setDirty', dirty => { if (win && process.platform === 'darwin') win.setDocumentEdited(dirty); });
+  h('window:close', () => { closing = true; if (run) run.stop(); if (win) win.close(); });
+  h('openExternal', url => { if (/^https?:\/\//.test(url)) return shell.openExternal(url); });
+}
+
+/** A file or folder named on the command line (`kaimara notes.py`, or "Open with"). */
+function openArgument(argv = process.argv) {
+  const rest = argv.slice(app.isPackaged ? 1 : 2).filter(a => !a.startsWith('-'));
+  const p = rest[rest.length - 1];
+  return p && fs.existsSync(p) ? path.resolve(p) : null;
+}
+
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml' };
+
+app.whenReady().then(() => {
+  settings = new Settings(app.getPath('userData'));
+  // The page and the trace viewer are served from one origin, so they can talk to each other.
+  protocol.handle('kaimara', request => {
+    const url = new URL(request.url);
+    const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '');
+    const base = rel === 'viewer.html' ? resource('tracing') : path.join(ROOT, 'dist');
+    const file = path.normalize(path.join(base, rel));
+    if (!file.startsWith(base)) return new Response('', { status: 403 });
+    return net.fetch(pathToFileURL(file).toString()).then(r => new Response(r.body, {
+      status: r.status, headers: { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' },
+    })).catch(() => new Response('', { status: 404 }));
+  });
+  handlers();
+  menu();
+  createWindow();
+  nativeTheme.on('updated', () => win && win.webContents.send('systemTheme', nativeTheme.shouldUseDarkColors));
+});
+
+const single = app.requestSingleInstanceLock();
+if (!single && !process.env.KAIMARA_USERDATA) app.quit();
+app.on('second-instance', (_e, argv) => {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.focus();
+  const p = openArgument(argv);
+  if (p) win.webContents.send('menu', 'open', p);
+});
+app.on('window-all-closed', () => app.quit());

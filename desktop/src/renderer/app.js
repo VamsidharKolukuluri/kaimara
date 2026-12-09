@@ -1,0 +1,706 @@
+// Kaimara for Windows and Linux: the page. One window, one folder, tabs, Run and Trace.
+import { createState, createView, languageOf, setTraceLine, commands } from './editor.js';
+import WORDMARK from '../../build/wordmark.svg';
+
+const api = window.kaimara;
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+const state = {
+  boot: null, settings: null, themes: [], dark: true, sep: '/',
+  folder: null, expanded: new Set(), children: new Map(), changed: new Map(), gitRoot: null,
+  tabs: [], active: null, untitled: 0,
+  run: { id: null, tab: null }, panel: 'output',
+  trace: { tab: null, steps: [], step: 0, ready: false, busy: false, pending: null },
+};
+let view;
+
+// ---------------------------------------------------------------- paths
+const base = p => p.split(/[\\/]/).pop();
+const dirOf = p => p.slice(0, Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')));
+const join = (dir, rel) => dir.replace(/[\\/]+$/, '') + state.sep + rel;
+const samePath = (a, b) => (api.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+const tilde = p => (state.boot.home && p.startsWith(state.boot.home) ? '~' + p.slice(state.boot.home.length) : p);
+
+// ---------------------------------------------------------------- theme
+function currentTheme() {
+  const s = state.settings;
+  const id = s.theme === 'system' ? (state.dark ? s.darkTheme : s.lightTheme) : s.theme;
+  return state.themes.find(t => t.id === id) || state.themes.find(t => t.id === 'dusk') || state.themes[0];
+}
+
+function applyTheme(theme = currentTheme()) {
+  if (!theme) return;
+  const r = document.documentElement.style;
+  const ui = theme.ui, dark = theme.appearance === 'dark', lanes = theme.lanes || [];
+  const set = { bg: ui.background, sidebar: ui.sidebar, panel: ui.panel, text: ui.text, muted: ui.secondaryText, accent: ui.accent,
+    selection: ui.selection, caret: ui.caret, 'line-hl': ui.lineHighlight, sep: ui.separator, flash: ui.flash,
+    added: ui.diffAdded, removed: ui.diffRemoved, good: lanes[3] || '#8CC07A', bad: lanes[4] || '#D88A94' };
+  for (const k in set) r.setProperty('--' + k, set[k]);
+  for (const k in theme.syntax) r.setProperty('--syn-' + k, theme.syntax[k]);
+  document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+  $('s-theme').textContent = state.settings.theme === 'system' ? `${theme.name} (system)` : theme.name;
+  themeViewer(theme);
+}
+
+/** The trace diagram takes its colours from the theme, as on the Mac. */
+function themeViewer(theme = currentTheme()) {
+  const w = viewerWindow();
+  if (!w || !w.kaimaraTheme || !theme) return;
+  const dark = theme.appearance === 'dark', ui = theme.ui, lanes = theme.lanes || [];
+  const rgba = (hex, a = 1) => {
+    const h = hex.replace('#', ''), n = parseInt(h.slice(0, 6), 16), ha = h.length === 8 ? parseInt(h.slice(6), 16) / 255 : 1;
+    return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${+(a * ha).toFixed(3)})`;
+  };
+  // The diagram's own page follows the theme for its scrollbars too.
+  w.document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+  if (!w.document.getElementById('kaimara-desktop')) {
+    const style = w.document.createElement('style');
+    style.id = 'kaimara-desktop';
+    style.textContent = '::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--ink) 16%,transparent);border-radius:5px;border:2px solid transparent;background-clip:content-box}::-webkit-scrollbar-corner{background:transparent}';
+    w.document.head.append(style);
+  }
+  w.kaimaraTheme({
+    '--bg': 'transparent', '--panel': rgba(ui.background), '--ink': rgba(ui.text), '--muted': rgba(ui.secondaryText),
+    '--line': rgba(ui.separator), '--accent': rgba(ui.accent), '--accent-soft': rgba(ui.accent, 0.16), '--arrow': rgba(ui.accent),
+    '--good': rgba(lanes[3] || '#8CC07A'), '--good-soft': rgba(lanes[3] || '#8CC07A', 0.16),
+    '--bad': rgba(lanes[4] || '#D88A94'), '--bad-soft': rgba(lanes[4] || '#D88A94', 0.16),
+    '--frame': rgba(ui.text, dark ? 0.06 : 0.045), '--heap': rgba(ui.accent, dark ? 0.09 : 0.07),
+  }, dark);
+}
+
+async function save(patch) { state.settings = await api.settings.set(patch); }
+
+// ---------------------------------------------------------------- folder and tree
+async function openFolder(dir) {
+  if (!dir) return;
+  if (await api.fs.exists(dir) !== 'dir') return;
+  state.folder = dir; state.expanded = new Set([dir]); state.children = new Map();
+  $('folder-name').textContent = base(dir) || dir;
+  $('folder-name').title = dir;
+  $('side-empty').hidden = true;
+  const recent = [dir, ...(state.settings.recent || []).filter(r => !samePath(r, dir))].slice(0, 6);
+  await save({ folder: dir, recent });
+  await loadDir(dir);
+  renderTree();
+  refreshGit();
+  title();
+}
+
+async function loadDir(dir) {
+  try { state.children.set(dir, await api.fs.list(dir)); } catch { state.children.set(dir, []); }
+}
+
+function renderTree() {
+  const tree = $('tree');
+  tree.replaceChildren();
+  if (!state.folder) return;
+  const active = state.active && state.active.path;
+  const walk = (dir, depth) => {
+    for (const e of state.children.get(dir) || []) {
+      const row = el('div', 'row');
+      row.style.paddingLeft = 6 + depth * 14 + 'px';
+      row.dataset.path = e.path;
+      row.setAttribute('role', 'treeitem');
+      row.append(el('span', 'chev', e.dir ? '›' : ''), el('span', 'name', e.name));
+      if (e.dir) {
+        const open = state.expanded.has(e.path);
+        row.classList.toggle('open', open);
+        if (hasChangeUnder(e.path)) row.append(el('span', 'dot'));
+        tree.append(row);
+        if (open) walk(e.path, depth + 1);
+      } else {
+        if (active && samePath(active, e.path)) row.classList.add('active');
+        if (state.changed.has(norm(e.path))) { row.classList.add('changed'); row.append(el('span', 'dot')); }
+        tree.append(row);
+      }
+    }
+  };
+  walk(state.folder, 0);
+}
+
+const norm = p => (api.platform === 'win32' ? p.replace(/\//g, '\\').toLowerCase() : p);
+function hasChangeUnder(dir) {
+  const prefix = norm(dir) + state.sep;
+  for (const p of state.changed.keys()) if (p.startsWith(prefix)) return true;
+  return false;
+}
+
+$('tree').addEventListener('click', async e => {
+  const row = e.target.closest('.row');
+  if (!row) return;
+  const p = row.dataset.path;
+  const entry = [...state.children.values()].flat().find(c => c.path === p);
+  if (!entry) return;
+  if (entry.dir) {
+    if (state.expanded.has(p)) state.expanded.delete(p);
+    else { state.expanded.add(p); if (!state.children.has(p)) await loadDir(p); }
+    renderTree();
+  } else openFile(p);
+});
+
+async function refreshTree() {
+  if (!state.folder) return;
+  await Promise.all([...state.expanded].map(loadDir));
+  renderTree();
+}
+
+async function refreshGit() {
+  if (!state.folder) return;
+  const s = await api.git.status(state.folder);
+  state.changed = new Map();
+  if (s.repo) for (const c of s.changed) state.changed.set(norm(join(s.root, c.path.replace(/\//g, state.sep))), c.code);
+  $('s-branch').textContent = s.repo ? s.branch || '' : '';
+  $('s-changed').textContent = s.repo && s.changed.length ? `${s.changed.length} changed` : '';
+  renderTree();
+}
+
+// ---------------------------------------------------------------- tabs and files
+const isDirty = tab => !tab.state.doc.eq(tab.saved);
+
+async function openFile(p) {
+  const existing = state.tabs.find(t => t.path && samePath(t.path, p));
+  if (existing) return activate(existing);
+  const r = await api.fs.read(p);
+  if (r.error) return notice(`${base(p)}: ${r.error}`);
+  const tab = { path: p, name: base(p), crlf: r.crlf, state: null, saved: null };
+  tab.state = createState(r.text, tab.name, handlers(tab));
+  tab.saved = tab.state.doc;
+  state.tabs.push(tab);
+  activate(tab);
+}
+
+function newFile() {
+  const tab = { path: null, name: `Untitled-${++state.untitled}`, crlf: false, state: null, saved: null };
+  tab.state = createState('', tab.name, handlers(tab));
+  tab.saved = tab.state.doc;
+  state.tabs.push(tab);
+  activate(tab);
+}
+
+const handlers = tab => ({
+  change: s => { tab.state = s; if (state.active === tab) { renderTabs(); title(); } if (state.trace.tab === tab) markTrace(null); },
+  cursor: s => { tab.state = s; if (state.active === tab) position(); },
+});
+
+function activate(tab) {
+  if (state.active && state.active !== tab) state.active.state = view.state;
+  state.active = tab;
+  hideNotice();
+  if (tab) { view.setState(tab.state); view.focus(); }
+  $('welcome').hidden = !!tab;
+  $('editor').hidden = !tab;
+  renderTabs(); renderTree(); position(); title(); actions();
+  if (tab && state.trace.tab === tab) showTraceStep();
+}
+
+function renderTabs() {
+  const host = $('tabs');
+  host.replaceChildren();
+  for (const tab of state.tabs) {
+    const t = el('div', 'tab' + (tab === state.active ? ' active' : '') + (isDirty(tab) ? ' dirty' : ''));
+    t.setAttribute('role', 'tab');
+    t.title = tab.path ? tilde(tab.path) : tab.name;
+    const x = el('button', 'x', '✕');
+    x.title = 'Close (Ctrl+W)'; x.setAttribute('aria-label', `Close ${tab.name}`);
+    x.addEventListener('click', e => { e.stopPropagation(); closeTab(tab); });
+    t.append(el('span', 'label', tab.name), x);
+    t.addEventListener('mousedown', e => { if (e.button === 1) { e.preventDefault(); closeTab(tab); } else if (e.button === 0 && e.target !== x) activate(tab); });
+    host.append(t);
+    if (tab === state.active) t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  api.window.setDirty(state.tabs.some(isDirty));
+}
+
+async function saveTab(tab = state.active, as = false) {
+  if (!tab) return false;
+  if (tab === state.active) tab.state = view.state;
+  let target = tab.path;
+  if (!target || as) {
+    target = await api.dialog.saveAs(tab.path || (state.folder ? join(state.folder, tab.name) : tab.name));
+    if (!target) return false;
+  }
+  const doc = tab.state.doc;
+  const r = await api.fs.write(target, doc.toString(), tab.crlf);
+  if (r.error) { notice(`Could not save ${base(target)}: ${r.error}`); return false; }
+  const renamed = target !== tab.path;
+  tab.path = target; tab.name = base(target); tab.saved = doc;
+  if (renamed) {
+    // A new name can mean a new language: rebuild the state around the same text.
+    const sel = tab.state.selection;
+    tab.state = createState(doc.toString(), tab.name, handlers(tab));
+    tab.saved = tab.state.doc;
+    if (tab === state.active) { view.setState(tab.state); view.dispatch({ selection: sel }); }
+  }
+  renderTabs(); title(); actions(); position();
+  refreshTree(); refreshGit();
+  return true;
+}
+
+async function closeTab(tab = state.active) {
+  if (!tab) return true;
+  if (tab === state.active) tab.state = view.state;
+  if (isDirty(tab)) {
+    activate(tab);
+    const answer = await api.dialog.confirmClose([tab.name]);
+    if (answer === 'cancel') return false;
+    if (answer === 'save' && !(await saveTab(tab))) return false;
+  }
+  const i = state.tabs.indexOf(tab);
+  state.tabs.splice(i, 1);
+  if (state.trace.tab === tab) clearTrace();
+  if (state.active === tab) { state.active = null; activate(state.tabs[Math.min(i, state.tabs.length - 1)] || null); }
+  else renderTabs();
+  return true;
+}
+
+async function quit() {
+  if (state.active) state.active.state = view.state;
+  const dirty = state.tabs.filter(isDirty);
+  if (dirty.length) {
+    const answer = await api.dialog.confirmClose(dirty.map(t => t.name));
+    if (answer === 'cancel') return;
+    if (answer === 'save') for (const t of dirty) if (!(await saveTab(t))) return;
+  }
+  api.window.close();
+}
+
+function cycle(by) {
+  if (state.tabs.length < 2) return;
+  const i = state.tabs.indexOf(state.active);
+  activate(state.tabs[(i + by + state.tabs.length) % state.tabs.length]);
+}
+
+function title() {
+  const t = state.active;
+  const parts = [];
+  if (t) parts.push((isDirty(t) ? '● ' : '') + t.name);
+  if (state.folder) parts.push(base(state.folder));
+  parts.push('Kaimara');
+  api.window.setTitle(parts.join(' — '));
+}
+
+function position() {
+  const t = state.active;
+  if (!t) { $('s-pos').textContent = ''; $('s-lang').textContent = ''; return; }
+  const s = view.state, head = s.selection.main.head, line = s.doc.lineAt(head);
+  const sel = s.selection.main.empty ? '' : ` (${Math.abs(s.selection.main.to - s.selection.main.from)} selected)`;
+  $('s-pos').textContent = `Ln ${line.number}, Col ${head - line.from + 1}${sel}`;
+  $('s-lang').textContent = languageOf(t.name).name;
+}
+
+// ---------------------------------------------------------------- notice
+function notice(text, command) {
+  const n = $('notice');
+  n.replaceChildren(el('span', null, text));
+  if (command) {
+    const code = el('code', null, command);
+    const copy = el('button', 'quiet', 'Copy');
+    copy.addEventListener('click', async () => { await navigator.clipboard.writeText(command); copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy'; }, 1400); });
+    n.append(code, copy);
+  }
+  n.append(el('span', 'grow'));
+  const close = el('button', 'icon', '✕');
+  close.setAttribute('aria-label', 'Dismiss');
+  close.addEventListener('click', hideNotice);
+  n.append(close);
+  n.hidden = false;
+}
+function hideNotice() { $('notice').hidden = true; }
+
+// ---------------------------------------------------------------- run
+const RUNNABLE = /\.(py|pyw|js|mjs|cjs|ts|mts|cts|tsx|c|cpp|cc|cxx|c\+\+|cp|java|kt|kts|scala|sc|groovy|swift|go|rs|zig|nim|cr|hs|ml|ex|exs|erl|clj|rb|php|pl|pm|lua|r|jl|dart|cs|ps1|sh|bash|zsh|fish|awk|tcl|bat|cmd|html|htm)$/i;
+
+async function actions() {
+  const t = state.active;
+  const running = state.run.id !== null;
+  const runnable = !!t && (RUNNABLE.test(t.name) || (!!t.path === false ? false : !t.name.includes('.')));
+  $('run').hidden = !runnable && !running;
+  $('run').classList.toggle('running', running);
+  $('run-glyph').textContent = running ? '■' : '▶';
+  $('run-label').textContent = running ? 'Stop' : 'Run';
+  $('run').title = running ? 'Stop the program (Ctrl+.)' : 'Run this file (Ctrl+R)';
+  const info = t ? await api.trace.info(t.name) : null;
+  if (state.active === t) $('trace').hidden = !info;
+  $('input-row').classList.toggle('idle', !running);
+}
+
+function showPanel(which) {
+  state.panel = which || state.panel;
+  $('panel').hidden = false; $('panel-gutter').hidden = false;
+  $('output-pane').hidden = state.panel !== 'output';
+  $('panel').classList.toggle('tracing', state.panel === 'trace');
+  $('trace-pane').hidden = state.panel !== 'trace';
+  $('tab-output').classList.toggle('active', state.panel === 'output');
+  $('tab-trace').classList.toggle('active', state.panel === 'trace');
+  $('panel-title').textContent = state.panel === 'output' ? state.run.shown || '' : state.trace.tab ? state.trace.tab.name : '';
+  if (state.panel === 'trace') showTraceStep(); else markTrace(null);
+}
+function hidePanel() { $('panel').hidden = true; $('panel-gutter').hidden = true; markTrace(null); if (state.active) view.focus(); }
+
+function out(text, cls) {
+  const o = $('output');
+  const stick = o.scrollHeight - o.scrollTop - o.clientHeight < 30;
+  // Colour codes are for terminals; the panel shows the words.
+  const clean = text.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const last = o.lastChild;
+  if (last && last.className === (cls || '') && last.nodeName === 'SPAN') last.textContent += clean;
+  else { const s = el('span', cls || '', clean); o.append(s); }
+  if (stick) o.scrollTop = o.scrollHeight;
+}
+
+async function runFile() {
+  if (state.run.id !== null) return stopRun();
+  const t = state.active;
+  if (!t) return;
+  if (!t.path || isDirty(t)) { if (!(await saveTab(t))) return; }
+  hideNotice();
+  const r = await api.run.start({ file: t.path });
+  if (r.unknown) return notice(`Kaimara doesn't know how to run ${t.name} yet.`);
+  if (r.opened) return notice(`Opened ${r.opened} in your browser.`);
+  if (r.missing) {
+    const where = api.platform === 'win32' ? 'this PC' : 'this computer';
+    return notice(`${r.missing.name} isn't installed on ${where}. To install it:`, r.missing.install);
+  }
+  state.run = { id: r.id, tab: t, shown: r.shown };
+  $('output').replaceChildren();
+  showPanel('output');
+  actions();
+  $('stdin').focus();
+}
+
+function stopRun() { api.run.stop(); }
+
+api.run.onData((id, text, stream) => { if (id === state.run.id) out(text, stream === 'err' ? 'err' : ''); });
+api.run.onEnd((id, r) => {
+  if (id !== state.run.id) return;
+  const o = $('output');
+  if (o.textContent && !o.textContent.endsWith('\n')) out('\n');
+  if (r.error) out(r.error + '\n', 'end bad');
+  else if (r.stopped) out('Stopped.\n', 'end');
+  else if (r.status === 0) out('Finished.\n', 'end');
+  else out(r.status === null ? `Ended by ${r.signal || 'a signal'}.\n` : `Exited with status ${r.status}.\n`, 'end bad');
+  state.run.id = null;
+  actions();
+  refreshTree(); refreshGit();
+});
+
+$('stdin').addEventListener('keydown', e => {
+  if (state.run.id === null) return;
+  if (e.key === 'Enter') { const text = e.target.value; e.target.value = ''; out(text + '\n', 'end'); api.run.input(text + '\n'); }
+  else if (e.key === 'd' && e.ctrlKey) { e.preventDefault(); api.run.input(null); }
+});
+
+// ---------------------------------------------------------------- trace
+const viewerWindow = () => { try { return $('viewer').contentWindow; } catch { return null; } };
+
+function loadViewer() {
+  return new Promise(resolve => {
+    if (state.trace.ready) return resolve();
+    state.trace.pending = resolve;
+    $('viewer').src = 'viewer.html';
+  });
+}
+
+// The viewer speaks to the Mac app through WebKit's message handler; here it finds the same thing.
+$('viewer').addEventListener('load', () => {
+  const w = viewerWindow();
+  if (!w || !w.kaimaraLoad) return;
+  state.trace.ready = true;
+  themeViewer();
+  w.document.addEventListener('keydown', e => {
+    if (['SELECT', 'TEXTAREA', 'INPUT'].includes(e.target.tagName) || e.metaKey || e.ctrlKey) return;
+    if (e.key === 'ArrowRight' || (e.key === ' ' && !e.shiftKey)) stepBy(1);
+    else if (e.key === 'ArrowLeft' || (e.key === ' ' && e.shiftKey)) stepBy(-1);
+  }, true);
+  if (state.trace.pending) { state.trace.pending(); state.trace.pending = null; }
+});
+
+async function traceFile() {
+  const t = state.active;
+  if (!t || state.trace.busy) return;
+  const info = await api.trace.info(t.name);
+  if (!info) return;
+  if (!t.path) { if (!(await saveTab(t))) return; }
+  state.trace.busy = true;
+  state.trace.tab = t;
+  showPanel('trace');
+  $('t-input-label').textContent = `Input (${info.inputName})`;
+  traceMessage('Recording the run…');
+  await loadViewer();
+  const r = await api.trace.run({ code: view.state.doc.toString(), file: t.path, stdin: $('t-input').value.replace(/\\n/g, '\n') + '\n' });
+  state.trace.busy = false;
+  if (!r.ok) {
+    state.trace.steps = []; controls();
+    return traceMessage(r.stage === 'compile' ? `It didn't compile:\n\n${r.message}` : r.message);
+  }
+  traceMessage(null);
+  state.trace.steps = r.steps; state.trace.step = 0; state.trace.truncated = r.truncated;
+  viewerWindow().kaimaraLoad(r.json, 0);
+  showTraceStep();
+}
+
+function traceMessage(text) {
+  $('trace-message').hidden = text == null; $('trace-message').textContent = text || '';
+  $('viewer').style.visibility = text == null ? 'visible' : 'hidden';
+  $('viewer').style.flex = text == null ? '1' : '0 0 0px';
+}
+
+function controls() {
+  const n = state.trace.steps.length, s = state.trace.step;
+  $('t-slider').max = Math.max(0, n - 1); $('t-slider').value = s; $('t-slider').disabled = !n;
+  $('t-first').disabled = $('t-prev').disabled = !n || s === 0;
+  $('t-next').disabled = $('t-last').disabled = !n || s === n - 1;
+  $('t-count').textContent = n ? `Step ${s + 1} of ${n}${state.trace.truncated && s === n - 1 ? ' (stopped here: the run is longer)' : ''}` : '';
+}
+
+function showTraceStep() {
+  controls();
+  const st = state.trace.steps[state.trace.step];
+  const w = viewerWindow();
+  if (st && w && w.kaimaraGo) w.kaimaraGo(state.trace.step);
+  if (state.panel !== 'trace' || $('panel').hidden) return markTrace(null);
+  markTrace(st && state.active === state.trace.tab ? st : null, true);
+}
+
+function markTrace(step, reveal) {
+  if (!view || !state.active) return;
+  const effects = [setTraceLine.of(step ? { line: step.line, crash: step.crash } : null)];
+  if (step && reveal && step.line <= view.state.doc.lines) {
+    const pos = view.state.doc.line(step.line).from;
+    const rect = view.lineBlockAt(pos), top = view.scrollDOM.scrollTop, height = view.scrollDOM.clientHeight;
+    if (rect.top < top + 40 || rect.bottom > top + height - 40) effects.push(view.constructor.scrollIntoView(pos, { y: 'center' }));
+  }
+  view.dispatch({ effects });
+}
+
+function stepTo(n) {
+  const max = state.trace.steps.length - 1;
+  if (max < 0) return;
+  state.trace.step = Math.max(0, Math.min(max, n));
+  showTraceStep();
+}
+const stepBy = by => stepTo(state.trace.step + by);
+
+function clearTrace() {
+  state.trace.tab = null; state.trace.steps = []; state.trace.step = 0;
+  const w = viewerWindow();
+  if (w && w.kaimaraEmpty) w.kaimaraEmpty('');
+  controls();
+}
+
+$('t-first').addEventListener('click', () => stepTo(0));
+$('t-prev').addEventListener('click', () => stepBy(-1));
+$('t-next').addEventListener('click', () => stepBy(1));
+$('t-last').addEventListener('click', () => stepTo(Infinity));
+$('t-slider').addEventListener('input', e => stepTo(+e.target.value));
+$('t-again').addEventListener('click', traceFile);
+$('t-input').addEventListener('keydown', e => { if (e.key === 'Enter') traceFile(); });
+$('trace-pane').addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' && e.target.type === 'text') return;
+  if (e.key === 'ArrowRight') { e.preventDefault(); stepBy(1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); stepBy(-1); }
+});
+
+// ---------------------------------------------------------------- palette (Go to File, themes)
+const palette = { items: [], shown: [], index: 0, onPick: null, onMove: null, onCancel: null };
+
+function openPalette({ placeholder, items, onPick, onMove, onCancel, start = 0 }) {
+  Object.assign(palette, { items, onPick, onMove, onCancel, index: start });
+  $('overlay').hidden = false;
+  const input = $('palette-input');
+  input.value = ''; input.placeholder = placeholder;
+  filterPalette(start);
+  input.focus();
+}
+
+function closePalette(picked) {
+  if ($('overlay').hidden) return;
+  $('overlay').hidden = true;
+  if (!picked && palette.onCancel) palette.onCancel();
+  if (state.active) view.focus();
+}
+
+/** Letters in order, earlier and adjacent matches first. */
+function score(text, q) {
+  if (!q) return 0;
+  const lower = text.toLowerCase();
+  const at = lower.indexOf(q);
+  if (at >= 0) return at + (lower.lastIndexOf('/') < at || lower.lastIndexOf('\\') < at ? 0 : 50);
+  let i = 0, cost = 200;
+  for (const ch of q) { const j = lower.indexOf(ch, i); if (j < 0) return -1; cost += j - i; i = j + 1; }
+  return cost;
+}
+
+function filterPalette(keep) {
+  const q = $('palette-input').value.trim().toLowerCase();
+  palette.shown = palette.items.map(it => ({ it, s: score(it.match || it.label, q) })).filter(x => x.s >= 0)
+    .sort((a, b) => a.s - b.s).slice(0, 80).map(x => x.it);
+  palette.index = typeof keep === 'number' && !q ? Math.min(keep, palette.shown.length - 1) : 0;
+  renderPalette();
+}
+
+function renderPalette() {
+  const list = $('palette-list');
+  list.replaceChildren();
+  if (!palette.shown.length) list.append(el('div', 'item none', 'Nothing matches.'));
+  palette.shown.forEach((it, i) => {
+    const row = el('div', 'item' + (i === palette.index ? ' sel' : ''));
+    row.setAttribute('role', 'option');
+    if (it.swatch) { const s = el('span', 'swatch'); s.style.background = it.swatch; row.append(s); }
+    row.append(el('span', 'main', it.label));
+    if (it.sub) row.append(el('span', 'sub', it.sub));
+    row.addEventListener('mousemove', () => { if (palette.index !== i) { palette.index = i; renderPalette(); if (palette.onMove) palette.onMove(it); } });
+    row.addEventListener('click', () => { closePalette(true); palette.onPick(it); });
+    list.append(row);
+    if (i === palette.index) row.scrollIntoView({ block: 'nearest' });
+  });
+}
+
+$('palette-input').addEventListener('input', () => filterPalette());
+$('palette-input').addEventListener('keydown', e => {
+  const n = palette.shown.length;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (!n) return;
+    palette.index = (palette.index + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
+    renderPalette();
+    if (palette.onMove) palette.onMove(palette.shown[palette.index]);
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    const it = palette.shown[palette.index];
+    if (it) { closePalette(true); palette.onPick(it); }
+  } else if (e.key === 'Escape') { e.preventDefault(); closePalette(false); }
+});
+$('overlay').addEventListener('mousedown', e => { if (e.target === $('overlay')) closePalette(false); });
+
+async function goToFile() {
+  if (!state.folder) return openFolderDialog();
+  const files = await api.fs.walk(state.folder);
+  openPalette({
+    placeholder: 'Go to file',
+    items: files.map(f => ({ label: base(f), sub: dirOf(f), match: f, path: join(state.folder, f) })),
+    onPick: it => openFile(it.path),
+  });
+}
+
+function pickTheme() {
+  const before = { ...state.settings };
+  const items = [{ label: 'Follow the system', sub: 'light by day, dark by night', id: 'system' },
+    ...state.themes.map(t => ({ label: t.name, sub: t.appearance + (t.credit ? ' · ' + t.credit : ''), id: t.id, swatch: t.ui.background }))];
+  const preview = it => applyTheme(it.id === 'system' ? state.themes.find(t => t.id === (state.dark ? before.darkTheme : before.lightTheme)) : state.themes.find(t => t.id === it.id));
+  openPalette({
+    placeholder: 'Theme', items, start: Math.max(0, items.findIndex(i => i.id === before.theme)),
+    onMove: preview,
+    onCancel: () => applyTheme(),
+    onPick: async it => { await save({ theme: it.id }); applyTheme(); },
+  });
+}
+
+// ---------------------------------------------------------------- resizing
+function drag(gutter, onMove, onEnd) {
+  gutter.addEventListener('mousedown', e => {
+    e.preventDefault();
+    const move = ev => onMove(ev);
+    const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); document.body.style.cursor = ''; onEnd(); };
+    document.body.style.cursor = getComputedStyle(gutter).cursor;
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+  });
+}
+const setVar = (name, px) => document.documentElement.style.setProperty(name, px + 'px');
+let sideW, panelH;
+drag($('side-gutter'), e => { sideW = Math.max(150, Math.min(520, e.clientX)); setVar('--side-w', sideW); }, () => sideW && save({ sidebarWidth: sideW }));
+drag($('panel-gutter'), e => { $('panel').style.transition = 'none'; panelH = Math.max(110, Math.min(window.innerHeight - 190, window.innerHeight - 26 - e.clientY)); setVar('--panel-h', panelH); }, () => { $('panel').style.transition = ''; if (panelH) { setVar('--trace-h', panelH); save({ panelHeight: panelH }); } });
+
+function fontSize(by) {
+  const size = Math.max(10, Math.min(28, (state.settings.fontSize || 14) + by));
+  setVar('--code-size', size);
+  save({ fontSize: size });
+  view.requestMeasure();
+}
+
+// ---------------------------------------------------------------- commands
+async function openFolderDialog() { const dir = await api.dialog.openFolder(); if (dir) openFolder(dir); }
+async function openFileDialog() { for (const f of await api.dialog.openFile()) await openFile(f); }
+async function openPath(p) { const kind = await api.fs.exists(p); if (kind === 'dir') openFolder(p); else if (kind === 'file') openFile(p); }
+
+const menu = {
+  new: newFile, openFile: openFileDialog, openFolder: openFolderDialog, save: () => saveTab(), saveAs: () => saveTab(state.active, true),
+  closeTab: () => (state.active ? closeTab() : quit()), quit, find: () => state.active && commands.openSearchPanel(view),
+  comment: () => state.active && commands.toggleComment(view), goToFile, nextTab: () => cycle(1), prevTab: () => cycle(-1),
+  run: runFile, stop: stopRun, trace: traceFile, theme: pickTheme,
+  sidebar: () => $('app').classList.toggle('no-sidebar'), panel: () => ($('panel').hidden ? showPanel() : hidePanel()),
+  bigger: () => fontSize(1), smaller: () => fontSize(-1), open: openPath,
+};
+api.onMenu((cmd, arg) => { if (menu[cmd]) menu[cmd](arg); });
+
+// Shortcuts are handled here, in the page, and stop there: the menu lists the same keys but
+// only acts when the page did not (focus inside the trace diagram, say), so nothing runs twice.
+const KEYS = {
+  'n': 'new', 'o': 'openFile', 'O': 'openFolder', 's': 'save', 'S': 'saveAs', 'w': 'closeTab', 'q': 'quit', 'p': 'goToFile',
+  'r': 'run', 'R': 'trace', '.': 'stop', 'k': 'theme', 'b': 'sidebar', 'j': 'panel', '=': 'bigger', '+': 'bigger', '-': 'smaller',
+};
+window.addEventListener('keydown', e => {
+  let cmd = null;
+  if (e.key === 'F5' && !e.ctrlKey && !e.altKey) cmd = 'run';
+  else if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === 'Tab') cmd = e.shiftKey ? 'prevTab' : 'nextTab';
+  else if (e.ctrlKey && !e.altKey && !e.metaKey) {
+    const key = e.key.length === 1 ? (e.shiftKey ? e.key.toUpperCase() : e.key.toLowerCase()) : e.key;
+    cmd = KEYS[key] || null;
+  }
+  if (!cmd) return;
+  // While the palette is open only its own keys apply.
+  if (!$('overlay').hidden) { e.preventDefault(); return; }
+  e.preventDefault(); e.stopPropagation();
+  menu[cmd]();
+}, true);
+api.onSystemTheme(dark => { state.dark = dark; applyTheme(); });
+
+$('run').addEventListener('click', runFile);
+$('trace').addEventListener('click', traceFile);
+$('side-open').addEventListener('click', openFolderDialog);
+$('w-folder').addEventListener('click', openFolderDialog);
+$('w-file').addEventListener('click', openFileDialog);
+$('w-new').addEventListener('click', newFile);
+$('s-theme').addEventListener('click', pickTheme);
+$('panel-close').addEventListener('click', hidePanel);
+$('tab-output').addEventListener('click', () => showPanel('output'));
+$('tab-trace').addEventListener('click', () => showPanel('trace'));
+window.addEventListener('focus', () => { refreshTree(); refreshGit(); });
+// Files dropped on the window open; nothing ever navigates the page away.
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => e.preventDefault());
+
+function renderRecent() {
+  const host = $('recent');
+  host.replaceChildren();
+  const recent = (state.settings.recent || []).filter(Boolean);
+  if (!recent.length) return;
+  host.append(el('h4', null, 'Recent'));
+  for (const r of recent) {
+    const b = el('button', 'link', tilde(r));
+    b.title = r;
+    b.addEventListener('click', () => openFolder(r));
+    host.append(b);
+  }
+}
+
+// ---------------------------------------------------------------- start
+(async function start() {
+  const boot = state.boot = await api.boot();
+  Object.assign(state, { settings: boot.settings, themes: boot.themes, dark: boot.dark, sep: boot.sep });
+  document.body.dataset.platform = api.platform;
+  $('wordmark').innerHTML = WORDMARK;
+  setVar('--side-w', state.settings.sidebarWidth); setVar('--panel-h', state.settings.panelHeight); setVar('--code-size', state.settings.fontSize);
+  view = createView($('editor'));
+  $('editor').hidden = true;
+  applyTheme();
+  renderRecent();
+  controls();
+  title();
+  if (boot.open) {
+    const kind = await api.fs.exists(boot.open);
+    if (kind === 'dir') await openFolder(boot.open);
+    else if (kind === 'file') { await openFolder(dirOf(boot.open)); await openFile(boot.open); }
+  } else if (state.settings.folder) await openFolder(state.settings.folder);
+  document.body.dataset.ready = '1';
+})();

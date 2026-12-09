@@ -1,0 +1,117 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { Run, capture, cmdQuote } = require('../../src/main/runner');
+const files = require('../../src/main/files');
+const { parseStatus } = require('../../src/main/git');
+const tracing = require('../../src/main/trace');
+const { Settings } = require('../../src/main/settings');
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'kaimara-test-'));
+const node = process.execPath;
+
+function runToEnd(steps, { cwd = tmp(), mkdir, feed } = {}) {
+  return new Promise(resolve => {
+    let out = '', err = '';
+    const r = new Run({ steps, mkdir }, { cwd, onData: (t, s) => { if (s === 'out') out += t; else err += t; }, onEnd: result => resolve({ ...result, out, err }) });
+    r.start();
+    if (feed) feed(r);
+  });
+}
+
+test('a run streams output, passes typed input on, and reports the exit status', async () => {
+  const echo = "process.stdin.once('data', d => { console.log('got ' + String(d).trim()); process.exit(3); })";
+  const r = await runToEnd([{ program: node, args: ['-e', echo] }], { feed: run => setTimeout(() => run.write('hello\n'), 150) });
+  assert.equal(r.out.trim(), 'got hello');
+  assert.equal(r.status, 3);
+  assert.equal(r.stopped, false);
+});
+
+test('steps run in order and stop at the first that fails', async () => {
+  const dir = tmp();
+  const ok = await runToEnd([{ program: node, args: ['-e', "require('fs').writeFileSync('built.txt','1')"] }, { program: node, args: ['-e', "console.log(require('fs').readFileSync('built.txt','utf8'))"] }], { cwd: dir, mkdir: path.join(dir, 'out') });
+  assert.equal(ok.out.trim(), '1');
+  assert.ok(fs.existsSync(path.join(dir, 'out')), 'the build folder is made first');
+  const bad = await runToEnd([{ program: node, args: ['-e', 'process.exit(2)'] }, { program: node, args: ['-e', "console.log('never')"] }]);
+  assert.equal(bad.status, 2);
+  assert.equal(bad.out, '');
+});
+
+test('Stop ends a program that would never finish, and a missing program is an error, not a crash', async () => {
+  const t0 = Date.now();
+  const r = await runToEnd([{ program: node, args: ['-e', 'setInterval(() => {}, 1000)'] }], { feed: run => setTimeout(() => run.stop(), 200) });
+  assert.equal(r.stopped, true);
+  assert.ok(Date.now() - t0 < 5000);
+  const missing = await runToEnd([{ program: path.join(tmp(), 'no-such-program'), args: [] }]);
+  assert.equal(missing.status, 127);
+  assert.ok(missing.error);
+});
+
+test('capture enforces its time limit', async () => {
+  const r = await capture(node, ['-e', 'setInterval(() => {}, 1000)'], { timeout: 300 });
+  assert.equal(r.timedOut, true);
+  const ok = await capture(node, ['-e', "process.stdin.on('data', d => process.stdout.write(String(d).toUpperCase()))"], { input: 'abc' });
+  assert.equal(ok.out, 'ABC');
+});
+
+test('arguments for batch files are quoted the way cmd.exe reads them', () => {
+  assert.equal(cmdQuote('plain'), 'plain');
+  assert.equal(cmdQuote('two words'), '"two words"');
+  assert.equal(cmdQuote('say "hi"'), '"say \\"hi\\""');
+  assert.equal(cmdQuote(''), '""');
+});
+
+test('folders list folders first and hide what is not the user\'s writing', async () => {
+  const dir = tmp();
+  for (const d of ['src', '.git', 'node_modules', 'Docs']) fs.mkdirSync(path.join(dir, d));
+  for (const f of ['b.txt', 'A.txt', 'a10.txt', 'a2.txt']) fs.writeFileSync(path.join(dir, f), '');
+  assert.deepEqual((await files.list(dir)).map(e => e.name), ['Docs', 'src', 'A.txt', 'a2.txt', 'a10.txt', 'b.txt']);
+  fs.writeFileSync(path.join(dir, 'src', 'x.py'), '');
+  assert.deepEqual(await files.walk(dir), ['A.txt', 'a10.txt', 'a2.txt', 'b.txt', path.join('src', 'x.py')]);
+});
+
+test('a file keeps its own line endings when saved, and what is not text is refused', async () => {
+  const dir = tmp();
+  const f = path.join(dir, 'w.txt');
+  fs.writeFileSync(f, 'one\r\ntwo\r\n');
+  const r = await files.read(f);
+  assert.equal(r.text, 'one\ntwo\n');
+  assert.equal(r.crlf, true);
+  await files.write(f, 'one\ntwo\nthree\n', r.crlf);
+  assert.equal(fs.readFileSync(f, 'utf8'), 'one\r\ntwo\r\nthree\r\n');
+  assert.deepEqual(fs.readdirSync(dir), ['w.txt'], 'no temporary file is left behind');
+  fs.writeFileSync(path.join(dir, 'bin'), Buffer.from([1, 0, 2]));
+  assert.match((await files.read(path.join(dir, 'bin'))).error, /not text/);
+  assert.equal(files.firstLine(f), 'one');
+});
+
+test('git status is read into a branch and changed files, renames included', () => {
+  const s = parseStatus('## main...origin/main [ahead 1]\0 M src/a.py\0?? new file.txt\0R  now.txt\0before.txt\0');
+  assert.equal(s.branch, 'main');
+  assert.deepEqual(s.changed, [{ path: 'src/a.py', code: 'M' }, { path: 'new file.txt', code: '??' }, { path: 'now.txt', code: 'R' }]);
+  assert.equal(parseStatus('## No commits yet on trunk\0').branch, 'trunk');
+});
+
+test('a tracer\'s output becomes steps; its failures become sentences that name the user\'s file', () => {
+  const work = path.join(os.tmpdir(), 'kaimara-trace-x');
+  const good = tracing.parse(JSON.stringify({ ok: true, steps: [{ line: 1 }, { line: 2, crash: true }], truncated: true }), '', 0, 'main.py', 'hello.py', work);
+  assert.deepEqual(good.steps, [{ line: 1, crash: false }, { line: 2, crash: true }]);
+  assert.equal(good.truncated, true);
+  const compile = tracing.parse(JSON.stringify({ ok: false, stage: 'compile', error: `${work}${path.sep}main.cpp:3: error` }), '', 1, 'main.cpp', 'sum.cpp', work);
+  assert.deepEqual(compile, { ok: false, stage: 'compile', message: 'sum.cpp:3: error' });
+  assert.match(tracing.parse('', 'Traceback\n  boom', 1, 'main.py', 'a.py', work).message, /boom/);
+  assert.match(tracing.parse('', '', 9, 'main.py', 'a.py', work).message, /exit 9/);
+  assert.equal(tracing.languageOf('A.CPP'), 'cpp');
+  assert.equal(tracing.languageOf('a.rs'), null);
+});
+
+test('settings survive a restart and an unreadable file falls back to defaults', () => {
+  const dir = tmp();
+  new Settings(dir).set({ theme: 'nord', fontSize: 16 });
+  assert.equal(new Settings(dir).get().theme, 'nord');
+  fs.writeFileSync(path.join(dir, 'settings.json'), '{ not json');
+  assert.equal(new Settings(dir).get().theme, 'system');
+});

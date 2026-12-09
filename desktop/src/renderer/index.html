@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; frame-src 'self'; connect-src 'self'">
+<title>Kaimara</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar" aria-label="Files">
+    <div id="side-head"><span id="folder-name"></span></div>
+    <div id="tree" role="tree" tabindex="0"></div>
+    <div id="side-empty">
+      <p>No folder open.</p>
+      <button class="quiet" id="side-open">Open Folder</button>
+    </div>
+  </aside>
+  <div class="gutter" id="side-gutter" aria-hidden="true"></div>
+  <main id="main">
+    <div id="tabbar">
+      <div id="tabs" role="tablist"></div>
+      <div id="actions">
+        <button class="quiet" id="trace" title="Record the whole run and step through it (Ctrl+Shift+R)" hidden><span class="glyph">◷</span>Trace</button>
+        <button class="quiet primary" id="run" title="Run this file (Ctrl+R)" hidden><span class="glyph" id="run-glyph">▶</span><span id="run-label">Run</span></button>
+      </div>
+    </div>
+    <div id="notice" role="status" hidden></div>
+    <div id="stage">
+      <div id="editor"></div>
+      <div id="welcome">
+        <div class="mark" id="wordmark" aria-label="Kaimara"></div>
+        <p class="tagline">A quiet place to write code, run it, and watch it work.</p>
+        <div class="welcome-actions">
+          <button class="quiet big" id="w-folder">Open Folder<kbd>Ctrl Shift O</kbd></button>
+          <button class="quiet big" id="w-file">Open File<kbd>Ctrl O</kbd></button>
+          <button class="quiet big" id="w-new">New File<kbd>Ctrl N</kbd></button>
+        </div>
+        <div id="recent"></div>
+      </div>
+    </div>
+    <div class="hgutter" id="panel-gutter" aria-hidden="true" hidden></div>
+    <section id="panel" hidden aria-label="Run and Trace">
+      <header id="panel-head">
+        <div class="seg" role="tablist">
+          <button class="seg-item" id="tab-output" role="tab">Output</button>
+          <button class="seg-item" id="tab-trace" role="tab">Trace</button>
+        </div>
+        <div id="panel-title"></div>
+        <button class="icon" id="panel-close" title="Hide (Ctrl+J)" aria-label="Hide panel">✕</button>
+      </header>
+      <div id="output-pane">
+        <pre id="output" tabindex="0"></pre>
+        <div id="input-row">
+          <span class="prompt">›</span>
+          <input id="stdin" type="text" spellcheck="false" autocomplete="off" placeholder="Type input for the program and press Enter">
+        </div>
+      </div>
+      <div id="trace-pane" hidden>
+        <div id="trace-bar">
+          <button class="icon" id="t-first" title="First step">⇤</button>
+          <button class="icon" id="t-prev" title="Step back (←)">←</button>
+          <input id="t-slider" type="range" min="0" max="0" value="0" aria-label="Step">
+          <button class="icon" id="t-next" title="Step forward (→)">→</button>
+          <button class="icon" id="t-last" title="Last step">⇥</button>
+          <span id="t-count"></span>
+          <span class="spacer"></span>
+          <label id="t-input-label" for="t-input">Input</label>
+          <input id="t-input" type="text" spellcheck="false" autocomplete="off" placeholder="what the program reads">
+          <button class="quiet" id="t-again">Trace again</button>
+        </div>
+        <div id="trace-message" hidden></div>
+        <iframe id="viewer" title="Trace" src="about:blank"></iframe>
+      </div>
+    </section>
+    <footer id="status">
+      <span id="s-branch"></span>
+      <span id="s-changed"></span>
+      <span class="spacer"></span>
+      <span id="s-pos"></span>
+      <span id="s-lang"></span>
+      <button class="link" id="s-theme" title="Change theme (Ctrl+K)"></button>
+    </footer>
+  </main>
+</div>
+<div id="overlay" hidden>
+  <div id="palette" role="dialog" aria-modal="true">
+    <input id="palette-input" type="text" spellcheck="false" autocomplete="off">
+    <div id="palette-list" role="listbox"></div>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
