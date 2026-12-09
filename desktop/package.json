@@ -116,6 +116,7 @@
         "libuuid1",
         "libsecret-1-0"
       ]
-    }
+    },
+    "afterPack": "scripts/after-pack.js"
   }
 }

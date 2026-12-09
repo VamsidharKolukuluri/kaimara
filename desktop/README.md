@@ -42,8 +42,13 @@ git history and commits, the Markdown and LaTeX previews, and the PDF viewer.
 Download from the repository's Releases page:
 
 - **Windows:** `Kaimara-<version>-win-x64.exe` (installer; `-win-arm64.exe` for Arm PCs, and `-win.exe` works on both), or the `.zip` to run without installing.
-- **Linux:** `Kaimara-<version>-linux-x86_64.AppImage` (`chmod +x`, then run it), or the `.deb`
-  (`sudo apt install ./Kaimara-<version>-linux-amd64.deb`). `arm64` builds are there too.
+- **Linux, Debian or Ubuntu:** the `.deb` is the better choice:
+  `sudo apt install ./Kaimara-<version>-linux-amd64.deb`, then `kaimara` or the app menu.
+- **Linux, anything else:** `Kaimara-<version>-linux-x86_64.AppImage` (`chmod +x`, then run it).
+  AppImages need FUSE 2: on Ubuntu 22.04 and later, `sudo apt install libfuse2` (`libfuse2t64`
+  on 24.04). Where the system does not let ordinary programs create user namespaces (Ubuntu
+  23.10 and later), the AppImage runs without Chromium's sandbox; the `.deb` keeps it.
+- `arm64` builds of both are there too.
 
 ## Build it yourself
 
