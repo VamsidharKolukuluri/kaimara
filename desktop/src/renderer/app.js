@@ -4,6 +4,8 @@ import WORDMARK from '../../build/wordmark.svg';
 
 const api = window.kaimara;
 const $ = id => document.getElementById(id);
+// Drawn, not typed: a branch character is missing from many system fonts.
+const BRANCH = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="4" cy="3.3" r="1.7"/><circle cx="4" cy="12.7" r="1.7"/><circle cx="12" cy="5" r="1.7"/><path d="M4 5v6M12 6.7c0 2.7-3.2 2.4-6.3 3.6"/></svg>';
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
 const state = {
@@ -12,7 +14,7 @@ const state = {
   tabs: [], active: null, untitled: 0,
   run: { id: null, tab: null }, panel: 'output',
   trace: { tab: null, steps: [], step: 0, ready: false, busy: false, pending: null },
-  naming: null,
+  naming: null, git: { repo: false, changed: [] },
 };
 let view;
 
@@ -290,10 +292,93 @@ async function refreshGit() {
   const s = await api.git.status(state.folder);
   state.changed = new Map();
   if (s.repo) for (const c of s.changed) state.changed.set(norm(join(s.root, c.path.replace(/\//g, state.sep))), c.code);
-  $('s-branch').textContent = s.repo ? s.branch || '' : '';
+  branchLabel($('s-branch'), s.repo ? s.branch : '');
   $('s-changed').textContent = s.repo && s.changed.length ? `${s.changed.length} changed` : '';
+  state.git = s.repo ? s : { repo: false, changed: [] };
+  $('git-toggle').hidden = !s.repo;
+  if (!s.repo) showGit(false);
+  renderGit();
   renderTree();
 }
+
+// ---------------------------------------------------------------- source control
+function branchLabel(host, name) {
+  host.replaceChildren();
+  if (!name) return;
+  const icon = el('span', 'branch-icon');
+  icon.innerHTML = BRANCH;
+  host.append(icon, el('span', null, name));
+}
+
+function showGit(on) {
+  $('git').hidden = !on; $('git-gutter').hidden = !on;
+  if (on) { renderGit(); $('git-message').focus(); } else if (state.active) view.focus();
+}
+
+function renderGit() {
+  if ($('git').hidden) return;
+  const g = state.git, host = $('git-lists');
+  branchLabel($('git-branch'), g.branch);
+  host.replaceChildren();
+  const staged = g.changed.filter(c => c.staged), rest = g.changed.filter(c => c.unstaged);
+  const letter = c => (c.code === '??' ? 'U' : c.code[0] || '?');
+  const group = (title, items, isStaged) => {
+    if (!items.length) return;
+    const head = el('div', 'git-group');
+    head.append(el('span', null, `${title}  ${items.length}`));
+    const all = el('button', 'link', isStaged ? 'Unstage All' : 'Stage All');
+    all.addEventListener('click', () => gitDo(isStaged ? api.git.unstage : api.git.stage, items.map(i => i.path)));
+    head.append(all);
+    host.append(head);
+    for (const c of items) {
+      const row = el('div', 'git-row');
+      const name = c.path.split('/').pop(), dir = c.path.slice(0, -name.length).replace(/\/$/, '');
+      row.title = c.path;
+      const b = el('button', 'icon', isStaged ? '−' : '+');
+      b.title = isStaged ? 'Unstage' : 'Stage';
+      b.setAttribute('aria-label', `${b.title} ${name}`);
+      b.addEventListener('click', e => { e.stopPropagation(); gitDo(isStaged ? api.git.unstage : api.git.stage, [c.path]); });
+      row.append(el('span', 'gname', name), el('span', 'gdir', dir), b, el('span', 'gcode', letter(c)));
+      row.addEventListener('click', () => { if (!c.code.includes('D')) openFile(join(g.root, c.path.replace(/\//g, state.sep))); });
+      host.append(row);
+    }
+  };
+  group('Staged', staged, true);
+  group('Changes', rest, false);
+  if (!g.changed.length) { const e = el('div', null, 'Nothing has changed since the last commit.'); e.id = 'git-empty'; host.append(e); }
+  commitButton();
+}
+
+function commitButton() {
+  const g = state.git, staged = g.changed.some(c => c.staged);
+  const b = $('git-commit');
+  b.textContent = staged || !g.changed.length ? 'Commit' : 'Commit All';
+  b.disabled = !g.changed.length || !$('git-message').value.trim();
+}
+
+async function gitDo(action, paths) {
+  $('git-error').textContent = '';
+  const r = await action(state.git.root, paths);
+  if (r.error) $('git-error').textContent = r.error;
+  await refreshGit();
+}
+
+async function commit() {
+  const g = state.git, message = $('git-message').value;
+  if (!g.repo || !g.changed.length || !message.trim()) return;
+  // Unsaved edits are not on disk, so they would be left out of the commit: save them first.
+  for (const t of state.tabs) if (t.path && isDirty(t)) await saveTab(t);
+  $('git-error').textContent = '';
+  $('git-commit').disabled = true;
+  const r = await api.git.commit(g.root, message, !g.changed.some(c => c.staged));
+  if (r.error) $('git-error').textContent = r.error; else $('git-message').value = '';
+  await refreshGit();
+}
+$('git-toggle').addEventListener('click', () => showGit($('git').hidden));
+$('git-close').addEventListener('click', () => showGit(false));
+$('git-commit').addEventListener('click', commit);
+$('git-message').addEventListener('input', commitButton);
+$('git-message').addEventListener('keydown', e => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); e.stopPropagation(); commit(); } });
 
 // ---------------------------------------------------------------- tabs and files
 const isDirty = tab => !tab.state.doc.eq(tab.saved);
@@ -842,6 +927,7 @@ const menu = {
   closeTab: () => (state.active ? closeTab() : quit()), quit, find: () => state.active && commands.openSearchPanel(view),
   comment: () => state.active && commands.toggleComment(view), goToFile, nextTab: () => cycle(1), prevTab: () => cycle(-1),
   run: runFile, stop: stopRun, trace: traceFile, theme: pickTheme,
+  git: () => { if (state.git.repo) showGit($('git').hidden); },
   sidebar: () => $('app').classList.toggle('no-sidebar'), panel: () => ($('panel').hidden ? showPanel() : hidePanel()),
   bigger: () => fontSize(1), smaller: () => fontSize(-1), open: openPath,
 };
@@ -851,7 +937,7 @@ api.onMenu((cmd, arg) => { if (menu[cmd]) menu[cmd](arg); });
 // only acts when the page did not (focus inside the trace diagram, say), so nothing runs twice.
 const KEYS = {
   'n': 'new', 'o': 'openFile', 'O': 'openFolder', 's': 'save', 'S': 'saveAs', 'w': 'closeTab', 'q': 'quit', 'p': 'goToFile',
-  'r': 'run', 'R': 'trace', '.': 'stop', 'k': 'theme', 'b': 'sidebar', 'j': 'panel', '=': 'bigger', '+': 'bigger', '-': 'smaller',
+  'r': 'run', 'R': 'trace', 'G': 'git', '.': 'stop', 'k': 'theme', 'b': 'sidebar', 'j': 'panel', '=': 'bigger', '+': 'bigger', '-': 'smaller',
 };
 window.addEventListener('keydown', e => {
   let cmd = null;
@@ -904,6 +990,7 @@ function renderRecent() {
   Object.assign(state, { settings: boot.settings, themes: boot.themes, dark: boot.dark, sep: boot.sep });
   document.body.dataset.platform = api.platform;
   $('wordmark').innerHTML = WORDMARK;
+  $('git-toggle').innerHTML = BRANCH;
   setVar('--side-w', state.settings.sidebarWidth); setVar('--panel-h', state.settings.panelHeight); setVar('--code-size', state.settings.fontSize);
   view = createView($('editor'));
   $('editor').hidden = true;

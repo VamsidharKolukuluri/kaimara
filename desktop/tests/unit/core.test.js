@@ -7,6 +7,7 @@ const path = require('node:path');
 const { Run, capture, cmdQuote } = require('../../src/main/runner');
 const files = require('../../src/main/files');
 const { parseStatus } = require('../../src/main/git');
+const gitOps = require('../../src/main/git');
 const tracing = require('../../src/main/trace');
 const { Settings } = require('../../src/main/settings');
 
@@ -106,7 +107,12 @@ test('new files and renames never replace what is already there, and odd names a
 test('git status is read into a branch and changed files, renames included', () => {
   const s = parseStatus('## main...origin/main [ahead 1]\0 M src/a.py\0?? new file.txt\0R  now.txt\0before.txt\0');
   assert.equal(s.branch, 'main');
-  assert.deepEqual(s.changed, [{ path: 'src/a.py', code: 'M' }, { path: 'new file.txt', code: '??' }, { path: 'now.txt', code: 'R' }]);
+  assert.deepEqual(s.changed, [
+    { path: 'src/a.py', code: 'M', staged: false, unstaged: true },
+    { path: 'new file.txt', code: '??', staged: false, unstaged: true },
+    { path: 'now.txt', code: 'R', staged: true, unstaged: false }]);
+  // Staged, then edited again: it is in both lists.
+  assert.deepEqual(parseStatus('## main\0MM both.py\0').changed, [{ path: 'both.py', code: 'MM', staged: true, unstaged: true }]);
   assert.equal(parseStatus('## No commits yet on trunk\0').branch, 'trunk');
 });
 
@@ -150,4 +156,29 @@ test('the installer is asked for by version, for this system and processor', () 
   assert.equal(new Toolchains('/t', 'linux', 'arm64').url('2026.12.6'), 'https://mise.jdx.dev/v2026.12.6/mise-v2026.12.6-linux-arm64.tar.gz');
   assert.equal(new Toolchains('/t', 'linux', 'x64').url(null), 'https://mise.jdx.dev/mise-latest-linux-x64.tar.gz');
   assert.ok(new Toolchains('/t', 'win32', 'x64').mise.endsWith('mise.exe'));
+});
+
+
+test('staging, unstaging and committing work from the first commit on', async t => {
+  const { which } = require('../../src/main/recipes');
+  if (!which(['git'])) return t.skip('git is not installed');
+  const { execFileSync } = require('node:child_process');
+  const dir = tmp();
+  const run = (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' });
+  run('init', '-q'); run('config', 'user.name', 'Test'); run('config', 'user.email', 'test@example.com'); run('config', 'commit.gpgsign', 'false');
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'a'); fs.writeFileSync(path.join(dir, 'b.txt'), 'b');
+  assert.deepEqual(await gitOps.stage(dir, ['a.txt', 'b.txt']), { ok: true });
+  assert.deepEqual(await gitOps.unstage(dir, ['b.txt']), { ok: true }, 'unstaging works before there is any commit');
+  let s = await gitOps.status(dir);
+  assert.deepEqual(s.changed.map(c => [c.path, c.staged]), [['a.txt', true], ['b.txt', false]]);
+  assert.match((await gitOps.commit(dir, '  ', false)).error, /message/);
+  assert.deepEqual(await gitOps.commit(dir, 'first', false), { ok: true });
+  assert.deepEqual((await gitOps.status(dir)).changed.map(c => c.path), ['b.txt'], 'only what was staged went in');
+  assert.deepEqual(await gitOps.commit(dir, 'second', true), { ok: true });
+  assert.equal((await gitOps.status(dir)).changed.length, 0);
+  assert.deepEqual(run('log', '--format=%s').trim().split('\n'), ['second', 'first']);
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'a2');
+  await gitOps.stage(dir, ['a.txt']);
+  assert.deepEqual(await gitOps.unstage(dir, ['a.txt']), { ok: true });
+  assert.equal(fs.readFileSync(path.join(dir, 'a.txt'), 'utf8'), 'a2', 'unstaging leaves the file as it is');
 });

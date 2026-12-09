@@ -3,6 +3,7 @@ name: Desktop (Windows and Linux)
 on:
   push:
     branches: [desktop]
+    tags: ['desktop-v*']
     paths: ['desktop/**', 'Sources/Themes/**', 'Sources/Tracing/**', '.github/workflows/desktop.yml']
   workflow_dispatch:
 
@@ -74,3 +75,28 @@ jobs:
           name: screenshots-${{ runner.os }}
           path: desktop/test-results
           if-no-files-found: warn
+
+  # A tag named desktop-v<version> publishes what was just built and tested as a release.
+  release:
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: kaimara-*
+          path: out
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la out
+          version="${GITHUB_REF_NAME#desktop-v}"
+          # The installer for both Windows processors in one file is twice the size and adds nothing.
+          rm -f "out/Kaimara-$version-win.exe"
+          (cd out && sha256sum Kaimara-* > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" out/* --title "Kaimara for Windows and Linux $version (preview)" --notes-file desktop/RELEASE_NOTES.md --prerelease

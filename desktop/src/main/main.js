@@ -94,6 +94,7 @@ function menu() {
     { label: '&View', submenu: [
       { label: 'Theme…', accelerator: 'CmdOrCtrl+K', click: send('theme') },
       { label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+B', click: send('sidebar') },
+      { label: 'Source Control', accelerator: 'CmdOrCtrl+Shift+G', click: send('git') },
       { label: 'Toggle Panel', accelerator: 'CmdOrCtrl+J', click: send('panel') },
       { type: 'separator' },
       { label: 'Bigger Text', accelerator: 'CmdOrCtrl+=', click: send('bigger') },
@@ -190,6 +191,9 @@ function handlers() {
     support: path.join(app.getPath('userData'), 'trace'), tracers: resource('tracing', 'Tracers'), tools: await tracing.findTools(await toolchains.pathWith()),
   }));
   h('git:status', dir => git.status(dir).catch(() => ({ repo: false })));
+  h('git:stage', (dir, paths) => git.stage(dir, paths));
+  h('git:unstage', (dir, paths) => git.unstage(dir, paths));
+  h('git:commit', (dir, message, all) => git.commit(dir, message, all));
   h('window:setTitle', title => { if (win) win.setTitle(title); });
   h('window:setDirty', dirty => { if (win && process.platform === 'darwin') win.setDocumentEdited(dirty); });
   h('window:close', () => { closing = true; if (run) run.stop(); if (win) win.close(); });

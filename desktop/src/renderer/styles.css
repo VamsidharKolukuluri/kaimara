@@ -124,7 +124,6 @@ button.quiet.big { height: 38px; justify-content: space-between; padding: 0 14px
 #viewer { flex: 1; min-height: 0; border: 0; width: 100%; background: transparent; }
 
 #status { height: 26px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 14px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--sep); white-space: nowrap; }
-#s-branch:not(:empty)::before { content: "⑂ "; color: var(--accent); }
 
 #overlay { position: fixed; inset: 0; background: color-mix(in srgb, #000 22%, transparent); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; animation: fade .12s var(--ease); }
 #palette { width: min(560px, 88vw); background: var(--panel); border: 1px solid var(--sep); border-radius: 12px; box-shadow: 0 18px 60px #0006; overflow: hidden; animation: rise .16s var(--ease); }
@@ -185,3 +184,29 @@ button.quiet.big { height: 38px; justify-content: space-between; padding: 0 14px
 .popup-item { display: block; width: 100%; text-align: left; border: 0; background: none; height: 28px; padding: 0 10px; border-radius: 6px; color: var(--text); white-space: nowrap; }
 .popup-item:hover, .popup-item:focus-visible { background: color-mix(in srgb, var(--accent) 20%, transparent); outline: none; }
 .popup-sep { height: 1px; margin: 5px 6px; background: var(--sep); }
+
+/* Source Control */
+#git { width: 300px; flex: none; background: var(--sidebar); display: flex; flex-direction: column; min-width: 0; }
+#git-head { height: 40px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 16px; color: var(--muted); font-weight: 600; }
+#git-branch { padding: 0 16px 8px; color: color-mix(in srgb, var(--accent) 70%, var(--text)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#git-message { margin: 0 12px; resize: none; border: 0; outline: 0; border-radius: 9px; padding: 9px 11px; background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); font: 13px/1.45 var(--sans); user-select: text; transition: box-shadow .14s var(--ease); }
+#git-message:focus { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 60%, transparent); }
+#git-message::placeholder { color: color-mix(in srgb, var(--muted) 75%, transparent); }
+#git-actions { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px 10px; border-bottom: 1px solid var(--sep); }
+#git-error { flex: 1; color: var(--bad); font-size: 12px; white-space: pre-wrap; user-select: text; }
+button.quiet:disabled { opacity: .45; pointer-events: none; }
+#git-lists { flex: 1; overflow: auto; padding: 4px 6px 12px; }
+.git-group { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 4px; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.git-group button.link { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12px; color: color-mix(in srgb, var(--accent) 70%, var(--text)); }
+.git-row { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 4px 0 10px; border-radius: 6px; white-space: nowrap; }
+.git-row:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.git-row .gname { overflow: hidden; text-overflow: ellipsis; }
+.git-row .gdir { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+.git-row .gcode { color: var(--muted); font: 11px var(--mono); width: 14px; text-align: center; }
+.git-row button.icon { width: 22px; height: 22px; font-size: 14px; opacity: 0; }
+.git-row:hover button.icon, .git-row button.icon:focus-visible { opacity: 1; }
+#git-empty { padding: 14px 10px; color: var(--muted); }
+#s-branch, #git-branch { display: inline-flex; align-items: center; gap: 5px; }
+#git-branch { display: flex; }
+.branch-icon { display: inline-flex; color: var(--accent); }
+#git-toggle svg { width: 15px; height: 15px; }

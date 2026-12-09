@@ -21,6 +21,7 @@
     <div id="tabbar">
       <div id="tabs" role="tablist"></div>
       <div id="actions">
+        <button class="icon" id="git-toggle" title="Source Control (Ctrl+Shift+G)" aria-label="Source Control" hidden></button>
         <button class="quiet" id="trace" title="Record the whole run and step through it (Ctrl+Shift+R)" hidden><span class="glyph">◷</span>Trace</button>
         <button class="quiet primary" id="run" title="Run this file (Ctrl+R)" hidden><span class="glyph" id="run-glyph">▶</span><span id="run-label">Run</span></button>
       </div>
@@ -82,6 +83,14 @@
       <button class="link" id="s-theme" title="Change theme (Ctrl+K)"></button>
     </footer>
   </main>
+  <div class="gutter" id="git-gutter" aria-hidden="true" hidden></div>
+  <aside id="git" aria-label="Source Control" hidden>
+    <div id="git-head"><span>Source Control</span><button class="icon" id="git-close" title="Hide (Ctrl+Shift+G)" aria-label="Hide Source Control">✕</button></div>
+    <div id="git-branch"></div>
+    <textarea id="git-message" placeholder="Commit message" spellcheck="true" rows="3"></textarea>
+    <div id="git-actions"><span id="git-error" role="status"></span><button class="quiet primary" id="git-commit" disabled>Commit</button></div>
+    <div id="git-lists"></div>
+  </aside>
 </div>
 <div id="overlay" hidden>
   <div id="palette" role="dialog" aria-modal="true">

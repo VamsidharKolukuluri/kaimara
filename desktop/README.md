@@ -24,14 +24,15 @@ is tested on both systems.
   LLDB's Python module loads (see Known limits).
 - **Themes.** The Mac app's 11 themes, previewed as you move through the list (`Ctrl+K`), or
   following the system's light and dark setting.
-- **Git at a glance.** The branch and the number of changed files in the status bar, and a dot
-  beside changed files in the sidebar.
+- **Source Control** (`Ctrl+Shift+G`). What changed, stage and unstage, write a message, commit.
+  The branch and the number of changed files are in the status bar, and changed files carry a
+  dot in the sidebar.
 
 ## Not here yet (the Mac app has these)
 
 The AI agent, the live debugger with breakpoints, the terminal panel, the Languages settings
-(versions, updates, removal), git history and commits, the Markdown and LaTeX previews, and the
-PDF viewer.
+(versions, updates, removal), git history, branches and diffs, the Markdown and LaTeX previews,
+and the PDF viewer.
 
 ## Known limits
 

@@ -323,6 +323,40 @@ test('a file changed by another program is reloaded, unless there is unsaved wor
   await expect(page.locator('#notice')).toBeHidden();
 });
 
+test('Source Control lists what changed, stages a file and commits', async () => {
+  test.skip(!have('git'), 'needs git');
+  const { execFileSync } = require('node:child_process');
+  const git = (...args) => execFileSync('git', ['-C', folder, ...args], { encoding: 'utf8' });
+  git('init', '-q'); git('config', 'user.name', 'Test'); git('config', 'user.email', 'test@example.com'); git('config', 'commit.gpgsign', 'false');
+  git('add', '-A'); git('commit', '-q', '-m', 'start');
+  fs.appendFileSync(path.join(folder, 'README.md'), '\nMore.\n');
+  fs.writeFileSync(path.join(folder, 'brand-new.txt'), 'new\n');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('#s-changed')).toHaveText('2 changed');
+  await page.locator('#git-toggle').click();
+  await expect(page.locator('#git .git-row .gname')).toHaveText(['README.md', 'brand-new.txt']);
+  await expect(page.locator('#git-commit')).toBeDisabled();
+  await page.locator('#git .git-row', { hasText: 'README.md' }).hover();
+  await page.locator('#git .git-row', { hasText: 'README.md' }).locator('button.icon').click();
+  await expect(page.locator('#git .git-group').first()).toContainText('Staged');
+  await page.locator('#git-message').fill('Say more in the README');
+  await expect(page.locator('#git-commit')).toHaveText('Commit');
+  await shot('10-source-control');
+  await page.locator('#git-commit').click();
+  await expect(page.locator('#s-changed')).toHaveText('1 changed');
+  await expect(page.locator('#git-message')).toHaveValue('');
+  expect(git('log', '-1', '--format=%s').trim()).toBe('Say more in the README');
+  expect(git('show', '--stat', '--format=', 'HEAD').trim()).toMatch(/^README\.md/);
+  // With nothing staged, the button commits everything.
+  await page.locator('#git-message').fill('Add the new file');
+  await expect(page.locator('#git-commit')).toHaveText('Commit All');
+  await page.locator('#git-commit').click();
+  await expect(page.locator('#git-empty')).toBeVisible();
+  await expect(page.locator('#s-changed')).toHaveText('');
+  await page.locator('#git-close').click();
+  await expect(page.locator('#git')).toBeHidden();
+});
+
 test('closing a tab with unsaved changes asks first, and the folder and theme come back next time', async () => {
   await page.locator('.tab', { hasText: 'fresh.js' }).click();
   await page.locator('.cm-content').click();
