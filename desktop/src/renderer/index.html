@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; frame-src 'self'; connect-src 'self'">
 <title>Kaimara</title>
+<link rel="stylesheet" href="xterm.css">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -48,6 +49,7 @@
         <div class="seg" role="tablist">
           <button class="seg-item" id="tab-output" role="tab">Output</button>
           <button class="seg-item" id="tab-trace" role="tab">Trace</button>
+          <button class="seg-item" id="tab-terminal" role="tab">Terminal</button>
         </div>
         <div id="panel-title"></div>
         <button class="icon" id="panel-close" title="Hide (Ctrl+J)" aria-label="Hide panel">✕</button>
@@ -59,6 +61,7 @@
           <input id="stdin" type="text" spellcheck="false" autocomplete="off" placeholder="Type input for the program and press Enter">
         </div>
       </div>
+      <div id="term-pane" hidden><div id="term"></div></div>
       <div id="trace-pane" hidden>
         <div id="trace-bar">
           <button class="icon" id="t-first" title="First step">⇤</button>

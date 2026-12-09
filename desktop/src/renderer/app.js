@@ -2,6 +2,7 @@
 import { createState, createView, languageOf, setTraceLine, commands } from './editor.js';
 import WORDMARK from '../../build/wordmark.svg';
 import { renderMarkdown } from './preview.js';
+import { createTerminal } from './terminal.js';
 
 const api = window.kaimara;
 const $ = id => document.getElementById(id);
@@ -18,6 +19,7 @@ const state = {
   naming: null, git: { repo: false, changed: [] },
 };
 let view;
+let terminal = null;
 
 // ---------------------------------------------------------------- paths
 const base = p => p.split(/[\\/]/).pop();
@@ -45,6 +47,7 @@ function applyTheme(theme = currentTheme()) {
   document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
   $('s-theme').textContent = state.settings.theme === 'system' ? `${theme.name} (system)` : theme.name;
   themeViewer(theme);
+  if (terminal) terminal.theme();
 }
 
 /** The trace diagram takes its colours from the theme, as on the Mac. */
@@ -637,10 +640,17 @@ function showPanel(which) {
   $('output-pane').hidden = state.panel !== 'output';
   $('panel').classList.toggle('tracing', state.panel === 'trace');
   $('trace-pane').hidden = state.panel !== 'trace';
+  $('term-pane').hidden = state.panel !== 'terminal';
+  $('tab-terminal').classList.toggle('active', state.panel === 'terminal');
   $('tab-output').classList.toggle('active', state.panel === 'output');
   $('tab-trace').classList.toggle('active', state.panel === 'trace');
-  $('panel-title').textContent = state.panel === 'output' ? state.run.shown || '' : state.trace.tab ? state.trace.tab.name : '';
+  $('panel-title').textContent = state.panel === 'output' ? state.run.shown || '' : state.panel === 'terminal' ? '' : state.trace.tab ? state.trace.tab.name : '';
   if (state.panel === 'trace') showTraceStep(); else markTrace(null);
+  if (state.panel === 'terminal') {
+    // Made on first use; it starts in the open folder.
+    if (!terminal) terminal = createTerminal($('term'), api, () => state.folder || (state.active && state.active.path ? dirOf(state.active.path) : null));
+    terminal.show();
+  }
 }
 function hidePanel() { $('panel').hidden = true; $('panel-gutter').hidden = true; markTrace(null); if (state.active) view.focus(); }
 
@@ -744,6 +754,8 @@ $('viewer').addEventListener('load', () => {
     if (e.key === 'ArrowRight' || (e.key === ' ' && !e.shiftKey)) stepBy(1);
     else if (e.key === 'ArrowLeft' || (e.key === ' ' && e.shiftKey)) stepBy(-1);
   }, true);
+  // The menu no longer acts on keys by itself, so shortcuts typed in the diagram are passed on.
+  w.document.addEventListener('keydown', shortcut, true);
   if (state.trace.pending) { state.trace.pending(); state.trace.pending = null; }
 });
 
@@ -962,20 +974,26 @@ const menu = {
   comment: () => state.active && commands.toggleComment(view), goToFile, nextTab: () => cycle(1), prevTab: () => cycle(-1),
   run: runFile, stop: stopRun, trace: traceFile, theme: pickTheme,
   git: () => { if (state.git.repo) showGit($('git').hidden); }, preview: togglePreview,
+  terminal: () => (!$('panel').hidden && state.panel === 'terminal' ? hidePanel() : showPanel('terminal')),
   sidebar: () => $('app').classList.toggle('no-sidebar'), panel: () => ($('panel').hidden ? showPanel() : hidePanel()),
   bigger: () => fontSize(1), smaller: () => fontSize(-1), open: openPath,
 };
 api.onMenu((cmd, arg) => { if (menu[cmd]) menu[cmd](arg); });
 
-// Shortcuts are handled here, in the page, and stop there: the menu lists the same keys but
-// only acts when the page did not (focus inside the trace diagram, say), so nothing runs twice.
+// Shortcuts are handled here, in the page. The menu shows the same keys beside its items but
+// does not act on them itself, so nothing runs twice and the terminal can keep its own keys.
 const KEYS = {
   'n': 'new', 'o': 'openFile', 'O': 'openFolder', 's': 'save', 'S': 'saveAs', 'w': 'closeTab', 'q': 'quit', 'p': 'goToFile',
   'r': 'run', 'R': 'trace', 'G': 'git', 'V': 'preview', '.': 'stop', 'k': 'theme', 'b': 'sidebar', 'j': 'panel', '=': 'bigger', '+': 'bigger', '-': 'smaller',
 };
-window.addEventListener('keydown', e => {
+function shortcut(e) {
   let cmd = null;
-  if (e.key === 'F5' && !e.ctrlKey && !e.altKey) cmd = 'run';
+  // In the terminal the keys belong to the shell (Ctrl+R searches history, Ctrl+W deletes a
+  // word, Ctrl+Shift+V pastes): only Ctrl+` is Kaimara's there.
+  const inTerminal = !!(e.target && e.target.closest && e.target.closest('#term'));
+  if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === '`') cmd = 'terminal';
+  else if (inTerminal) return;
+  else if (e.key === 'F5' && !e.ctrlKey && !e.altKey) cmd = 'run';
   else if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === 'Tab') cmd = e.shiftKey ? 'prevTab' : 'nextTab';
   else if (e.ctrlKey && !e.altKey && !e.metaKey) {
     const key = e.key.length === 1 ? (e.shiftKey ? e.key.toUpperCase() : e.key.toLowerCase()) : e.key;
@@ -986,7 +1004,8 @@ window.addEventListener('keydown', e => {
   if (!$('overlay').hidden) { e.preventDefault(); return; }
   e.preventDefault(); e.stopPropagation();
   menu[cmd]();
-}, true);
+}
+window.addEventListener('keydown', shortcut, true);
 api.onSystemTheme(dark => { state.dark = dark; applyTheme(); });
 
 $('run').addEventListener('click', runFile);
@@ -999,6 +1018,7 @@ $('s-theme').addEventListener('click', pickTheme);
 $('panel-close').addEventListener('click', hidePanel);
 $('tab-output').addEventListener('click', () => showPanel('output'));
 $('tab-trace').addEventListener('click', () => showPanel('trace'));
+$('tab-terminal').addEventListener('click', () => showPanel('terminal'));
 window.addEventListener('focus', () => { refreshTree(); refreshGit(); checkDisk(); });
 // Files dropped on the window open; nothing ever navigates the page away.
 window.addEventListener('dragover', e => e.preventDefault());

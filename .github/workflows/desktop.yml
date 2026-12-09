@@ -45,6 +45,11 @@ jobs:
           KAIMARA_NETWORK_TESTS: '1'
       - name: Languages Kaimara installs itself (each downloaded and run)
         run: node scripts/try-toolchains.js zig python node go java | grep -E '^(OK|FAIL)|ERROR'
+      - name: The terminal's prebuilt part for the other processor (both are packaged from this machine)
+        run: |
+          v=$(node -p "require('@lydell/node-pty/package.json').version")
+          if [ "$RUNNER_OS" = Linux ]; then npm install --no-save --force --no-fund --no-audit "@lydell/node-pty-linux-arm64@$v"; else npm install --no-save --force --no-fund --no-audit "@lydell/node-pty-win32-arm64@$v"; fi
+          ls node_modules/@lydell
       - name: Package
         run: npx electron-builder --publish never --x64 --arm64
         env:

@@ -22,12 +22,13 @@ is tested on both systems on every build, against the packaged programs you down
   file, with the stack and heap drawn.
 - Source Control (`Ctrl+Shift+G`): what changed, stage, commit.
 - Markdown preview (`Ctrl+Shift+V`) beside the text.
+- Terminal (`` Ctrl+` ``): a real shell in the open folder.
 
 **Know before you install**
 
 - The programs are not signed. Windows shows a SmartScreen warning: choose "More info", then
   "Run anyway".
-- Not here yet: the AI agent, the live debugger, the terminal, the LaTeX and PDF views.
+- Not here yet: the AI agent, the live debugger, the LaTeX and PDF views.
 - C and C++ traces are not available on Windows, and on Linux only where LLDB's Python module
   loads (it does not on Ubuntu 24.04).
 

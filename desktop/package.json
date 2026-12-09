@@ -1,7 +1,7 @@
 {
   "name": "kaimara",
   "productName": "Kaimara",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Kaimara for Windows and Linux: a quiet code editor with Run and Trace built in",
   "author": {
     "name": "Vamsidhar Kolukuluri",
@@ -42,6 +42,8 @@
     "@fontsource/jetbrains-mono": "^5.1.0",
     "@lezer/highlight": "^1.2.0",
     "@playwright/test": "^1.49.0",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
     "electron": "^33.2.0",
     "electron-builder": "^25.1.8",
     "esbuild": "^0.24.0",
@@ -119,5 +121,8 @@
       ]
     },
     "afterPack": "scripts/after-pack.js"
+  },
+  "dependencies": {
+    "@lydell/node-pty": "^1.1.0"
   }
 }

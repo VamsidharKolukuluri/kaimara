@@ -24,6 +24,9 @@ is tested on both systems.
   LLDB's Python module loads (see Known limits).
 - **Markdown preview** (`Ctrl+Shift+V`). The page beside its text, following as you type, with
   pictures from the folder. HTML inside a document is shown as text and never run.
+- **Terminal** (`` Ctrl+` ``). A real shell in the open folder, with the languages Kaimara
+  installed on its PATH. The shell keeps its own keys there (`Ctrl+R`, `Ctrl+W`); copy and paste
+  are `Ctrl+Shift+C` and `Ctrl+Shift+V`.
 - **Themes.** The Mac app's 11 themes, previewed as you move through the list (`Ctrl+K`), or
   following the system's light and dark setting.
 - **Source Control** (`Ctrl+Shift+G`). What changed, stage and unstage, write a message, commit.
@@ -32,7 +35,7 @@ is tested on both systems.
 
 ## Not here yet (the Mac app has these)
 
-The AI agent, the live debugger with breakpoints, the terminal panel, the Languages settings
+The AI agent, the live debugger with breakpoints, the Languages settings
 (versions, updates, removal), git history, branches and diffs, the LaTeX preview and the PDF
 viewer.
 
@@ -74,9 +77,10 @@ npm run dist        # installers into desktop/release/
 
 ```
 src/main/      the system side (Node): recipes.js (how each kind of file runs), runner.js (processes),
-               toolchains.js (languages Kaimara installs), trace.js (the tracers), files.js, git.js,
+               toolchains.js (languages Kaimara installs), trace.js (the tracers), terminal.js, files.js, git.js,
                settings.js, main.js (window, menu), preload.js
-src/renderer/  the page: app.js (tree, tabs, Run, Trace, palette), editor.js (CodeMirror 6), styles.css
+src/renderer/  the page: app.js (tree, tabs, Run, Trace, Source Control, palette), editor.js (CodeMirror 6),
+               preview.js (Markdown), terminal.js (xterm.js), styles.css
 tests/unit/    recipes, running and stopping programs, files, git status, tracer output, settings
 tests/e2e/     the app driven as a person would: open, edit, save, run, type input, stop, trace, themes
 ```

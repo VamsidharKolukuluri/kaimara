@@ -101,7 +101,7 @@ button.quiet.big { height: 38px; justify-content: space-between; padding: 0 14px
 .seg-item { border: 0; background: none; color: var(--muted); height: 22px; padding: 0 11px; border-radius: 5px; transition: background .14s var(--ease), color .14s; }
 .seg-item.active { background: color-mix(in srgb, var(--text) 12%, transparent); color: var(--text); }
 #panel-title { flex: 1; min-width: 0; font: 12px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text; }
-#output-pane, #trace-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#output-pane, #trace-pane, #term-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #output { flex: 1; margin: 0; padding: 4px 16px 8px; overflow: auto; font: 13px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; user-select: text; outline: none; }
 #output .err { color: color-mix(in srgb, var(--bad) 75%, var(--text)); }
 #output .end { color: var(--muted); }
@@ -236,3 +236,9 @@ button.quiet:disabled { opacity: .45; pointer-events: none; }
 #preview input[type=checkbox] { appearance: none; width: 13px; height: 13px; border-radius: 4px; background: color-mix(in srgb, var(--text) 13%, transparent); vertical-align: -1px; margin: 0 .5em 0 0; display: inline-grid; place-items: center; }
 #preview input[type=checkbox]:checked { background: var(--accent); }
 #preview input[type=checkbox]:checked::after { content: ""; width: 7px; height: 4px; border-left: 1.6px solid var(--bg); border-bottom: 1.6px solid var(--bg); transform: rotate(-45deg) translateY(-1px); }
+
+/* Terminal */
+#term-pane { padding: 2px 0 6px 14px; }
+#term { flex: 1; min-height: 0; }
+#term .xterm { height: 100%; }
+#term .xterm-viewport { background: transparent !important; }

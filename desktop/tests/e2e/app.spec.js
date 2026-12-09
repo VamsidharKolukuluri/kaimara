@@ -357,6 +357,30 @@ test('a Markdown file can be read beside its text: links, tables, pictures from 
   await expect(page.locator('#preview-toggle')).toBeHidden();
 });
 
+test('the Terminal is a real shell in the open folder, and keeps its own keys', async () => {
+  await page.keyboard.press('Control+`');
+  await expect(page.locator('#term .xterm')).toBeVisible();
+  const screen = page.locator('#term .xterm-rows');
+  const win = process.platform === 'win32';
+  // The shell answers, from the folder that is open.
+  await page.waitForTimeout(win ? 4000 : 1200);
+  await page.keyboard.type(win ? 'echo (6*7)' : 'echo $((6*7))');
+  await page.keyboard.press('Enter');
+  await expect(screen.locator('div', { hasText: /^42\s*$/ })).toHaveCount(1, { timeout: 30000 });
+  await page.keyboard.type(win ? '(Get-Item .).Name' : 'basename "$PWD"');
+  await page.keyboard.press('Enter');
+  await expect(screen).toContainText(path.basename(folder), { timeout: 30000 });
+  // Ctrl+W belongs to the shell here: no tab is closed.
+  const tabs = await page.locator('.tab').count();
+  await page.keyboard.type('zzz');
+  await page.keyboard.press('Control+w');
+  expect(await page.locator('.tab').count()).toBe(tabs);
+  await page.keyboard.press('Control+c');
+  await shot('12-terminal');
+  await page.keyboard.press('Control+`');
+  await expect(page.locator('#panel')).toBeHidden();
+});
+
 test('Source Control lists what changed, stages a file and commits', async () => {
   test.skip(!have('git'), 'needs git');
   const { execFileSync } = require('node:child_process');

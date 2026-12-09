@@ -36,6 +36,7 @@ await build({
 });
 await copyFile(at('src', 'renderer', 'index.html'), at('dist', 'index.html'));
 await copyFile(at('src', 'renderer', 'styles.css'), at('dist', 'app.css'));
+await copyFile(at('node_modules', '@xterm', 'xterm', 'css', 'xterm.css'), at('dist', 'xterm.css'));
 
 const fonts = at('node_modules', '@fontsource', 'jetbrains-mono', 'files');
 const want = { 'jetbrains-mono-latin-400-normal.woff2': 'jetbrains-mono-400.woff2', 'jetbrains-mono-latin-700-normal.woff2': 'jetbrains-mono-700.woff2', 'jetbrains-mono-latin-400-italic.woff2': 'jetbrains-mono-400-italic.woff2' };

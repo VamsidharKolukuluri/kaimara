@@ -10,6 +10,7 @@ const { Run } = require('./runner');
 const tracing = require('./trace');
 const git = require('./git');
 const { Toolchains } = require('./toolchains');
+const { Terminal } = require('./terminal');
 
 // Tests and screenshots use their own profile so they never touch the user's settings.
 if (process.env.KAIMARA_USERDATA) app.setPath('userData', process.env.KAIMARA_USERDATA);
@@ -28,6 +29,7 @@ let settings;
 let toolchains;
 let win = null;
 let run = null;
+let terminal = null;
 let closing = false;
 let workspace = null;
 
@@ -64,43 +66,44 @@ function menu() {
   const send = cmd => () => win && win.webContents.send('menu', cmd);
   const template = [
     { label: '&File', submenu: [
-      { label: 'New File', accelerator: 'CmdOrCtrl+N', click: send('new') },
-      { label: 'Open File…', accelerator: 'CmdOrCtrl+O', click: send('openFile') },
-      { label: 'Open Folder…', accelerator: 'CmdOrCtrl+Shift+O', click: send('openFolder') },
+      { label: 'New File', accelerator: 'CmdOrCtrl+N', registerAccelerator: false, click: send('new') },
+      { label: 'Open File…', accelerator: 'CmdOrCtrl+O', registerAccelerator: false, click: send('openFile') },
+      { label: 'Open Folder…', accelerator: 'CmdOrCtrl+Shift+O', registerAccelerator: false, click: send('openFolder') },
       { type: 'separator' },
-      { label: 'Save', accelerator: 'CmdOrCtrl+S', click: send('save') },
-      { label: 'Save As…', accelerator: 'CmdOrCtrl+Shift+S', click: send('saveAs') },
+      { label: 'Save', accelerator: 'CmdOrCtrl+S', registerAccelerator: false, click: send('save') },
+      { label: 'Save As…', accelerator: 'CmdOrCtrl+Shift+S', registerAccelerator: false, click: send('saveAs') },
       { type: 'separator' },
-      { label: 'Close Tab', accelerator: 'CmdOrCtrl+W', click: send('closeTab') },
-      { label: 'Quit', accelerator: 'CmdOrCtrl+Q', click: send('quit') },
+      { label: 'Close Tab', accelerator: 'CmdOrCtrl+W', registerAccelerator: false, click: send('closeTab') },
+      { label: 'Quit', accelerator: 'CmdOrCtrl+Q', registerAccelerator: false, click: send('quit') },
     ] },
     { label: '&Edit', submenu: [
       { role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' },
       { type: 'separator' },
-      { label: 'Find', accelerator: 'CmdOrCtrl+F', click: send('find') },
-      { label: 'Toggle Comment', accelerator: 'CmdOrCtrl+/', click: send('comment') },
+      { label: 'Find', accelerator: 'CmdOrCtrl+F', registerAccelerator: false, click: send('find') },
+      { label: 'Toggle Comment', accelerator: 'CmdOrCtrl+/', registerAccelerator: false, click: send('comment') },
     ] },
     { label: '&Go', submenu: [
-      { label: 'Go to File…', accelerator: 'CmdOrCtrl+P', click: send('goToFile') },
-      { label: 'Next Tab', accelerator: 'Ctrl+Tab', click: send('nextTab') },
-      { label: 'Previous Tab', accelerator: 'Ctrl+Shift+Tab', click: send('prevTab') },
+      { label: 'Go to File…', accelerator: 'CmdOrCtrl+P', registerAccelerator: false, click: send('goToFile') },
+      { label: 'Next Tab', accelerator: 'Ctrl+Tab', registerAccelerator: false, click: send('nextTab') },
+      { label: 'Previous Tab', accelerator: 'Ctrl+Shift+Tab', registerAccelerator: false, click: send('prevTab') },
     ] },
     { label: '&Run', submenu: [
-      { label: 'Run', accelerator: 'CmdOrCtrl+R', click: send('run') },
-      { label: 'Run', accelerator: 'F5', visible: false, click: send('run') },
-      { label: 'Stop', accelerator: 'CmdOrCtrl+.', click: send('stop') },
+      { label: 'Run', accelerator: 'CmdOrCtrl+R', registerAccelerator: false, click: send('run') },
+      { label: 'Run', accelerator: 'F5', registerAccelerator: false, visible: false, click: send('run') },
+      { label: 'Stop', accelerator: 'CmdOrCtrl+.', registerAccelerator: false, click: send('stop') },
       { type: 'separator' },
-      { label: 'Trace', accelerator: 'CmdOrCtrl+Shift+R', click: send('trace') },
+      { label: 'Trace', accelerator: 'CmdOrCtrl+Shift+R', registerAccelerator: false, click: send('trace') },
     ] },
     { label: '&View', submenu: [
-      { label: 'Theme…', accelerator: 'CmdOrCtrl+K', click: send('theme') },
-      { label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+B', click: send('sidebar') },
-      { label: 'Source Control', accelerator: 'CmdOrCtrl+Shift+G', click: send('git') },
-      { label: 'Markdown Preview', accelerator: 'CmdOrCtrl+Shift+V', click: send('preview') },
-      { label: 'Toggle Panel', accelerator: 'CmdOrCtrl+J', click: send('panel') },
+      { label: 'Theme…', accelerator: 'CmdOrCtrl+K', registerAccelerator: false, click: send('theme') },
+      { label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+B', registerAccelerator: false, click: send('sidebar') },
+      { label: 'Source Control', accelerator: 'CmdOrCtrl+Shift+G', registerAccelerator: false, click: send('git') },
+      { label: 'Markdown Preview', accelerator: 'CmdOrCtrl+Shift+V', registerAccelerator: false, click: send('preview') },
+      { label: 'Toggle Panel', accelerator: 'CmdOrCtrl+J', registerAccelerator: false, click: send('panel') },
+      { label: 'Terminal', accelerator: 'Ctrl+`', registerAccelerator: false, click: send('terminal') },
       { type: 'separator' },
-      { label: 'Bigger Text', accelerator: 'CmdOrCtrl+=', click: send('bigger') },
-      { label: 'Smaller Text', accelerator: 'CmdOrCtrl+-', click: send('smaller') },
+      { label: 'Bigger Text', accelerator: 'CmdOrCtrl+=', registerAccelerator: false, click: send('bigger') },
+      { label: 'Smaller Text', accelerator: 'CmdOrCtrl+-', registerAccelerator: false, click: send('smaller') },
       { type: 'separator' },
       { role: 'togglefullscreen' },
       ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }]),
@@ -192,13 +195,29 @@ function handlers() {
     code, fileName: path.basename(file), stdin, directory: path.dirname(file),
     support: path.join(app.getPath('userData'), 'trace'), tracers: resource('tracing', 'Tracers'), tools: await tracing.findTools(await toolchains.pathWith()),
   }));
+  h('term:start', async ({ cwd, cols, rows }) => {
+    if (terminal) terminal.kill();
+    const dir = cwd && fs.existsSync(cwd) ? cwd : app.getPath('home');
+    try {
+      // Languages Kaimara installed are on the terminal's PATH too.
+      const mine = terminal = new Terminal({
+        cwd: dir, cols, rows, env: await toolchains.pathWith(),
+        onData: data => { if (terminal === mine && win) win.webContents.send('term:data', data); },
+        onExit: code => { if (terminal === mine) { terminal = null; if (win) win.webContents.send('term:exit', code); } },
+      });
+      return { shell: path.basename(mine.shell) };
+    } catch (e) { terminal = null; return { error: e.message }; }
+  });
+  h('term:input', data => { if (terminal) terminal.write(data); });
+  h('term:resize', (cols, rows) => { if (terminal) terminal.resize(cols, rows); });
+  h('term:kill', () => { if (terminal) { terminal.kill(); terminal = null; } });
   h('git:status', dir => git.status(dir).catch(() => ({ repo: false })));
   h('git:stage', (dir, paths) => git.stage(dir, paths));
   h('git:unstage', (dir, paths) => git.unstage(dir, paths));
   h('git:commit', (dir, message, all) => git.commit(dir, message, all));
   h('window:setTitle', title => { if (win) win.setTitle(title); });
   h('window:setDirty', dirty => { if (win && process.platform === 'darwin') win.setDocumentEdited(dirty); });
-  h('window:close', () => { closing = true; if (run) run.stop(); if (win) win.close(); });
+  h('window:close', () => { closing = true; if (run) run.stop(); if (terminal) terminal.kill(); if (win) win.close(); });
   h('workspace', dir => { workspace = typeof dir === 'string' ? path.resolve(dir) : null; });
   h('openExternal', url => { if (/^https?:\/\//.test(url)) return shell.openExternal(url); });
 }
