@@ -101,4 +101,44 @@ function capture(program, args, { cwd, env, timeout = 60000, input } = {}) {
   });
 }
 
-module.exports = { Run, capture, killTree, cmdQuote };
+/**
+ * Passes a program's output on in batches, a few times a second, and never more than the
+ * window can draw: when a program prints faster than that, the oldest text of the batch is
+ * dropped and the newest kept. Without it a program that prints without end floods the window
+ * with messages and it stops answering.
+ */
+class OutputPump {
+  constructor(send, { interval = 40, limit = 96 * 1024 } = {}) {
+    this.send = send; this.interval = interval; this.limit = limit;
+    this.parts = []; this.size = 0; this.timer = null; this.dropped = false;
+  }
+  push(text, stream) {
+    const last = this.parts[this.parts.length - 1];
+    if (last && last.stream === stream) last.text += text; else this.parts.push({ text, stream });
+    this.size += text.length;
+    while (this.size > this.limit && this.parts.length) {
+      const first = this.parts[0], over = this.size - this.limit;
+      this.dropped = true;
+      if (first.text.length <= over && this.parts.length > 1) { this.size -= first.text.length; this.parts.shift(); }
+      else {
+        // Cut at a line start so no half line is shown.
+        let cut = Math.min(over, first.text.length);
+        const nl = first.text.indexOf('\n', cut);
+        cut = nl >= 0 && nl - cut < 2000 ? nl + 1 : cut;
+        first.text = first.text.slice(cut); this.size -= cut;
+        if (!first.text && this.parts.length > 1) this.parts.shift();
+        break;
+      }
+    }
+    if (!this.timer) this.timer = setTimeout(() => this.flush(), this.interval);
+  }
+  flush() {
+    clearTimeout(this.timer); this.timer = null;
+    const parts = this.parts, dropped = this.dropped;
+    this.parts = []; this.size = 0; this.dropped = false;
+    if (dropped) this.send('', 'skipped');
+    for (const p of parts) if (p.text) this.send(p.text, p.stream);
+  }
+}
+
+module.exports = { Run, OutputPump, capture, killTree, cmdQuote };

@@ -182,3 +182,19 @@ test('staging, unstaging and committing work from the first commit on', async t 
   assert.deepEqual(await gitOps.unstage(dir, ['a.txt']), { ok: true });
   assert.equal(fs.readFileSync(path.join(dir, 'a.txt'), 'utf8'), 'a2', 'unstaging leaves the file as it is');
 });
+
+test('output is passed on in batches, and a flood keeps only its newest lines', async () => {
+  const { OutputPump } = require('../../src/main/runner');
+  const sent = [];
+  const pump = new OutputPump((text, stream) => sent.push([text, stream]), { interval: 20, limit: 100 });
+  pump.push('a', 'out'); pump.push('b', 'out'); pump.push('E', 'err'); pump.push('c', 'out');
+  assert.deepEqual(sent, [], 'nothing is sent until the batch is due');
+  await new Promise(r => setTimeout(r, 60));
+  assert.deepEqual(sent, [['ab', 'out'], ['E', 'err'], ['c', 'out']], 'order and kind are kept');
+  sent.length = 0;
+  for (let i = 0; i < 100; i++) pump.push(`line ${i}\n`, 'out');
+  pump.flush();
+  assert.deepEqual(sent[0], ['', 'skipped'], 'the window is told that text was left out');
+  const text = sent.slice(1).map(s => s[0]).join('');
+  assert.ok(text.length <= 100 && text.endsWith('line 99\n') && text.startsWith('line '), JSON.stringify(text));
+});

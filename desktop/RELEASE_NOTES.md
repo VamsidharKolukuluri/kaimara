@@ -1,5 +1,5 @@
-The first preview of Kaimara for Windows and Linux. It does less than the Mac app; what it does
-is tested on both systems on every build, against the packaged programs you download here.
+A preview of Kaimara for Windows and Linux. It does less than the Mac app; what it does is
+tested on both systems on every build, against the packaged programs you download here.
 
 **Which file**
 
@@ -10,6 +10,7 @@ is tested on both systems on every build, against the packaged programs you down
 | Ubuntu or Debian | `Kaimara-…-linux-amd64.deb`, then `sudo apt install ./Kaimara-…-linux-amd64.deb` |
 | Other Linux | `Kaimara-…-linux-x86_64.AppImage` (`chmod +x`, then run; needs FUSE 2: `libfuse2`) |
 | Linux on Arm | the `arm64` `.deb` or `.AppImage` |
+| Mac (Apple silicon, macOS 14 or later) | `Kaimara-…-mac-arm64.zip`: the full Mac app |
 
 **What it does**
 
@@ -26,6 +27,8 @@ is tested on both systems on every build, against the packaged programs you down
 
 **Know before you install**
 
+- The Mac app is not notarised by Apple. The first time, macOS refuses to open it: go to
+  System Settings › Privacy & Security and choose "Open Anyway".
 - The programs are not signed. Windows shows a SmartScreen warning: choose "More info", then
   "Run anyway".
 - Not here yet: the AI agent, the live debugger, the LaTeX and PDF views.

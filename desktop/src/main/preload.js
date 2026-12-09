@@ -1,6 +1,6 @@
 'use strict';
 // The only bridge between the page and the system: named calls, nothing general.
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 const call = name => (...args) => ipcRenderer.invoke(name, ...args);
 const on = name => handler => {
@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('kaimara', {
   git: { status: call('git:status'), stage: call('git:stage'), unstage: call('git:unstage'), commit: call('git:commit') },
   window: { setTitle: call('window:setTitle'), setDirty: call('window:setDirty'), close: call('window:close') },
   openExternal: call('openExternal'),
+  /** The path of a file dropped on the window. */
+  pathOf: file => { try { return webUtils.getPathForFile(file); } catch { return null; } },
   workspace: call('workspace'),
   onMenu: on('menu'),
   onSystemTheme: on('systemTheme'),

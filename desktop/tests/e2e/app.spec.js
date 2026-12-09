@@ -122,6 +122,25 @@ test('Stop ends a program that never finishes', async () => {
   await expect(page.locator('#run-label')).toHaveText('Run');
 });
 
+test('a program that prints without end keeps the window responsive and only its latest output', async () => {
+  test.skip(!PYTHON, 'needs Python');
+  fs.writeFileSync(path.join(folder, 'flood.py'), 'i = 0\nwhile True:\n    print("line", i, "x" * 200)\n    i += 1\n');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await row('flood.py').click();
+  await page.locator('#run').click();
+  await expect(page.locator('#output .cut')).toBeVisible({ timeout: 60000 });
+  // Still answering while the flood goes on, and holding a bounded amount of text.
+  await page.locator('#run').click();
+  await expect(page.locator('#output .end').last()).toHaveText(/Stopped\./, { timeout: 30000 });
+  const size = await page.evaluate(() => document.getElementById('output').textContent.length);
+  expect(size).toBeLessThan(1500000);
+  const tail = await page.evaluate(() => document.getElementById('output').textContent.slice(-400));
+  expect(tail).toMatch(/line \d+ x+\nStopped\.\n$/);
+  fs.rmSync(path.join(folder, 'flood.py'));
+  await page.keyboard.press('Control+w');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+});
+
 test('a language that is not installed is named, with the command that installs it', async () => {
   test.skip(have('nim'), 'nim is installed here');
   await row('src').click();

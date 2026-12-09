@@ -6,7 +6,7 @@ const { pathToFileURL } = require('node:url');
 const { Settings } = require('./settings');
 const files = require('./files');
 const recipes = require('./recipes');
-const { Run } = require('./runner');
+const { Run, OutputPump } = require('./runner');
 const tracing = require('./trace');
 const git = require('./git');
 const { Toolchains } = require('./toolchains');
@@ -171,10 +171,11 @@ function handlers() {
       return { missing: { ...resolved.missing, managed, managedName: managed.length ? toolchains.name(managed) : null } };
     }
     const id = Date.now();
+    const pump = new OutputPump((text, stream) => win && win.webContents.send('run:data', id, text, stream));
     const mine = new Run(resolved, {
       cwd, env,
-      onData: (text, stream) => win && win.webContents.send('run:data', id, text, stream),
-      onEnd: result => { if (run === mine) run = null; if (win) win.webContents.send('run:end', id, result); },
+      onData: (text, stream) => pump.push(text, stream),
+      onEnd: result => { pump.flush(); if (run === mine) run = null; if (win) win.webContents.send('run:end', id, result); },
     });
     run = mine;
     mine.start();

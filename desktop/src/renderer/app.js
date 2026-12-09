@@ -654,16 +654,53 @@ function showPanel(which) {
 }
 function hidePanel() { $('panel').hidden = true; $('panel-gutter').hidden = true; markTrace(null); if (state.active) view.focus(); }
 
+// Output is gathered and put on the page once per frame, and only the most recent part is
+// kept: a program that prints without end must not freeze the window or use up its memory.
+const OUTPUT_KEEP = 300000;
+let outQueue = [], outFrame = 0, outSize = 0, outSkipped = false;
+
 function out(text, cls) {
+  // Colour codes are for terminals; the panel shows the words. A bare carriage return redraws
+  // its line (progress bars), so what came before it on that line is dropped.
+  const clean = text.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\r\n/g, '\n').replace(/[^\n]*\r/g, '');
+  if (!clean) return;
+  outQueue.push([clean, cls || '']);
+  if (!outFrame) outFrame = requestAnimationFrame(flushOut);
+}
+
+function flushOut() {
+  outFrame = 0;
   const o = $('output');
   const stick = o.scrollHeight - o.scrollTop - o.clientHeight < 30;
-  // Colour codes are for terminals; the panel shows the words.
-  const clean = text.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-  const last = o.lastChild;
-  if (last && last.className === (cls || '') && last.nodeName === 'SPAN') last.textContent += clean;
-  else { const s = el('span', cls || '', clean); o.append(s); }
+  // Neighbouring pieces of the same kind become one piece.
+  const merged = [];
+  for (const [text, cls] of outQueue) {
+    const last = merged[merged.length - 1];
+    if (last && last[1] === cls) last[0] += text; else merged.push([text, cls]);
+  }
+  outQueue = [];
+  for (let [text, cls] of merged) {
+    if (text.length > OUTPUT_KEEP) text = text.slice(-OUTPUT_KEEP);
+    const last = o.lastChild;
+    if (last && last.nodeName === 'SPAN' && last.className === cls && last.textContent.length + text.length < 60000) last.textContent += text;
+    else o.append(el('span', cls, text));
+    outSize += text.length;
+  }
+  if (outSize > OUTPUT_KEEP * 1.5 || outSkipped) {
+    outSkipped = false;
+    let note = o.querySelector('.cut');
+    while (outSize > OUTPUT_KEEP && o.childNodes.length > 2) {
+      const first = note ? note.nextSibling : o.firstChild;
+      if (!first || first === o.lastChild) break;
+      outSize -= first.textContent.length;
+      first.remove();
+    }
+    if (!note) { note = el('span', 'end cut', '… earlier output is not shown …\n'); o.prepend(note); }
+  }
   if (stick) o.scrollTop = o.scrollHeight;
 }
+
+function clearOutput() { outQueue = []; outSize = 0; outSkipped = false; $('output').replaceChildren(); }
 
 async function runFile() {
   if (state.run.id !== null) return stopRun();
@@ -689,7 +726,7 @@ async function runFile() {
     return;
   }
   state.run = { id: r.id, tab: t, shown: r.shown };
-  $('output').replaceChildren();
+  clearOutput();
   showPanel('output');
   actions();
   $('stdin').focus();
@@ -700,7 +737,7 @@ function stopRun() { api.run.stop(); }
 async function installThenRun(missing, tab) {
   hideNotice();
   state.run = { id: 'install', tab, shown: `Installing ${missing.managedName}` };
-  $('output').replaceChildren();
+  clearOutput();
   showPanel('output');
   actions();
   const r = await api.run.install(missing.managed);
@@ -712,9 +749,15 @@ async function installThenRun(missing, tab) {
 }
 api.run.onInstallData(text => { if (state.run.id === 'install') out(text); });
 
-api.run.onData((id, text, stream) => { if (id === state.run.id) out(text, stream === 'err' ? 'err' : ''); });
+api.run.onData((id, text, stream) => {
+  if (id !== state.run.id) return;
+  // The program printed faster than can be shown: some of it was left out.
+  if (stream === 'skipped') { outSkipped = true; return; }
+  out(text, stream === 'err' ? 'err' : '');
+});
 api.run.onEnd((id, r) => {
   if (id !== state.run.id) return;
+  if (outFrame) { cancelAnimationFrame(outFrame); flushOut(); }
   const o = $('output');
   if (o.textContent && !o.textContent.endsWith('\n')) out('\n');
   if (r.error) out(r.error + '\n', 'end bad');
@@ -1022,7 +1065,10 @@ $('tab-terminal').addEventListener('click', () => showPanel('terminal'));
 window.addEventListener('focus', () => { refreshTree(); refreshGit(); checkDisk(); });
 // Files dropped on the window open; nothing ever navigates the page away.
 window.addEventListener('dragover', e => e.preventDefault());
-window.addEventListener('drop', e => e.preventDefault());
+window.addEventListener('drop', async e => {
+  e.preventDefault();
+  for (const f of e.dataTransfer ? [...e.dataTransfer.files] : []) { const p = api.pathOf(f); if (p) await openPath(p); }
+});
 
 function renderRecent() {
   const host = $('recent');

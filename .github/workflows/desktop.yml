@@ -104,4 +104,4 @@ jobs:
           # The installer for both Windows processors in one file is twice the size and adds nothing.
           rm -f "out/Kaimara-$version-win.exe"
           (cd out && sha256sum Kaimara-* > SHA256SUMS.txt)
-          gh release create "$GITHUB_REF_NAME" out/* --title "Kaimara for Windows and Linux $version (preview)" --notes-file desktop/RELEASE_NOTES.md --prerelease
+          gh release create "$GITHUB_REF_NAME" out/* --title "Kaimara $version (Windows and Linux preview)" --notes-file desktop/RELEASE_NOTES.md --prerelease

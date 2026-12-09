@@ -14,6 +14,7 @@ is tested on both systems.
 - **Run** (`Ctrl+R` or `F5`). One button runs the current file, for the same languages
   as the Mac app. Compiled languages build into a temporary folder, so nothing is left beside
   your source. The program's output streams into a panel, and an Input box is its keyboard.
+  A program that prints without end stays stoppable: the panel keeps its latest output.
 - **Languages install themselves.** If Run finds Python, Node.js, Java, Go or Zig missing, one
   click downloads it into Kaimara's own folder and runs the file; nothing else on the computer
   is changed, and a copy you installed yourself always wins. For other languages Kaimara says
