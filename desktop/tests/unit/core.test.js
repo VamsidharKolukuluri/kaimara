@@ -198,3 +198,18 @@ test('output is passed on in batches, and a flood keeps only its newest lines', 
   const text = sent.slice(1).map(s => s[0]).join('');
   assert.ok(text.length <= 100 && text.endsWith('line 99\n') && text.startsWith('line '), JSON.stringify(text));
 });
+
+test('Find in Files reports the line and place of each match, and passes over what is not text', async () => {
+  const dir = tmp();
+  fs.mkdirSync(path.join(dir, 'src')); fs.mkdirSync(path.join(dir, 'node_modules'));
+  fs.writeFileSync(path.join(dir, 'a.py'), 'x = 1\nprint("Total", x)\n');
+  fs.writeFileSync(path.join(dir, 'src', 'b.txt'), 'the total is here\r\nand TOTAL again\r\n');
+  fs.writeFileSync(path.join(dir, 'node_modules', 'c.js'), 'total');
+  fs.writeFileSync(path.join(dir, 'bin.dat'), Buffer.from([116, 111, 116, 97, 108, 0, 1]));
+  const any = await files.search(dir, 'total');
+  assert.deepEqual(any.matches.map(m => [m.file, m.line, m.col]), [['a.py', 2, 8], [path.join('src', 'b.txt'), 1, 5], [path.join('src', 'b.txt'), 2, 5]]);
+  assert.equal(any.matches[0].text, 'print("Total", x)');
+  assert.deepEqual((await files.search(dir, 'TOTAL')).matches.map(m => m.line), [2], 'a capital letter asks for the exact case');
+  assert.equal((await files.search(dir, 'total', 2)).more, true);
+  assert.deepEqual((await files.search(dir, '')).matches, []);
+});

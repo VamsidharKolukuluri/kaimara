@@ -80,6 +80,7 @@ function menu() {
       { role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' },
       { type: 'separator' },
       { label: 'Find', accelerator: 'CmdOrCtrl+F', registerAccelerator: false, click: send('find') },
+      { label: 'Find in Files', accelerator: 'CmdOrCtrl+Shift+F', registerAccelerator: false, click: send('findInFiles') },
       { label: 'Toggle Comment', accelerator: 'CmdOrCtrl+/', registerAccelerator: false, click: send('comment') },
     ] },
     { label: '&Go', submenu: [
@@ -143,6 +144,7 @@ function handlers() {
   h('fs:read', file => files.read(file).catch(e => ({ error: e.code === 'ENOENT' ? 'This file no longer exists.' : e.message })));
   h('fs:write', (file, text, crlf) => files.write(file, text, crlf).catch(e => ({ error: e.message })));
   h('fs:walk', root => files.walk(root));
+  h('fs:search', (root, query) => files.search(root, String(query || '')));
   h('fs:create', (dir, name, isDir) => files.create(dir, name, isDir));
   h('fs:rename', (from, name) => files.rename(from, name));
   h('fs:mtime', file => files.mtime(file));

@@ -8,7 +8,7 @@ is tested on both systems.
 
 - **Edit.** A folder in the sidebar (right-click to make, rename or delete), files in tabs that
   reopen next time, syntax colouring for about 40 languages,
-  find and replace, Go to File (`Ctrl+P`), multiple cursors, comment toggling, auto-closing
+  find and replace, Find in Files (`Ctrl+Shift+F`), Go to File (`Ctrl+P`), multiple cursors, comment toggling, auto-closing
   brackets. Files keep their own line endings, and a file changed by another program is
   reloaded.
 - **Run** (`Ctrl+R` or `F5`). One button runs the current file, for the same languages

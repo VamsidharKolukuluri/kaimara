@@ -242,3 +242,6 @@ button.quiet:disabled { opacity: .45; pointer-events: none; }
 #term { flex: 1; min-height: 0; }
 #term .xterm { height: 100%; }
 #term .xterm-viewport { background: transparent !important; }
+
+.item .sub { font-family: var(--mono); }
+.item .swatch + .main + .sub, #palette-list .item:has(.swatch) .sub { font-family: var(--sans); }

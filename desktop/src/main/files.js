@@ -71,6 +71,37 @@ async function walk(root, limit = 5000) {
   return out.sort();
 }
 
+/**
+ * Lines containing `query` (letter case ignored unless it has a capital) in the text files
+ * under `root`. At most `limit` matches; big and binary files are passed over.
+ */
+async function search(root, query, limit = 300) {
+  const out = [];
+  if (!query) return { matches: out, more: false };
+  const exact = /[A-Z]/.test(query);
+  const needle = exact ? query : query.toLowerCase();
+  for (const rel of await walk(root, 20000)) {
+    const full = path.join(root, rel);
+    let buf;
+    try {
+      if ((await fsp.stat(full)).size > 1024 * 1024) continue;
+      buf = await fsp.readFile(full);
+    } catch { continue; }
+    if (buf.subarray(0, 4000).includes(0)) continue;
+    const text = buf.toString('utf8');
+    if (!(exact ? text : text.toLowerCase()).includes(needle)) continue;
+    const lines = text.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const col = (exact ? lines[i] : lines[i].toLowerCase()).indexOf(needle);
+      if (col < 0) continue;
+      const start = Math.max(0, col - 40);
+      out.push({ file: rel, line: i + 1, col: col + 1, text: (start ? '…' : '') + lines[i].slice(start, col + needle.length + 120).trim() });
+      if (out.length >= limit) return { matches: out, more: true };
+    }
+  }
+  return { matches: out, more: false };
+}
+
 function firstLine(file) {
   try {
     const fd = fs.openSync(file, 'r');
@@ -109,4 +140,4 @@ async function rename(from, name) {
 
 async function mtime(file) { try { return (await fsp.stat(file)).mtimeMs; } catch { return null; } }
 
-module.exports = { list, read, write, walk, firstLine, create, rename, mtime, validName, HIDDEN };
+module.exports = { list, read, write, walk, search, firstLine, create, rename, mtime, validName, HIDDEN };

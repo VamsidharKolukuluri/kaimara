@@ -14,7 +14,7 @@ contextBridge.exposeInMainWorld('kaimara', {
   boot: call('boot'),
   settings: { set: call('settings:set') },
   dialog: { openFolder: call('dialog:openFolder'), openFile: call('dialog:openFile'), saveAs: call('dialog:saveAs'), confirmClose: call('dialog:confirmClose'), confirmDelete: call('dialog:confirmDelete') },
-  fs: { list: call('fs:list'), read: call('fs:read'), write: call('fs:write'), walk: call('fs:walk'), exists: call('fs:exists'), create: call('fs:create'), rename: call('fs:rename'), mtime: call('fs:mtime'), trash: call('fs:trash'), reveal: call('fs:reveal') },
+  fs: { list: call('fs:list'), read: call('fs:read'), write: call('fs:write'), walk: call('fs:walk'), search: call('fs:search'), exists: call('fs:exists'), create: call('fs:create'), rename: call('fs:rename'), mtime: call('fs:mtime'), trash: call('fs:trash'), reveal: call('fs:reveal') },
   run: { start: call('run:start'), input: call('run:input'), stop: call('run:stop'), install: call('run:install'), onData: on('run:data'), onEnd: on('run:end'), onInstallData: on('install:data') },
   trace: { info: call('trace:info'), run: call('trace:run') },
   term: { start: call('term:start'), input: call('term:input'), resize: call('term:resize'), kill: call('term:kill'), onData: on('term:data'), onExit: on('term:exit') },

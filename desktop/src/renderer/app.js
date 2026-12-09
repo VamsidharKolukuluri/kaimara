@@ -890,10 +890,10 @@ $('trace-pane').addEventListener('keydown', e => {
 });
 
 // ---------------------------------------------------------------- palette (Go to File, themes)
-const palette = { items: [], shown: [], index: 0, onPick: null, onMove: null, onCancel: null };
+const palette = { items: [], shown: [], index: 0, onPick: null, onMove: null, onCancel: null, onQuery: null };
 
-function openPalette({ placeholder, items, onPick, onMove, onCancel, start = 0 }) {
-  Object.assign(palette, { items, onPick, onMove, onCancel, index: start });
+function openPalette({ placeholder, items, onPick, onMove, onCancel, onQuery = null, start = 0 }) {
+  Object.assign(palette, { items, onPick, onMove, onCancel, onQuery, index: start });
   $('overlay').hidden = false;
   const input = $('palette-input');
   input.value = ''; input.placeholder = placeholder;
@@ -920,6 +920,8 @@ function score(text, q) {
 }
 
 function filterPalette(keep) {
+  // A list that is looked up as you type (Find in Files) shows what came back, in that order.
+  if (palette.onQuery) { palette.shown = palette.items; palette.index = 0; return renderPalette(); }
   const q = $('palette-input').value.trim().toLowerCase();
   palette.shown = palette.items.map(it => ({ it, s: score(it.match || it.label, q) })).filter(x => x.s >= 0)
     .sort((a, b) => a.s - b.s).slice(0, 80).map(x => x.it);
@@ -930,7 +932,7 @@ function filterPalette(keep) {
 function renderPalette() {
   const list = $('palette-list');
   list.replaceChildren();
-  if (!palette.shown.length) list.append(el('div', 'item none', 'Nothing matches.'));
+  if (!palette.shown.length) list.append(el('div', 'item none', palette.onQuery && $('palette-input').value.trim().length < 2 ? 'Type at least two letters.' : 'Nothing matches.'));
   palette.shown.forEach((it, i) => {
     const row = el('div', 'item' + (i === palette.index ? ' sel' : ''));
     row.setAttribute('role', 'option');
@@ -944,7 +946,16 @@ function renderPalette() {
   });
 }
 
-$('palette-input').addEventListener('input', () => filterPalette());
+let queryTimer = null;
+$('palette-input').addEventListener('input', () => {
+  if (!palette.onQuery) return filterPalette();
+  clearTimeout(queryTimer);
+  const q = $('palette-input').value;
+  queryTimer = setTimeout(async () => {
+    const items = q.trim().length < 2 ? [] : await palette.onQuery(q);
+    if ($('palette-input').value === q && !$('overlay').hidden) { palette.items = items; filterPalette(); }
+  }, 140);
+});
 $('palette-input').addEventListener('keydown', e => {
   const n = palette.shown.length;
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -969,6 +980,31 @@ async function goToFile() {
     items: files.map(f => ({ label: base(f), sub: dirOf(f), match: f, path: join(state.folder, f) })),
     onPick: it => openFile(it.path),
   });
+}
+
+function findInFiles() {
+  if (!state.folder) return openFolderDialog();
+  const root = state.folder;
+  const selected = state.active ? view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to) : '';
+  openPalette({
+    placeholder: 'Find in files', items: [],
+    onQuery: async q => {
+      const r = await api.fs.search(root, q);
+      const items = r.matches.map(m => ({ label: `${base(m.file)}:${m.line}`, sub: m.text, path: join(root, m.file), line: m.line, col: m.col, length: q.length }));
+      if (r.more) items.push({ label: 'More matches are not shown', sub: 'type more to narrow it down', none: true });
+      return items;
+    },
+    onPick: async it => {
+      if (it.none) return;
+      await openFile(it.path);
+      const t = state.active;
+      if (!t || !samePath(t.path, it.path) || it.line > view.state.doc.lines) return;
+      const from = Math.min(view.state.doc.line(it.line).from + it.col - 1, view.state.doc.length);
+      view.dispatch({ selection: { anchor: from, head: Math.min(from + it.length, view.state.doc.length) }, effects: view.constructor.scrollIntoView(from, { y: 'center' }) });
+      view.focus();
+    },
+  });
+  if (selected && !selected.includes('\n') && selected.length < 80) { $('palette-input').value = selected; $('palette-input').dispatchEvent(new Event('input')); $('palette-input').select(); }
 }
 
 function pickTheme() {
@@ -1014,7 +1050,7 @@ async function openPath(p) { const kind = await api.fs.exists(p); if (kind === '
 const menu = {
   new: newFile, openFile: openFileDialog, openFolder: openFolderDialog, save: () => saveTab(), saveAs: () => saveTab(state.active, true),
   closeTab: () => (state.active ? closeTab() : quit()), quit, find: () => state.active && commands.openSearchPanel(view),
-  comment: () => state.active && commands.toggleComment(view), goToFile, nextTab: () => cycle(1), prevTab: () => cycle(-1),
+  comment: () => state.active && commands.toggleComment(view), goToFile, findInFiles, nextTab: () => cycle(1), prevTab: () => cycle(-1),
   run: runFile, stop: stopRun, trace: traceFile, theme: pickTheme,
   git: () => { if (state.git.repo) showGit($('git').hidden); }, preview: togglePreview,
   terminal: () => (!$('panel').hidden && state.panel === 'terminal' ? hidePanel() : showPanel('terminal')),
@@ -1027,7 +1063,7 @@ api.onMenu((cmd, arg) => { if (menu[cmd]) menu[cmd](arg); });
 // does not act on them itself, so nothing runs twice and the terminal can keep its own keys.
 const KEYS = {
   'n': 'new', 'o': 'openFile', 'O': 'openFolder', 's': 'save', 'S': 'saveAs', 'w': 'closeTab', 'q': 'quit', 'p': 'goToFile',
-  'r': 'run', 'R': 'trace', 'G': 'git', 'V': 'preview', '.': 'stop', 'k': 'theme', 'b': 'sidebar', 'j': 'panel', '=': 'bigger', '+': 'bigger', '-': 'smaller',
+  'r': 'run', 'R': 'trace', 'G': 'git', 'V': 'preview', 'F': 'findInFiles', '.': 'stop', 'k': 'theme', 'b': 'sidebar', 'j': 'panel', '=': 'bigger', '+': 'bigger', '-': 'smaller',
 };
 function shortcut(e) {
   let cmd = null;

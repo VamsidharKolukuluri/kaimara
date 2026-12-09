@@ -15,7 +15,7 @@ tested on both systems on every build, against the packaged programs you downloa
 **What it does**
 
 - Edit: folder sidebar (right-click to make, rename, delete), tabs that reopen, colouring for
-  about 40 languages, find and replace, Go to File, 11 themes.
+  about 40 languages, find and replace, Find in Files, Go to File, 11 themes.
 - Run (`Ctrl+R`): one button for the same languages as the Mac app, output in a panel, an Input
   box as the program's keyboard.
 - Languages install themselves: Python, Node.js, Java, Go and Zig, into Kaimara's own folder.

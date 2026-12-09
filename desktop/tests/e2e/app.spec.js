@@ -135,7 +135,8 @@ test('a program that prints without end keeps the window responsive and only its
   const size = await page.evaluate(() => document.getElementById('output').textContent.length);
   expect(size).toBeLessThan(1500000);
   const tail = await page.evaluate(() => document.getElementById('output').textContent.slice(-400));
-  expect(tail).toMatch(/line \d+ x+\nStopped\.\n$/);
+  // (The program is ended mid-line, so the last line may be cut short.)
+  expect(tail).toMatch(/x{50}\n[^\n]*\nStopped\.\n$/);
   fs.rmSync(path.join(folder, 'flood.py'));
   await page.keyboard.press('Control+w');
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -245,6 +246,18 @@ test('Go to File finds a file by a few letters', async () => {
   await expect(page.locator('#s-lang')).toHaveText('Java');
 });
 
+test('Find in Files lists matching lines across the folder and opens the one chosen, at the match', async () => {
+  await page.keyboard.press('Control+Shift+F');
+  await expect(page.locator('#palette-list .item.none')).toHaveText('Type at least two letters.');
+  await page.locator('#palette-input').fill('total +=');
+  await expect(page.locator('#palette-list .item .main')).toHaveText(['hello.py:8', 'Main.java:4', 'sum.cpp:7']);
+  await shot('06-find-in-files');
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tab.active .label')).toHaveText('sum.cpp');
+  await expect(page.locator('#s-pos')).toHaveText('Ln 7, Col 29 (8 selected)');
+});
+
 test('a theme is previewed while choosing and kept once picked', async () => {
   const bg = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
   const before = await bg();
@@ -270,6 +283,7 @@ test('a theme is previewed while choosing and kept once picked', async () => {
 test('a new file is saved under a name and takes that name\'s language', async () => {
   await page.keyboard.press('Control+n');
   await expect(page.locator('.tab.active .label')).toHaveText('Untitled-1');
+  await expect(page.locator('.cm-content')).toBeFocused();
   await page.keyboard.type('console.log(1)');
   const target = path.join(folder, 'fresh.js');
   await app.evaluate(({ dialog }, t) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: t }); }, target);
@@ -289,6 +303,8 @@ test('the sidebar menu makes, renames and deletes files, and open tabs follow', 
   await page.locator('.name-input').press('Enter');
   await expect(page.locator('.tab.active .label')).toHaveText('notes.py');
   expect(fs.existsSync(path.join(folder, 'notes.py'))).toBe(true);
+  // The new file has the keyboard: what is typed next goes into it.
+  await expect(page.locator('.cm-content')).toBeFocused();
   await page.keyboard.type('x = 1');
   await page.keyboard.press('Control+s');
 
