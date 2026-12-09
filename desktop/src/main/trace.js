@@ -92,9 +92,18 @@ async function trace({ code, fileName, stdin = '', directory, support, tracers, 
     fs.writeFileSync(source, code, 'utf8');
     args.push(source, input, String(maxSteps));
     if (language === 'python') args.push(directory);
-    const run = await capture(executable, args, { cwd, env, timeout });
+    // A Java trace starts a second JVM through the debugger interface, and on Windows that
+    // start now and then never completes. It normally takes a few seconds, so half the time
+    // limit is given to a first try and the rest to a second.
+    const tries = language === 'java' ? 2 : 1;
+    let run;
+    for (let i = 0; i < tries; i++) {
+      run = await capture(executable, args, { cwd, env, timeout: timeout / tries });
+      if (!run.timedOut) break;
+    }
     if (run.timedOut) {
-      return { ok: false, stage: 'timeout', message: `Tracing took longer than ${Math.round(timeout / 1000)} seconds. Is the program waiting for input it wasn't given, or looping forever? Try a smaller input.` };
+      const said = run.err.trim().slice(-600);
+      return { ok: false, stage: 'timeout', message: `Tracing took longer than ${Math.round(timeout / 1000)} seconds. Is the program waiting for input it wasn't given, or looping forever? Try a smaller input.${said ? `\n\nThe tracer's last words:\n${said}` : ''}` };
     }
     return parse(run.out, run.err, run.status, internalName, fileName, work);
   } catch (e) {

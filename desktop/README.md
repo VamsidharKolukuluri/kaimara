@@ -47,6 +47,8 @@ viewer.
 - **C and C++ traces on Ubuntu 24.04.** The distribution's LLDB 18 does not load in its own
   Python 3.12, so Kaimara says so and leaves Run, and Python and Java traces, working.
 - **C and C++ traces on Windows** are not available yet.
+- **Java traces on Windows** now and then fail to start (the second JVM the debugger interface
+  launches never answers). Kaimara tries a second time by itself; if both fail it says so.
 - The install hints for Windows name `winget` packages; they were written from the package
   names and not each tried on a fresh PC.
 
