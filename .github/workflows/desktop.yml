@@ -1,0 +1,107 @@
+name: Desktop (Windows and Linux)
+
+on:
+  push:
+    branches: [desktop]
+    tags: ['desktop-v*']
+    paths: ['desktop/**', 'Sources/Themes/**', 'Sources/Tracing/**', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: desktop
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --no-fund --no-audit
+      - name: What the machine has
+        run: |
+          for t in python3 python py g++ javac java node git lldb clang++; do printf '%-8s %s\n' "$t" "$(command -v $t || echo -)"; done
+      - name: Unit tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: The app, driven end to end
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a npx playwright test; else npx playwright test; fi
+        env:
+          KAIMARA_NETWORK_TESTS: '1'
+      - name: Languages Kaimara installs itself (each downloaded and run)
+        run: node scripts/try-toolchains.js zig python node go java | grep -E '^(OK|FAIL)|ERROR'
+      - name: The terminal's prebuilt part for the other processor (both are packaged from this machine)
+        run: |
+          v=$(node -p "require('@lydell/node-pty/package.json').version")
+          if [ "$RUNNER_OS" = Linux ]; then npm install --no-save --force --no-fund --no-audit "@lydell/node-pty-linux-arm64@$v"; else npm install --no-save --force --no-fund --no-audit "@lydell/node-pty-win32-arm64@$v"; fi
+          ls node_modules/@lydell
+      - name: Package
+        run: npx electron-builder --publish never --x64 --arm64
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: The packaged app, driven end to end
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            KAIMARA_APP="$PWD/release/linux-unpacked/kaimara" xvfb-run -a npx playwright test
+          else
+            KAIMARA_APP="$PWD/release/win-unpacked/Kaimara.exe" npx playwright test
+          fi
+      - name: List what was built
+        if: always()
+        run: ls -la release || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kaimara-${{ runner.os }}
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.zip
+            desktop/release/*.AppImage
+            desktop/release/*.deb
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-${{ runner.os }}
+          path: desktop/test-results
+          if-no-files-found: warn
+
+  # A tag named desktop-v<version> publishes what was just built and tested as a release.
+  release:
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: kaimara-*
+          path: out
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la out
+          version="${GITHUB_REF_NAME#desktop-v}"
+          # The installer for both Windows processors in one file is twice the size and adds nothing.
+          rm -f "out/Kaimara-$version-win.exe"
+          (cd out && sha256sum Kaimara-* > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" out/* --title "Kaimara $version (Windows and Linux preview)" --notes-file desktop/RELEASE_NOTES.md --prerelease

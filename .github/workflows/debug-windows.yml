@@ -1,0 +1,40 @@
+name: Debug (Windows, Java trace)
+on:
+  push:
+    branches: [desktop-debug]
+jobs:
+  jtrace:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the Java tracer directly
+        run: |
+          mkdir -p work support
+          cp desktop/tests/fixtures/demo/src/Main.java work/Main.java
+          : > work/stdin.txt
+          export CODETRACE_JDK="$(dirname "$(command -v javac)")"
+          export KAIMARA_TRACE_BUILD="$PWD/support/java-tracer"
+          echo "JDK $CODETRACE_JDK"; java -version 2>&1 | head -2
+          set +e
+          timeout 90 python -X utf8 Sources/Tracing/Resources/Tracers/jtrace.py "$(cygpath -w "$PWD/work/Main.java")" "$(cygpath -w "$PWD/work/stdin.txt")" 400 > out.json 2> err.txt
+          echo "exit $?"
+          echo "--- stdout (first 600 bytes)"; head -c 600 out.json; echo
+          echo "--- stderr"; head -c 3000 err.txt
+          echo "--- java processes left"; tasklist | grep -i java || true
+      - name: Run it the way the app does (pipes, closed input, time limit)
+        run: |
+          cd desktop
+          node -e "
+          const t = require('./src/main/trace'); const fs = require('fs'); const path = require('path');
+          (async () => {
+            const tools = await t.findTools(); console.log(tools);
+            for (const f of ['tests/fixtures/demo/src/Main.java', 'tests/fixtures/demo/hello.py']) {
+              const t0 = Date.now();
+              const r = await t.trace({ code: fs.readFileSync(f, 'utf8'), fileName: path.basename(f), stdin: '\\n', directory: path.resolve(path.dirname(f)), support: path.resolve('../support2'), tracers: path.resolve('../Sources/Tracing/Resources/Tracers'), tools, timeout: 45000 });
+              console.log(f, Math.round((Date.now() - t0) / 1000) + 's', r.ok ? 'steps ' + r.steps.length : JSON.stringify(r).slice(0, 1500));
+            }
+          })();"

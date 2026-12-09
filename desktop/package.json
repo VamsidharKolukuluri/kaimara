@@ -1,0 +1,129 @@
+{
+  "name": "kaimara",
+  "productName": "Kaimara",
+  "version": "0.2.0",
+  "description": "Kaimara for Windows and Linux: a quiet code editor with Run and Trace built in",
+  "author": {
+    "name": "Vamsidhar Kolukuluri",
+    "email": "VamsidharKolukuluri@users.noreply.github.com"
+  },
+  "license": "Apache-2.0",
+  "private": true,
+  "main": "src/main/main.js",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "test": "node --test \"tests/unit/*.test.js\"",
+    "e2e": "npm run build && playwright test",
+    "dist": "npm run build && electron-builder --publish never"
+  },
+  "devDependencies": {
+    "@codemirror/autocomplete": "^6.18.0",
+    "@codemirror/commands": "^6.8.0",
+    "@codemirror/lang-cpp": "^6.0.2",
+    "@codemirror/lang-css": "^6.3.0",
+    "@codemirror/lang-go": "^6.0.1",
+    "@codemirror/lang-html": "^6.4.9",
+    "@codemirror/lang-java": "^6.0.1",
+    "@codemirror/lang-javascript": "^6.2.2",
+    "@codemirror/lang-json": "^6.0.1",
+    "@codemirror/lang-markdown": "^6.3.0",
+    "@codemirror/lang-php": "^6.0.1",
+    "@codemirror/lang-python": "^6.1.6",
+    "@codemirror/lang-rust": "^6.0.1",
+    "@codemirror/lang-sql": "^6.8.0",
+    "@codemirror/lang-xml": "^6.1.0",
+    "@codemirror/lang-yaml": "^6.1.1",
+    "@codemirror/language": "^6.10.0",
+    "@codemirror/legacy-modes": "^6.4.0",
+    "@codemirror/search": "^6.5.0",
+    "@codemirror/state": "^6.5.0",
+    "@codemirror/view": "^6.36.0",
+    "@fontsource/jetbrains-mono": "^5.1.0",
+    "@lezer/highlight": "^1.2.0",
+    "@playwright/test": "^1.49.0",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.24.0",
+    "marked": "^15.0.12"
+  },
+  "homepage": "https://github.com/VamsidharKolukuluri/kaimara",
+  "build": {
+    "appId": "dev.kaimara.editor",
+    "productName": "Kaimara",
+    "copyright": "Copyright \u00a9 2026 Vamsidhar Kolukuluri",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/main/**",
+      "dist/**",
+      "build/icon.png",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/tracing",
+        "to": "tracing"
+      },
+      {
+        "from": "resources/themes",
+        "to": "themes"
+      }
+    ],
+    "asar": true,
+    "artifactName": "Kaimara-${version}-${os}-${arch}.${ext}",
+    "win": {
+      "target": [
+        "nsis",
+        "zip"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "shortcutName": "Kaimara"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Development",
+      "icon": "build/icon.png",
+      "executableName": "kaimara",
+      "synopsis": "A quiet code editor with Run and Trace built in",
+      "desktop": {
+        "entry": {
+          "Name": "Kaimara",
+          "Comment": "A quiet code editor with Run and Trace built in",
+          "StartupWMClass": "Kaimara",
+          "Keywords": "editor;code;trace;"
+        }
+      }
+    },
+    "deb": {
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0"
+      ],
+      "afterInstall": "scripts/linux-after-install.sh"
+    },
+    "afterPack": "scripts/after-pack.js"
+  },
+  "dependencies": {
+    "@lydell/node-pty": "^1.1.0"
+  }
+}
