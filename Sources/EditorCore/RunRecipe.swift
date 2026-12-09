@@ -64,9 +64,17 @@ public enum RunRecipe {
     /// `tools` (registry names), all inside `toolchains`.
     public static func installScript(tools: [String], toolchains: String) -> String {
         let d = quote(toolchains)
+        // The installer is fetched by its current version number, and fetched again when Kaimara's
+        // copy is older: the site's "mise-latest-…" files are not kept current (in December 2026
+        // they still held the October 2025 release, which cannot install today's Python).
+        // They remain the fallback when the version number cannot be read.
         return "set -e; set -o pipefail; mkdir -p \(d)\n" + mise(toolchains)
-            + "if [ ! -x \"$M\" ]; then echo 'Getting the installer (mise)…'; [ \"$(uname -m)\" = x86_64 ] && a=x64 || a=arm64; "
-            + "curl -fL --progress-bar \"https://mise.jdx.dev/mise-latest-macos-$a.tar.gz\" | tar -xz -C \(d); fi\n"
+            + "[ \"$(uname -m)\" = x86_64 ] && a=x64 || a=arm64\n"
+            + "v=$(curl -fsSL --max-time 15 https://mise.jdx.dev/VERSION 2>/dev/null | tr -d '[:space:]' || true)\n"
+            + "case \"$v\" in [0-9][0-9][0-9][0-9].*) u=\"https://mise.jdx.dev/v$v/mise-v$v-macos-$a.tar.gz\";; *) v=; u=\"https://mise.jdx.dev/mise-latest-macos-$a.tar.gz\";; esac\n"
+            + "have=$({ [ -x \"$M\" ] && \"$M\" --version 2>/dev/null | cut -d' ' -f1; } || true)\n"
+            + "if [ ! -x \"$M\" ] || { [ -n \"$v\" ] && [ \"$have\" != \"$v\" ]; }; then echo 'Getting the installer (mise)…'; "
+            + "curl -fL --progress-bar \"$u\" | tar -xz -C \(d); fi\n"
             + "cm use -g \(tools.map { $0 + "@latest" }.joined(separator: " "))"
     }
 

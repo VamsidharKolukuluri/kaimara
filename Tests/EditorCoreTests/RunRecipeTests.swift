@@ -108,6 +108,11 @@ import Testing
         let tcl = RunRecipe.recipe(fileName: "a.tcl")
         #expect(tcl?.managed.isEmpty == true && tcl?.script(toolchains: "/t").contains("exit 127") == true)
         #expect(RunRecipe.recipe(fileName: "a.py")?.installScript(toolchains: "/t t").contains("cm use -g python@latest") == true)
+        // The installer comes by its version number (the "latest" files on the site go stale), and an older copy is replaced.
+        let script = RunRecipe.installScript(tools: ["python"], toolchains: "/t t")
+        #expect(script.contains("https://mise.jdx.dev/VERSION"))
+        #expect(script.contains("mise-v$v-macos-$a.tar.gz"))
+        #expect(script.contains("[ \"$have\" != \"$v\" ]"))
     }
 
     private func sh(_ script: String) throws -> (Int32, String) {
