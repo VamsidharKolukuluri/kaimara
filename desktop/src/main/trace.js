@@ -100,7 +100,9 @@ async function trace({ code, fileName, stdin = '', directory, support, tracers, 
   } catch (e) {
     return { ok: false, stage: 'tracer', message: e.message };
   } finally {
-    fs.rmSync(work, { recursive: true, force: true });
+    // Windows keeps a folder busy for a moment after the programs in it end: clearing it up is
+    // retried in the background and never decides whether the trace succeeded.
+    fs.rm(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }, () => {});
   }
 }
 

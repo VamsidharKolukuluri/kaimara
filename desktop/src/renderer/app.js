@@ -640,7 +640,9 @@ async function traceFile() {
   $('t-input-label').textContent = `Input (${info.inputName})`;
   traceMessage('Recording the run…');
   await loadViewer();
-  const r = await api.trace.run({ code: view.state.doc.toString(), file: t.path, stdin: $('t-input').value.replace(/\\n/g, '\n') + '\n' });
+  let r;
+  try { r = await api.trace.run({ code: view.state.doc.toString(), file: t.path, stdin: $('t-input').value.replace(/\\n/g, '\n') + '\n' }); }
+  catch (e) { r = { ok: false, stage: 'tracer', message: `The trace could not be made: ${e.message}` }; }
   state.trace.busy = false;
   if (!r.ok) {
     state.trace.steps = []; controls();
