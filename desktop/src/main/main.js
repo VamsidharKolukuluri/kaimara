@@ -9,6 +9,7 @@ const recipes = require('./recipes');
 const { Run } = require('./runner');
 const tracing = require('./trace');
 const git = require('./git');
+const { Toolchains } = require('./toolchains');
 
 // Tests and screenshots use their own profile so they never touch the user's settings.
 if (process.env.KAIMARA_USERDATA) app.setPath('userData', process.env.KAIMARA_USERDATA);
@@ -24,6 +25,7 @@ function resource(...parts) {
 protocol.registerSchemesAsPrivileged([{ scheme: 'kaimara', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 let settings;
+let toolchains;
 let win = null;
 let run = null;
 let closing = false;
@@ -149,17 +151,22 @@ function handlers() {
   });
   h('fs:exists', p => { try { const s = fs.statSync(p); return s.isDirectory() ? 'dir' : 'file'; } catch { return null; } });
 
-  h('run:start', ({ file }) => {
+  h('run:start', async ({ file }) => {
     if (run) { run.stop(); run = null; }
     const cwd = path.dirname(file), name = path.basename(file);
     const r = recipes.recipe(name, files.firstLine(file));
     if (!r) return { unknown: true };
     if (r.open) { shell.openPath(file); return { opened: name }; }
-    const resolved = recipes.resolve(r);
-    if (resolved.missing) return { missing: resolved.missing };
+    // The user's own programs first, then the languages Kaimara installed.
+    const env = await toolchains.pathWith();
+    const resolved = recipes.resolve(r, { env });
+    if (resolved.missing) {
+      const managed = toolchains.managed(resolved.missing.tool);
+      return { missing: { ...resolved.missing, managed, managedName: managed.length ? toolchains.name(managed) : null } };
+    }
     const id = Date.now();
     const mine = new Run(resolved, {
-      cwd,
+      cwd, env,
       onData: (text, stream) => win && win.webContents.send('run:data', id, text, stream),
       onEnd: result => { if (run === mine) run = null; if (win) win.webContents.send('run:end', id, result); },
     });
@@ -168,7 +175,11 @@ function handlers() {
     return { id, shown: resolved.shown };
   });
   h('run:input', text => { if (run) run.write(text); });
-  h('run:stop', () => { if (run) run.stop(); });
+  h('run:stop', () => { if (run) run.stop(); toolchains.stop(); });
+  h('run:install', async tools => {
+    const allowed = tools.filter(t => typeof t === 'string' && /^[a-z0-9-]+$/.test(t));
+    return toolchains.install(allowed, text => win && win.webContents.send('install:data', text));
+  });
 
   h('trace:info', file => {
     const language = tracing.languageOf(file);
@@ -176,7 +187,7 @@ function handlers() {
   });
   h('trace:run', async ({ code, file, stdin }) => tracing.trace({
     code, fileName: path.basename(file), stdin, directory: path.dirname(file),
-    support: path.join(app.getPath('userData'), 'trace'), tracers: resource('tracing', 'Tracers'), tools: await tracing.findTools(),
+    support: path.join(app.getPath('userData'), 'trace'), tracers: resource('tracing', 'Tracers'), tools: await tracing.findTools(await toolchains.pathWith()),
   }));
   h('git:status', dir => git.status(dir).catch(() => ({ repo: false })));
   h('window:setTitle', title => { if (win) win.setTitle(title); });
@@ -196,6 +207,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 
 app.whenReady().then(() => {
   settings = new Settings(app.getPath('userData'));
+  toolchains = new Toolchains(process.env.KAIMARA_TOOLCHAINS || path.join(app.getPath('userData'), 'toolchains'));
   // The page and the trace viewer are served from one origin, so they can talk to each other.
   protocol.handle('kaimara', request => {
     const url = new URL(request.url);

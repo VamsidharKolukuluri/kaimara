@@ -40,6 +40,10 @@ jobs:
       - name: The app, driven end to end
         run: |
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a npx playwright test; else npx playwright test; fi
+        env:
+          KAIMARA_NETWORK_TESTS: '1'
+      - name: Languages Kaimara installs itself (each downloaded and run)
+        run: node scripts/try-toolchains.js zig python node go java | grep -E '^(OK|FAIL)|ERROR'
       - name: Package
         run: npx electron-builder --publish never --x64 --arm64
         env:

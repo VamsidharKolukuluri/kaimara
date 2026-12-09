@@ -1,0 +1,27 @@
+name: Debug (Windows, Java trace)
+on:
+  push:
+    branches: [desktop-debug]
+jobs:
+  jtrace:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the Java tracer directly
+        run: |
+          mkdir -p work support
+          cp desktop/tests/fixtures/demo/src/Main.java work/Main.java
+          : > work/stdin.txt
+          export CODETRACE_JDK="$(dirname "$(command -v javac)")"
+          export KAIMARA_TRACE_BUILD="$PWD/support/java-tracer"
+          echo "JDK $CODETRACE_JDK"; java -version 2>&1 | head -2
+          set +e
+          timeout 90 python -X utf8 Sources/Tracing/Resources/Tracers/jtrace.py "$(cygpath -w "$PWD/work/Main.java")" "$(cygpath -w "$PWD/work/stdin.txt")" 400 > out.json 2> err.txt
+          echo "exit $?"
+          echo "--- stdout (first 600 bytes)"; head -c 600 out.json; echo
+          echo "--- stderr"; head -c 3000 err.txt
+          echo "--- java processes left"; tasklist | grep -i java || true

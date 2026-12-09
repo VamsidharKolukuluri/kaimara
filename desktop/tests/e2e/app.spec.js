@@ -13,7 +13,7 @@ const have = name => {
 };
 const PYTHON = have('python3') || have('python') || have('py');
 
-let app, page, folder, profile;
+let app, page, folder, profile, toolchains;
 
 async function launch(env = {}) {
   // KAIMARA_APP points the same checks at the packaged program (what people download).
@@ -21,7 +21,7 @@ async function launch(env = {}) {
   app = await electron.launch({
     ...(packaged ? { executablePath: packaged } : {}),
     args: [...(packaged ? [] : [ROOT]), ...(process.platform === 'linux' ? ['--no-sandbox'] : [])],
-    env: { ...process.env, KAIMARA_OPEN: folder, KAIMARA_USERDATA: profile, ...env },
+    env: { ...process.env, KAIMARA_OPEN: folder, KAIMARA_USERDATA: profile, KAIMARA_TOOLCHAINS: toolchains, ...env },
   });
   page = await app.firstWindow();
   await page.waitForSelector('body[data-ready="1"]');
@@ -35,6 +35,7 @@ test.beforeAll(async () => {
   fs.mkdirSync(SHOTS, { recursive: true });
   folder = fs.mkdtempSync(path.join(os.tmpdir(), 'kaimara-demo-'));
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'kaimara-profile-'));
+  toolchains = fs.mkdtempSync(path.join(os.tmpdir(), 'kaimara-toolchains-'));
   fs.cpSync(path.join(ROOT, 'tests', 'fixtures', 'demo'), folder, { recursive: true });
   await launch();
 });
@@ -111,15 +112,38 @@ test('Stop ends a program that never finishes', async () => {
 });
 
 test('a language that is not installed is named, with the command that installs it', async () => {
-  test.skip(have('zig'), 'zig is installed here');
+  test.skip(have('nim'), 'nim is installed here');
   await row('src').click();
-  await row('thing.zig').click();
+  await row('other.nim').click();
   await page.locator('#run').click();
-  await expect(page.locator('#notice')).toContainText("Zig isn't installed");
-  await expect(page.locator('#notice code')).toHaveText(/zig/);
+  await expect(page.locator('#notice')).toContainText("Nim isn't installed");
+  await expect(page.locator('#notice code')).toHaveText(/nim/);
   await shot('04-missing');
   await page.locator('#notice button.icon').click();
   await expect(page.locator('#notice')).toBeHidden();
+});
+
+test('a language Kaimara can install is offered, downloaded into its own folder, and the file then runs', async () => {
+  test.skip(have('zig'), 'zig is installed here');
+  if (!(await row('thing.zig').isVisible())) await row('src').click();
+  await row('thing.zig').click();
+  await page.locator('#run').click();
+  await expect(page.locator('#notice')).toContainText('Kaimara can download it into its own folder');
+  await expect(page.locator('#install')).toHaveText('Install Zig');
+  await shot('04-install-offer');
+  test.skip(!process.env.KAIMARA_NETWORK_TESTS, 'the download itself is only tried when KAIMARA_NETWORK_TESTS is set');
+  test.setTimeout(600000);
+  await page.locator('#install').click();
+  await expect(page.locator('#run-label')).toHaveText('Stop');
+  await expect(page.locator('#output')).toContainText('Zig is installed.', { timeout: 420000 });
+  await expect(page.locator('#output')).toContainText('zig ok', { timeout: 150000 });
+  await expect(page.locator('#output .end').last()).toHaveText(/Finished\./);
+  await shot('04-installed-and-ran');
+  expect(fs.existsSync(path.join(toolchains, 'data', 'installs', 'zig'))).toBe(true);
+  // Next time there is nothing to ask: the file just runs.
+  await page.locator('#run').click();
+  await expect(page.locator('#notice')).toBeHidden();
+  await expect(page.locator('#output .end').last()).toHaveText(/Finished\./, { timeout: 60000 });
 });
 
 test('a C++ file compiles into a temporary folder and runs', async () => {
@@ -129,7 +153,7 @@ test('a C++ file compiles into a temporary folder and runs', async () => {
   await page.locator('#run').click();
   await expect(page.locator('#output')).toContainText('sum 6', { timeout: 60000 });
   await expect(page.locator('#output .end').last()).toHaveText(/Finished\./);
-  expect(fs.readdirSync(path.join(folder, 'src')).sort()).toEqual(['Main.java', 'sum.cpp', 'thing.zig']);
+  expect(fs.readdirSync(path.join(folder, 'src')).sort()).toEqual(['Main.java', 'other.nim', 'sum.cpp', 'thing.zig']);
 });
 
 test('Trace records the run of a Python file and steps through it, the line marked in the editor', async () => {

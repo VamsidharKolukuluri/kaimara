@@ -149,7 +149,8 @@ function nameField(value) {
   });
   input.addEventListener('blur', () => finish(true));
   input.addEventListener('click', e => e.stopPropagation());
-  requestAnimationFrame(() => {
+  // As soon as the row is in the page (before anything else can act on the field): focus, name selected up to its extension.
+  queueMicrotask(() => {
     input.focus();
     const dot = value.lastIndexOf('.');
     input.setSelectionRange(0, dot > 0 ? dot : value.length);
@@ -546,7 +547,14 @@ async function runFile() {
   if (r.opened) return notice(`Opened ${r.opened} in your browser.`);
   if (r.missing) {
     const where = api.platform === 'win32' ? 'this PC' : 'this computer';
-    return notice(`${r.missing.name} isn't installed on ${where}. To install it:`, r.missing.install);
+    if (!r.missing.managed.length) return notice(`${r.missing.name} isn't installed on ${where}. To install it:`, r.missing.install);
+    // Kaimara can fetch this one itself, into its own folder.
+    notice(`${r.missing.name} isn't installed on ${where}. Kaimara can download it into its own folder; nothing else on ${where} is changed.`);
+    const b = el('button', 'quiet primary', `Install ${r.missing.managedName}`);
+    b.id = 'install';
+    b.addEventListener('click', () => installThenRun(r.missing, t));
+    $('notice').insertBefore(b, $('notice').querySelector('.grow'));
+    return;
   }
   state.run = { id: r.id, tab: t, shown: r.shown };
   $('output').replaceChildren();
@@ -556,6 +564,21 @@ async function runFile() {
 }
 
 function stopRun() { api.run.stop(); }
+
+async function installThenRun(missing, tab) {
+  hideNotice();
+  state.run = { id: 'install', tab, shown: `Installing ${missing.managedName}` };
+  $('output').replaceChildren();
+  showPanel('output');
+  actions();
+  const r = await api.run.install(missing.managed);
+  state.run.id = null;
+  actions();
+  if (!r.ok) return out((r.error || 'The install failed.') + '\n', 'end bad');
+  out(`${missing.managedName} is installed.\n\n`, 'end');
+  if (state.active === tab) runFile();
+}
+api.run.onInstallData(text => { if (state.run.id === 'install') out(text); });
 
 api.run.onData((id, text, stream) => { if (id === state.run.id) out(text, stream === 'err' ? 'err' : ''); });
 api.run.onEnd((id, r) => {
